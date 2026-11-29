@@ -761,6 +761,8 @@ export async function perguntar(env, pedido, esquema, opc = {}) {
         systemInstruction: { parts: [{ text: opc.sistema || SISTEMA }] },
         contents: [{ role: 'user', parts: [
           ...(opc.imagem ? [{ inlineData: { mimeType: opc.imagem.tipo, data: opc.imagem.base64 } }] : []),
+          // 29/11: várias imagens numa pergunta só (fotos do começo e do fim do curto)
+          ...(opc.imagens || []).map((im) => ({ inlineData: { mimeType: im.tipo, data: im.base64 } })),
           { text: pedido + (c === 2 ? '\n\nResponda SÓ com o JSON, no formato: ' + JSON.stringify(esquema) : '') }] }],
         generationConfig: configs[c],
       };

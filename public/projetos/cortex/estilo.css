@@ -497,3 +497,8 @@ button, input, textarea { font: inherit; color: inherit; }
 .corr-itens b { overflow-wrap: anywhere; }
 .corr-itens small { color: var(--suave); font-size: .72rem; margin-left: auto; }
 .corr-seta { color: var(--suave); }
+
+/* 29/11: troca de cena dentro do curto (item 7, etapa 1) */
+.cena-troca { display: flex; flex-direction: column; gap: .3rem; margin-top: .5rem; padding: .55rem .65rem; border: 1px solid #f5b942; border-radius: 8px; background: rgb(245 185 66 / .08); font-size: .8rem; }
+.cena-troca b { color: #f5b942; } .cena-troca small { color: var(--suave); } .cena-troca .mini { align-self: flex-start; }
+.cena-ok { margin: .4rem 0 0; font-size: .76rem; color: var(--suave); }

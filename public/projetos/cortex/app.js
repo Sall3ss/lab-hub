@@ -383,6 +383,9 @@
         // 19/11: curto sem layout sai só horizontal (sem vertical e sem legenda no vídeo): avisa antes de aprovar
         : c.tipo === 'curto' && !c.baixar_fora && c.estado !== 'publicado'
           ? '<div class="c-layout sem" title="Abra o corte e escolha um layout para o PC gerar o vertical legendado">▭ só horizontal · sem layout</div>' : '') +
+      // 29/11 (item 7, etapa 1): a cena muda dentro do curto e o layout não é o "Horizontal inteiro"
+      (c.troca_cena && c.tipo === 'curto' && !c.baixar_fora && c.estado !== 'publicado' && !ehInteiro(layoutEfetivo(c, c.video_layout_id))
+        ? '<div class="c-frio" title="A cena muda entre o começo e o fim do corte: confira o layout (sugestão: Horizontal inteiro)">⚠ troca de cena</div>' : '') +
       (c.qualidade ? '<div class="c-qual" title="' + esc(c.qualidade) + '">▣ ' + esc(c.qualidade.split(' · ').slice(0, 2).join(' · ')) +
         (/· legendado/.test(c.qualidade) ? ' · legendado' : /legenda FALHOU/.test(c.qualidade) ? ' · <span style="color:var(--perigo)">sem legenda</span>' : '') + '</div>' : '') + linhaYT(c) + st +
       (acoes ? '<div class="c-acoes">' + acoes + '</div>' : '') + '</div>';
@@ -619,6 +622,9 @@
       estado.layouts.map(function (l) { return '<option value="' + l.id + '"' + (valor === l.id ? ' selected' : '') + '>' + esc(l.nome) + '</option>'; }).join('') +
       '<option value="0"' + (valor === 0 ? ' selected' : '') + '>Nenhum (só o horizontal)</option>';
   }
+  // 29/11: layout "Horizontal inteiro" (o quadro todo, sem cortar)
+  function ehInteiro(id) { var l = id && estado.layouts.find(function (x) { return x.id === id; }); return !!(l && l.encaixe === 'inteiro'); }
+  function layoutInteiro() { return estado.layouts.find(function (x) { return x.encaixe === 'inteiro'; }) || null; }
   // ---------- foto e cena do corte curto (19/11) ----------
   var CENAS = { fullcam: 'Full cam', jogo_webcam: 'Jogo com webcam', jogo: 'Só o jogo' };
   function blocoCena(c) {
@@ -637,7 +643,19 @@
     } else {
       corpo = '<p class="cena-msg">' + (c.estado === 'triagem' ? 'A foto ainda não chegou: o PC tira depois do roteiro (programa 2.1.0 ou mais novo).' : 'Sem foto (a foto é tirada enquanto o corte está na Triagem).') + '</p>';
     }
-    return '<div class="cena">' + corpo +
+    // 29/11: começo, meio e fim - a cena muda dentro do corte?
+    var trocaHtml = '';
+    if (c.troca_cena) {
+      var cs = []; try { cs = JSON.parse(c.cenas || '[]'); } catch (e) { cs = []; }
+      var rot = ['começo', 'meio', 'fim'], li = layoutInteiro();
+      trocaHtml = '<div class="cena-troca"><b>⚠ A cena muda dentro do corte</b><span>' +
+        cs.map(function (x, k) { return x && x.cena ? rot[k] + ' (' + tc(x.s) + '): ' + CENAS[x.cena] : ''; }).filter(Boolean).join(' · ') + '</span>' +
+        '<small>O layout vale para o corte inteiro: uma parte pode sair com o recorte errado. O <b>Horizontal inteiro</b> não corta nada.</small>' +
+        (li && (c.estado === 'triagem' || c.estado === 'edicao') ? '<button type="button" class="mini" id="c-usa-inteiro">▦ Usar ' + esc(li.nome) + '</button>' : '') + '</div>';
+    } else if (c.troca_cena === 0) {
+      trocaHtml = '<p class="cena-ok">✓ Mesma cena no começo, no meio e no fim do corte.</p>';
+    }
+    return '<div class="cena">' + corpo + trocaHtml +
       ((txt || quando || podeRefazer) ? '<div class="cena-linha"><span>' + [quando, txt].filter(Boolean).join(' · ') + '</span>' +
         (podeRefazer ? '<button type="button" class="mini" id="c-foto">📷 Tirar foto de novo</button>' : '') + '</div>' : '') + '</div>';
   }
@@ -1325,6 +1343,13 @@
           return id ? estado.layouts.find(function (l) { return l.id === id; }) || null : null;
         }
         f.layout.addEventListener('change', function () { desenharCena(box, layoutDoSelect()); });
+        // 29/11: troca de cena -> "Horizontal inteiro" em um toque (só grava no Salvar/Aprovar)
+        var bInt = box.querySelector('#c-usa-inteiro');
+        if (bInt) bInt.onclick = function () {
+          var li = layoutInteiro(); if (!li) return;
+          f.layout.value = String(li.id); f.layout.dispatchEvent(new Event('change', { bubbles: true }));
+          aviso('Layout "' + li.nome + '" escolhido. ' + (c.estado === 'edicao' ? 'Salve e use Baixar de novo para o PC gerar o vertical.' : 'Aperte Salvar (ou Aprovar) para gravar.'));
+        };
         var foto = box.querySelector('#cena-foto');
         if (foto) { if (foto.complete) desenharCena(box, layoutDoSelect()); else foto.onload = function () { desenharCena(box, layoutDoSelect()); }; foto.onerror = function () { box.querySelector('#cena-img').hidden = true; }; }
         var bfo = box.querySelector('#c-foto');

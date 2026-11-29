@@ -28,13 +28,13 @@
 
 import { db } from '../../lib/db.js';
 import { passoRoteiro } from './roteiro.js';
-import { receberFoto, MAX_FOTO } from './cena.js';
+import { receberFoto, receberExtras, MAX_FOTO } from './cena.js';
 import { arquivos, temDeposito } from '../../lib/arquivos.js';
 import { textosYoutube, configYoutube, pcDoArquivo } from './youtube.js';
 import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from './correcoes.js';
 import { colarNaFala, separarPartes } from './fala.js';
 
-export const AGENTE_VERSAO = '3.2.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
+export const AGENTE_VERSAO = '3.3.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
 // 22/11 (dono: "bem devagar da Entrada até o Roteiro IA"): a fila do PC era por ordem de
 // chegada, então um vídeo novo esperava TODOS os downloads aprovados antes (cada curto hoje é
 // download + legenda + vertical + logo), e o roteiro voltava para o fim da fila depois do texto.
@@ -221,7 +221,11 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
       if (t.tipo === 'quadros') {
         cortes = (await db(env).all(
           `SELECT id, inicio_s, fim_s FROM cortex_cortes WHERE video_id = ? AND tipo = 'curto' AND estado = 'triagem' AND quadro_em IS NULL
-            ORDER BY inicio_s LIMIT 80`, t.video_id)).map((c) => ({ id: c.id, s: Math.round((c.inicio_s + c.fim_s) / 2) }));
+            ORDER BY inicio_s LIMIT 80`, t.video_id)).map((c) => {
+          // 29/11: + 2 fotos para ver se a cena troca dentro do curto (10% para dentro de cada ponta, mín. 2 s)
+          const borda = Math.max(2, Math.round((c.fim_s - c.inicio_s) * 0.1));
+          return { id: c.id, s: Math.round((c.inicio_s + c.fim_s) / 2), extras: [c.inicio_s + borda, c.fim_s - borda] };
+        });
       }
       // 27/11 (3.1.0): curtos da IA ainda na Triagem, sem legenda e sem ajuste: o PC ouve o começo e o fim.
       let falas;
@@ -406,6 +410,26 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
       await db(env).run('UPDATE cortex_tarefas SET pega_ate = ?, progresso = ?, atualizada_em = ? WHERE id = ?',
         new Date(agora.getTime() + PRAZO_MIN.quadros * 60000).toISOString(), prog ? String(prog).slice(0, 80) : tarefa.progresso, iso, tarefa.id);
       return json({ ok: true, ...r });
+    } catch (e) {
+      if (e.esperar_s) return json({ erro: e.message, esperar_s: e.esperar_s }, 429);
+      return json({ erro: String(e.message || e).slice(0, 200) }, 502);
+    }
+  }
+
+  // 29/11 (3.3.0): as 2 fotos extras do curto (começo e fim), coladas no corpo; n1 = tamanho da
+  // primeira. Não são guardadas: só a cena de cada uma (aviso de troca de cena no cartão).
+  if (acao === 'quadro-extra') {
+    if (tarefa.tipo !== 'quadros') return json({ erro: 'tarefa não é de fotos' }, 400);
+    const url = new URL(request.url);
+    const corte = await db(env).first('SELECT id FROM cortex_cortes WHERE id = ? AND video_id = ? AND usuario_id = ?',
+      Number(url.searchParams.get('corte')), tarefa.video_id, ag.usuario_id);
+    if (!corte) return json({ erro: 'corte não existe mais (apagado no painel)', pular: true }, 404);
+    const tudo = new Uint8Array(await request.arrayBuffer()), n1 = Number(url.searchParams.get('n1'));
+    if (!(n1 > 500 && n1 < tudo.length - 500) || tudo.length > 2 * MAX_FOTO) return json({ erro: 'fotos extras fora do esperado', pular: true }, 400);
+    const fotos = [[0, n1, 's1'], [n1, tudo.length, 's2']].map(([a, b, k]) => ({ bytes: tudo.subarray(a, b), s: Math.round(Number(url.searchParams.get(k))) || null }));
+    if (fotos.some((f) => f.bytes[0] !== 0xff || f.bytes[1] !== 0xd8)) return json({ erro: 'as fotos extras não são JPEG', pular: true }, 400);
+    try {
+      return json({ ok: true, ...(await receberExtras(env, { corte, fotos, agora: iso })) });
     } catch (e) {
       if (e.esperar_s) return json({ erro: e.message, esperar_s: e.esperar_s }, 429);
       return json({ erro: String(e.message || e).slice(0, 200) }, 502);

@@ -71,12 +71,40 @@ export async function receberFoto(env, { usuarioId, corte, segundo, bytes, agora
     }
   }
   const layout = cena ? await layoutDaCena(env, usuarioId, corte, cena) : undefined;
+  // 29/11: foto nova = a conferência de troca de cena recomeça (as fotos extras vêm logo depois)
   const lotes = [[
-    'UPDATE cortex_cortes SET quadro_chave = ?, quadro_s = ?, quadro_em = ?, cena = ?, cena_conf = ? WHERE id = ?',
+    'UPDATE cortex_cortes SET quadro_chave = ?, quadro_s = ?, quadro_em = ?, cena = ?, cena_conf = ?, cenas = NULL, troca_cena = NULL WHERE id = ?',
     [chave, segundo, agora, cena, conf, corte.id]]];
   if (layout !== undefined) lotes.push(['UPDATE cortex_cortes SET layout_id = ?, cena_auto = 1 WHERE id = ?', [layout, corte.id]]);
   await db(env).batch(lotes);
   return { cena, confianca: conf, guardada: !!chave, layout_trocado: layout !== undefined, aviso };
+}
+
+// 29/11 (item 7, etapa 1): fotos perto do começo e do fim do curto, numa pergunta só ao Gemini.
+// Compara com a cena da foto do meio; só conta cena com confiança de 60 ou mais. Não troca
+// layout: só marca troca_cena para o painel avisar e sugerir o "Horizontal inteiro".
+const PEDIDO_DUAS = `São DUAS imagens do mesmo vídeo, na ordem: 1 = perto do começo do corte, 2 = perto do fim.
+Classifique a cena de CADA uma em "cenas" (exatamente 2 itens, na mesma ordem), com as regras:
+` + PEDIDO.split('\n').slice(1).join('\n');
+const ESQUEMA_DUAS = {
+  type: 'OBJECT',
+  properties: { cenas: { type: 'ARRAY', items: ESQUEMA } },
+  required: ['cenas'],
+};
+export const CONF_TROCA = 60;
+export async function receberExtras(env, { corte, fotos, agora }) {
+  if (!env.GEMINI_API_KEY) return { conferido: false };
+  const { dados } = await perguntar(env, PEDIDO_DUAS, ESQUEMA_DUAS,
+    { sistema: SISTEMA, imagens: fotos.map((f) => ({ tipo: 'image/jpeg', base64: base64(f.bytes) })) });
+  const lidas = (Array.isArray(dados.cenas) ? dados.cenas : []).slice(0, 2).map((x, i) => ({
+    s: fotos[i].s, cena: CENAS[x && x.cena] ? x.cena : null, conf: Math.max(0, Math.min(100, Math.round(Number(x && x.confianca) || 0))) }));
+  if (lidas.length < 2) return { conferido: false };
+  const atual = await db(env).first('SELECT cena, cena_conf, quadro_s FROM cortex_cortes WHERE id = ?', corte.id);
+  const cenas = [lidas[0], { s: atual && atual.quadro_s, cena: atual && atual.cena, conf: atual && atual.cena_conf }, lidas[1]];
+  const firmes = new Set(cenas.filter((x) => x.cena && x.conf >= CONF_TROCA).map((x) => x.cena));
+  const troca = firmes.size > 1 ? 1 : 0;
+  await db(env).run('UPDATE cortex_cortes SET cenas = ?, troca_cena = ? WHERE id = ?', JSON.stringify(cenas), troca, corte.id);
+  return { conferido: true, troca: !!troca, cenas: cenas.map((x) => x.cena) };
 }
 
 // Layout que a cena pede para ESTE corte. undefined = nao mexe:

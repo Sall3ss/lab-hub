@@ -782,3 +782,13 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   PC de destino) e o cartão/gaveta dizem "o PC X (onde está o arquivo) não está conectado ao
   YouTube" (ou pausado, ou agente velho); a confirmação de envio avisa antes. Conserto do dono:
   copiar `youtube-cliente.json` para `C:\Cortex` do outro PC e rodar `node cortex-agente.mjs youtube` nele.
+- 29/11 (item 7 do estudo do cortador-de-lives, **etapa 1**, escolhida pelo dono; a etapa 2, trocar
+  o layout no meio do Short, só se isso aparecer com frequência): agente **3.3.0**, migration
+  **0027**. Na tarefa de fotos, cada curto ganha `extras` (10% para dentro de cada ponta, mín. 2 s);
+  o PC tira as 2 fotos e manda coladas (`/maquina/tarefas/:id/quadro-extra?corte&s1&s2&n1`, não vão
+  para o R2); o Gemini lê as duas numa pergunta só (`perguntar` aceita `imagens`). Com a cena da
+  foto do meio, se houver mais de uma cena com confiança >= 60, `troca_cena = 1` (JSON em `cenas`).
+  Foto nova zera a conferência. Nada troca sozinho: cartão "⚠ troca de cena" (some se o layout já é
+  o Horizontal inteiro) e, na gaveta, começo/meio/fim + botão "Usar Horizontal inteiro" (só grava
+  no Salvar/Aprovar). Falha nas fotos extras não atrapalha a foto principal. Testado: agente 3.3.0
+  real com ffmpeg real e Gemini de mentira (1 imagem, depois 2), cartão e gaveta no PC e celular.

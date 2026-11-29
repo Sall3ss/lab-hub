@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const VERSAO = '3.2.0';
+const VERSAO = '3.3.0';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ARQ_CONFIG = join(AQUI, 'config.json');
 const ARQ_LOG = join(AQUI, 'agente.log');
@@ -1328,6 +1328,7 @@ async function tarefaQuadros(cfg, t, pasta) {
             { bruto: bytes, tipo: 'image/jpeg', prazo: 120000 });
           feitas++;
           log(`Foto ${i + 1}/${lista.length} (${tc(c.s)}): ${r.cena ? NOMES_CENA[r.cena] + ' ' + r.confianca + '%' : 'sem cena' + (r.aviso ? ' (' + r.aviso + ')' : '')}${r.layout_trocado ? ' · layout trocado' : ''}`);
+          if (c.extras && c.extras.length === 2) await fotosExtras(cfg, t, pasta, endereco, c, i, lista.length);
           break;
         } catch (e) {
           if (e instanceof ErroPainel && e.dados.perdida) throw e;
@@ -1350,6 +1351,46 @@ async function tarefaQuadros(cfg, t, pasta) {
   if (!feitas && falhas) throw new Error(`nenhuma foto saiu (${falhas} falhas); vai tentar de novo`);
   log(`Fotos prontas: ${feitas} de ${lista.length}${falhas ? ` (${falhas} falharam)` : ''}.`);
 }
+// 3.3.0 (29/11): mais 2 fotos (perto do começo e do fim do curto) para o painel ver se a cena
+// troca dentro do corte (aviso no cartão). Coladas num envio só; falhar aqui não atrapalha a foto
+// principal nem as próximas (só fica sem o aviso).
+async function fotosExtras(cfg, t, pasta, endereco, c, i, total) {
+  try {
+    const bytes = [];
+    for (const [k, s] of c.extras.entries()) {
+      const arq = join(pasta, `quadro-${c.id}-${k}.jpg`);
+      const relogio = setTimeout(() => matarFilhos(), 120000);
+      try {
+        await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(s), '-i', endereco,
+          '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '5', arq]);
+      } finally { clearTimeout(relogio); }
+      if (!existsSync(arq)) throw new Error('o ffmpeg não gerou a foto extra');
+      bytes.push(readFileSync(arq));
+    }
+    const corpo = Buffer.concat(bytes);
+    for (let tent = 0; ; tent++) {
+      try {
+        const r = await painel(cfg, `/tarefas/${t.id}/quadro-extra?corte=${c.id}&s1=${c.extras[0]}&s2=${c.extras[1]}&n1=${bytes[0].length}`,
+          { bruto: corpo, tipo: 'application/octet-stream', prazo: 120000 });
+        if (r.conferido) log(`Foto ${i + 1}/${total}: começo e fim ${r.troca ? '· ⚠ A CENA MUDA dentro do corte (' + r.cenas.filter(Boolean).map((x) => NOMES_CENA[x]).join(' / ') + ')' : 'com a mesma cena'}`);
+        return;
+      } catch (e) {
+        if (e instanceof ErroPainel && (e.dados.perdida || e.dados.pular)) throw e;
+        if (e instanceof ErroPainel && e.dados.esperar_s && tent < 6) {
+          const sEsp = Math.min(Math.max(Number(e.dados.esperar_s) || 60, 20), 900);
+          log(`Limite do Gemini grátis: confiro o começo e o fim da foto ${i + 1} de novo em ${sEsp} s.`);
+          await painel(cfg, `/tarefas/${t.id}/prorrogar`, { corpo: { progresso: `fotos ${i + 1}/${total} · limite do Gemini, retoma em ${minutos(sEsp)}` } }).catch(() => {});
+          await dorme(sEsp * 1000); continue;
+        }
+        throw e;
+      }
+    }
+  } catch (e) {
+    if (parando || (e instanceof ErroPainel && e.dados.perdida)) throw e;
+    log(`Foto ${i + 1}/${total}: sem a conferência de troca de cena (${e.message}).`);
+  }
+}
+
 // 3.1.0 (27/11): corte colado na fala. A IA marca pelos blocos de ~10 s do texto e o curto pode
 // começar ou terminar no meio de uma frase. Para cada curto novo, ~8 s de áudio em volta do começo
 // e ~9 s em volta do fim, juntos num arquivo só (1 s de silêncio no meio) -> painel -> Whisper. O
