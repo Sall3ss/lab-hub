@@ -814,3 +814,15 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
     conferidos: gancho com a frase, cartão com logo/título/contexto, depois o longo do começo);
     sem gancho e sem logo; envio do longo (324 MB em 8 MB, com queda e retomada) ao YouTube de
     mentira e o corte foi para Publicado; telas no PC e celular sem rolagem lateral.
+- 04/12 (dono: títulos "certos mas mornos"; cortes engraçados sem o sentimento da live):
+  - Títulos: "GATILHO DE CLIQUE" no padrão editorial - todo título abre uma lacuna que só o vídeo
+    fecha (desfecho escondido, frase absurda entre aspas, risco/conflito, contraste, reação
+    extrema, pergunta); palavras de emoção quando verdadeiras; "exagere no tom, nunca no fato";
+    título só descritivo é reprovado; "melhor" = o que mais dá vontade de clicar sem mentir.
+    Tamanho do Short (40/50) continua.
+  - "A GRAÇA INTEIRA" (SISTEMA): engraçado/reação precisa de preparação mínima + ápice + reação
+    completa; fim 2-4 s depois que a reação acaba; 70-90 s com a graça inteira > 40 s cortando a
+    reação; sinais da risada na fala ("kkk", "mano", "para"...) e nos picos.
+  - Servidor (`esticarAteReacao` em `gravar`): curto com pico medido nos últimos 8 s ou até 8 s
+    depois do fim estica até 4 s depois do pico mais tardio (teto 95 s). Só estica.
+  - Vale para os próximos roteiros e para "Refazer textos"; cortes já feitos não mudam.

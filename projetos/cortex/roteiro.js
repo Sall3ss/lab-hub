@@ -66,8 +66,19 @@ destaque, curiosidade sem inventar nem exagerar.
   VERDADEIRO; nunca invente detalhe para encher o título.
 - NUNCA invente: conversa sobre aposta não é aposta cumprida; discussão não é briga; jogada boa não
   é vitória; "primeira vez" só se for confirmado. Nada que o vídeo não cumpra.
-- Curiosidade sem entregar o desfecho, mas claro o bastante para entender o assunto. Equilíbrio
-  entre clareza, curiosidade, personalidade, especificidade e fidelidade.
+- GATILHO DE CLIQUE (04/12, pedido do dono: os títulos estavam certos mas mornos; ele quer um
+  "clickbait honesto", que dê VONTADE de ver, sempre dentro do que acontece no vídeo). Todo título
+  abre uma lacuna que só o vídeo fecha. Use pelo menos uma destas técnicas, a que o corte sustenta:
+  (a) desfecho escondido: promete o final sem contar ("...E O FINAL FOI PIOR", "...MAS NÃO DEU CERTO");
+  (b) a frase mais absurda ou engraçada dita no corte, entre aspas, se ela sozinha dá curiosidade;
+  (c) risco ou conflito: o que estava em jogo ("QUASE PERDEU TUDO", "ARRUMOU BRIGA COM A POLÍCIA INTEIRA");
+  (d) contraste/ironia: o plano contra o que aconteceu ("TENTOU AJUDAR E PIOROU TUDO");
+  (e) reação extrema da pessoa ("CORINGA PERDEU A LINHA", "TAINÁ NÃO AGUENTOU DE RIR");
+  (f) pergunta ou provocação direta, quando a resposta está no vídeo.
+  Verbos e palavras de emoção são bem-vindos QUANDO VERDADEIROS: SURTOU, HUMILHOU, FOI PEGO, PERDEU A
+  LINHA, NÃO ACREDITOU, PASSOU VERGONHA, DEU RUIM, SE ARREPENDEU. Exagere no TOM, nunca no FATO: se
+  ele riu, "MORREU DE RIR" vale; se não houve briga, "BRIGA" não vale. Título só descritivo ("CORINGA
+  CONVERSA COM TAINÁ SOBRE O CARRO") é reprovado: reescreva com lacuna.
 - Varie a construção (não sempre "FULANO FEZ/ENCONTROU/FICOU/SE IMPRESSIONOU..."): afirmação,
   pergunta, reação, descoberta, situação específica. Pergunta só quando funciona melhor.
 - Curto e fácil de ler no celular (veja TAMANHO): sem explicação longa, palavra inútil, nome
@@ -75,8 +86,8 @@ destaque, curiosidade sem inventar nem exagerar.
 - As 3 opções são ÂNGULOS DIFERENTES, não variações da mesma frase. Referência: (1) o
   acontecimento principal; (2) o detalhe curioso que torna aquilo interessante; (3) a reação de
   alguém ou a consequência. Use outros ângulos se representarem melhor o vídeo.
-- "melhor" (1, 2 ou 3) pesando curiosidade, clareza, força do acontecimento, reconhecimento da
-  personalidade, naturalidade, fidelidade e o público do canal. NÃO escolha a mais exagerada.
+- "melhor" (1, 2 ou 3) = a que MAIS DÁ VONTADE DE CLICAR sem mentir (04/12), pesando também clareza,
+  força do acontecimento, reconhecimento da personalidade e o público do canal.
   "porque_titulo" = o motivo em uma frase.
 - Cortes da mesma live (a lista vem no pedido): cada título traz o diferencial DESTE corte, com
   gancho e estrutura diferentes dos outros. Se dois cortes mostram coisas parecidas, use o
@@ -129,7 +140,7 @@ CATEGORIA NOS TEXTOS (21/11; orienta a abordagem, não é fórmula de título): 
    conflito real, sem inflar; HISTÓRIA, o começo da situação sem entregar o desfecho; BASTIDORES,
    o que acontece fora da atividade principal.
 
-7. ANTES DE ENTREGAR, confira e reescreva o que falhar: o título dá um motivo real para assistir?
+7. ANTES DE ENTREGAR, confira e reescreva o que falhar: o título dá VONTADE de assistir (tem lacuna)?
    é específico ou serviria para dezenas de cortes? usou o melhor detalhe? o nome está bem
    posicionado? é natural? promete algo que o vídeo não cumpre? as 3 opções têm ângulos
    diferentes? a descrição contextualiza sem inventar? hashtags só na descrição? tags relevantes?
@@ -137,7 +148,8 @@ CATEGORIA NOS TEXTOS (21/11; orienta a abordagem, não é fórmula de título): 
    alternativa mais interessante? Gramática
    certa não basta: título genérico se reescreve.
 
-TOM: português do Brasil natural e direto; chamativo sem exagero. NENHUM emoji em título,
+TOM: português do Brasil natural, com a energia de um canal de cortes: chamativo e provocador no
+título (exagero de tom, nunca de fato); a descrição contextualiza sem entregar o final. NENHUM emoji em título,
 descrição, hashtags, tags ou thumbnail.
 
 "analise": 1 ou 2 frases: o acontecimento principal e o melhor gancho escolhido (e por quê).
@@ -222,6 +234,16 @@ Regras dos cortes:
   contexto vem DEPOIS do gancho, dentro do corte; se não funciona assim, escolha outro momento.
   O gancho tem que ser forte sozinho: frase de impacto, susto, reação ou conflito, não uma fala
   comum que só faz sentido mais tarde.
+- A GRAÇA INTEIRA (04/12, pedido do dono: os cortes engraçados vinham com a história e o contexto,
+  mas sem o sentimento engraçado da live). Corte engraçado ou de reação precisa das 3 partes:
+  (1) a preparação mínima para entender a piada (o gancho pode ser a fala que ABRE a situação, já
+  com energia; a punchline vem depois, dentro do corte); (2) o ápice: a fala absurda, a resposta,
+  o erro; (3) a REAÇÃO COMPLETA: a risada, o grito, a zoeira dos outros, a piada em cima da piada.
+  NUNCA termine no meio da risada ou logo depois da punchline: o fim vem 2 a 4 s depois que a
+  reação acaba. A risada não aparece escrita na transcrição; os sinais dela são falas como "kkk",
+  "mano", "para", "não acredito", "eu tô chorando", a fala que fica sem sentido de tanto rir, e os
+  picos de volume/chat logo depois da punchline. Prefira um corte de 70-90 s com a graça inteira a
+  um de 40 s que corta a reação; mas não estique com conversa morta depois que a reação acabou.
 - Tempos no formato HH:MM:SS, contados desde o começo do vídeo.
 - Personalidade principal: o dono do canal, salvo se o contexto/transcrição mostrar outra.
 
@@ -360,7 +382,8 @@ async function gravar(env, video, parte, ini, fim, r, agora) {
   // 27/11: o pico mais forte dentro de cada corte (a reação pode vir até 3 s depois do fim)
   const sinais = r.cortes.length ? await db(env).all(
     'SELECT segundo, volume_db, chat_x, forca FROM cortex_sinais WHERE video_id = ? AND segundo >= ? AND segundo <= ?',
-    video.id, Math.min(...r.cortes.map((c) => c.inicio_s)), Math.max(...r.cortes.map((c) => c.fim_s)) + 3) : [];
+    video.id, Math.min(...r.cortes.map((c) => c.inicio_s)), Math.max(...r.cortes.map((c) => c.fim_s)) + REACAO_DEPOIS_S) : [];
+  for (const c of r.cortes) esticarAteReacao(c, sinais);
   const sinalDe = (c) => {
     const p = sinais.filter((x) => x.segundo >= c.inicio_s && x.segundo <= c.fim_s + 3).sort((a, b) => b.forca - a.forca)[0];
     return p ? JSON.stringify({ s: p.segundo, volume_db: p.volume_db, chat_x: p.chat_x }) : null;
@@ -415,7 +438,8 @@ Tarefa:
 2. "curtos": de 0 a 4 cortes CURTOS de 45 a 90 segundos (vertical, Shorts/TikTok/Reels), só os
    que valem de verdade. O corte começa já no gancho, sem introdução: "inicio" = o tempo do
    gancho (no máximo 1 s antes), nunca o começo do assunto. Os 45 a 90 s contam A PARTIR do
-   gancho: depois dele vêm o desenvolvimento e o desfecho ou a reação. Se o momento forte é o
+   gancho: depois dele vêm o desenvolvimento e o desfecho ou a reação (engraçado e reação: até a
+   reação acabar, ver "A GRAÇA INTEIRA"; 60-90 s é normal). Se o momento forte é o
    final de uma conversa longa, o gancho é uma fala forte do meio, não o desfecho (senão o
    corte fica curto demais).
    Para os textos de cada corte, use o resto do trecho (antes e depois dele) e o mapa da live
@@ -813,4 +837,18 @@ function lerJson(t) {
   const a = t.indexOf('{'), b = t.lastIndexOf('}');
   if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch { /* */ } }
   return null;
+}
+
+// 04/12 (pedido do dono: a graça da live sumia no fim do curto). Pico de reação MEDIDO (risada,
+// grito, chat) nos últimos 8 s do curto ou até 8 s depois do fim = a reação ainda está rolando:
+// o fim vai até 4 s depois do pico mais tardio, sem passar de 95 s de curto. Só estica.
+export const REACAO_DEPOIS_S = 8;
+export function esticarAteReacao(c, sinais) {
+  if (c.tipo !== 'curto') return c;
+  const perto = sinais.filter((x) => x.segundo > c.fim_s - 8 && x.segundo <= c.fim_s + REACAO_DEPOIS_S);
+  if (!perto.length) return c;
+  const ultimo = Math.max(...perto.map((x) => x.segundo));
+  const novo = Math.min(c.inicio_s + 95, ultimo + 4);
+  if (novo > c.fim_s) c.fim_s = novo;
+  return c;
 }
