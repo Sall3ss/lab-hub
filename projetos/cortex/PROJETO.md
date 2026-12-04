@@ -826,3 +826,24 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   - Servidor (`esticarAteReacao` em `gravar`): curto com pico medido nos últimos 8 s ou até 8 s
     depois do fim estica até 4 s depois do pico mais tardio (teto 95 s). Só estica.
   - Vale para os próximos roteiros e para "Refazer textos"; cortes já feitos não mudam.
+- 04/12 (pedido do dono: "introdução com gancho também nos curtos, para deixar os Shorts com uma
+  cara fácil de identificar"). **Decisão: opção A, a testar** (agente **3.5.0**, migration **0029**).
+  - **A (escolhida): assinatura por cima, ~2,5 s.** O curto continua começando no gancho; por cima
+    dos primeiros 2,5 s entram a logo da abertura (a dos longos) e o título numa faixa #E8432E
+    (ASS BorderStyle 3), com entrada/saída rápidas. Posição por layout (`posAssinatura`): com
+    webcam, no alto da gameplay (a legenda fica na emenda); Horizontal inteiro, na faixa desfocada
+    de cima; sem webcam, y = 640 (a legenda fica em 1340). Entra na MESMA passada do FFmpeg do
+    vertical (sem tempo extra); se falhar, refaz sem ela e mantém a legenda ("assinatura FALHOU").
+    Liga/desliga geral em ▲ YouTube (`cortex_youtube.assinatura_shorts`, padrão 1) e por Short na
+    gaveta (a mesma coluna `cortex_cortes.abertura` dos longos).
+  - **B (registrada, não feita): mini abertura separada de ~1 s** (logo + título ANTES do corte).
+    Mais marcante, mas atrasa o gancho; o Short se decide nos 2 primeiros segundos (dados do Studio,
+    23/11). Para fazer: reaproveitar `gerarAbertura` dos longos só com o cartão (sem o trecho do
+    gancho), com duração de ~1 s, no vertical 1080x1920, antes da legenda.
+  - **C (registrada): não fazer** - basta desligar a assinatura em ▲ YouTube.
+  - Lembrete: o dono tinha descartado a "tarja de título queimada no vídeo inteiro" do estudo do
+    cortador-de-lives (27/11); a assinatura é diferente por ficar só 2,5 s.
+  - Para decidir: comparar no YouTube Studio a retenção dos 3 primeiros segundos dos Shorts com e
+    sem a assinatura depois de alguns dias.
+  - Testado: FFmpeg real nos 3 tipos de layout (com logo do layout e legenda juntas; some aos
+    2,5 s), agente 3.5.0 real gerando um Short com a assinatura, telas no PC e celular.

@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const VERSAO = '3.4.0';
+const VERSAO = '3.5.0';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ARQ_CONFIG = join(AQUI, 'config.json');
 const ARQ_LOG = join(AQUI, 'agente.log');
@@ -826,8 +826,10 @@ function filtroVertical(L) {
 // da legenda: assim o filtro usa só "legenda.ass" (caminho do Windows com "C:" quebra o filtro).
 // 2.6.0: `logo` = caminho do PNG da logo; vai por cima do vertical (e por baixo da legenda), no
 // lugar e tamanho do layout (fração da tela 1080x1920), com a transparência escolhida.
-async function gerarVertical(cfg, t, entrada, saida, L, durS, leg, logo) {
-  log(`Gerando o vertical 1080x1920 (${L.nome})${logo ? ' com logo' : ''}${leg ? ' com legenda' : ''}…`);
+// 3.5.0: `assin` ({ pasta, logo }) = assinatura do canal nos primeiros ~2,5 s (assinatura.ass já
+// gravado na pasta; logo = PNG da abertura ou null). Fica por cima do vídeo e por baixo da legenda.
+async function gerarVertical(cfg, t, entrada, saida, L, durS, leg, logo, assin) {
+  log(`Gerando o vertical 1080x1920 (${L.nome})${logo ? ' com logo' : ''}${assin ? ' com assinatura' : ''}${leg ? ' com legenda' : ''}…`);
   const prog = progresso(cfg, t, 'vertical', durS);
   const cod = ['-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart'];
   let filtro = filtroVertical(L), saidaV = 'v';
@@ -839,12 +841,45 @@ async function gerarVertical(cfg, t, entrada, saida, L, durS, leg, logo) {
     saidaV = 'vlg';
   }
   const entradas = ['-i', entrada, ...(logo ? ['-i', logo] : [])];
+  if (assin) {
+    const pos = posAssinatura(L);
+    if (assin.logo) {
+      const n = logo ? 2 : 1;
+      entradas.push('-loop', '1', '-t', String(ASSIN_S), '-i', assin.logo);
+      filtro += `;[${n}:v]scale=-2:${ASSIN_LOGO_H}:flags=lanczos,format=rgba,fade=t=in:st=0:d=0.2:alpha=1,fade=t=out:st=${ASSIN_S - 0.3}:d=0.3:alpha=1[asl];` +
+        `[${saidaV}][asl]overlay=(W-w)/2:${pos.logoY}:eof_action=pass:format=auto,format=yuv420p[vasl]`;
+      saidaV = 'vasl';
+    }
+    filtro += `;[${saidaV}]ass=assinatura.ass[vas]`;
+    saidaV = 'vas';
+  }
   const args = leg
     ? ['-hide_banner', '-y', ...entradas, '-filter_complex', filtro + `;[${saidaV}]split=2[vsem][vcom];[vcom]ass=legenda.ass[vleg]`,
       '-map', '[vleg]', ...cod, saida, '-map', '[vsem]', ...cod, leg.saidaSem]
     : ['-hide_banner', '-y', ...entradas, '-filter_complex', filtro, '-map', `[${saidaV}]`, ...cod, saida];
-  await rodar('ffmpeg', args, { aoLer: prog.aoLer, cwd: leg ? leg.pasta : undefined });
+  await rodar('ffmpeg', args, { aoLer: prog.aoLer, cwd: leg ? leg.pasta : assin ? assin.pasta : undefined });
   if (!existsSync(saida)) throw new Error('o ffmpeg terminou mas o vertical não apareceu');
+}
+// 3.5.0 (04/12, opção A do dono): onde a assinatura fica em cada layout, longe da legenda e do rosto:
+// com webcam, na parte de cima da gameplay (a legenda fica na emenda); "Horizontal inteiro", na
+// faixa desfocada de cima; sem webcam, no terço de cima (a legenda fica em 1340).
+const ASSIN_S = 2.5, ASSIN_LOGO_H = 170, ASSIN_COR = '&H002E43E8';   // #E8432E (BGR no ASS)
+function posAssinatura(L) {
+  let y;
+  if (L.tipo === 'webcam') y = Math.round((1920 * Number(L.cam_altura)) / 2) * 2 + 330;
+  else if (L.encaixe === 'inteiro') y = Math.max(300, Math.round((1920 - 1080 / (Number(L.proporcao) || 16 / 9)) / 4) + 60);
+  else y = 640;
+  return { tituloY: y, logoY: Math.max(110, y - ASSIN_LOGO_H - 70) };
+}
+function assAssinatura(titulo, L, comLogo) {
+  const p = posAssinatura(L);
+  const y = comLogo ? p.tituloY : p.tituloY - 60;
+  return ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 1080', 'PlayResY: 1920', 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    `Style: Assinatura,Arial Black,62,&H00FFFFFF,&H00FFFFFF,${ASSIN_COR},${ASSIN_COR},-1,0,0,0,100,100,0,0,3,16,0,5,90,90,0,1`, '',
+    '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    `Dialogue: 0,${hAss(0)},${hAss(ASSIN_S)},Assinatura,,0,0,0,,{\\pos(540,${y})\\fad(150,300)\\fscx85\\fscy85\\t(0,180,\\fscx100\\fscy100)}${assTexto(titulo)}`, ''].join('\n');
 }
 
 // 2.6.0: a logo do canal fica guardada ao lado do programa (logo-<data>.png); só baixa de novo
@@ -1307,12 +1342,28 @@ async function tarefaCorte(cfg, t, pasta) {
     try { if (existsSync(pastaFinal) && !readdirSync(pastaFinal).length) rmSync(pastaFinal, { recursive: true, force: true }); } catch { /* */ }
     return resultado;
   };
+  // 3.5.0: assinatura do canal (logo da abertura + título) nos primeiros ~2,5 s
+  let assin = null;
+  if (c.assinatura && c.assinatura.titulo) {
+    let lgA = null;
+    if (c.assinatura.logo) { try { lgA = await obterLogoAbertura(cfg, c.assinatura.logo); } catch (e) { log(`Assinatura: ${e.message}; sai só o título.`); } }
+    writeFileSync(join(pasta, 'assinatura.ass'), assAssinatura(c.assinatura.titulo, c.layout, !!lgA), 'utf8');
+    assin = { pasta, logo: lgA };
+  }
   try {
-    await gerarVertical(cfg, t, caminho, vertical, c.layout, c.fim_s - c.inicio_s, leg, logo);
-    log(`Vertical pronto (${c.layout.nome})${logo ? ', com logo' : ''}${leg ? ', legendado' : ''}: ${vertical}`);
-    return terminar({ caminho: vertical, qualidade: base + (logo ? ' · logo' : avisoLogo) + (leg ? ' · legendado' : avisoLeg ? ' · ' + avisoLeg : '') });
+    await gerarVertical(cfg, t, caminho, vertical, c.layout, c.fim_s - c.inicio_s, leg, logo, assin);
+    log(`Vertical pronto (${c.layout.nome})${logo ? ', com logo' : ''}${assin ? ', com assinatura' : ''}${leg ? ', legendado' : ''}: ${vertical}`);
+    return terminar({ caminho: vertical, qualidade: base + (logo ? ' · logo' : avisoLogo) + (assin ? ' · assinatura' : '') + (leg ? ' · legendado' : avisoLeg ? ' · ' + avisoLeg : '') });
   } catch (e) {
     if (parando) throw e;
+    // 3.5.0: a assinatura não pode custar a legenda: tenta de novo sem ela primeiro
+    if (assin) {
+      log(`Vertical com assinatura falhou (${e.message}); gerando sem a assinatura.`);
+      try {
+        await gerarVertical(cfg, t, caminho, vertical, c.layout, c.fim_s - c.inicio_s, leg, logo, null);
+        return terminar({ caminho: vertical, qualidade: base + (logo ? ' · logo' : avisoLogo) + ' · assinatura FALHOU' + (leg ? ' · legendado' : avisoLeg ? ' · ' + avisoLeg : '') });
+      } catch (e2) { if (parando) throw e2; e = e2; }
+    }
     if (leg) {
       // a legenda pode ser o problema (ffmpeg sem libass, fonte...): tenta o vertical sem ela
       log(`Vertical com legenda falhou (${e.message}); gerando sem legenda.`);

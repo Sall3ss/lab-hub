@@ -34,7 +34,7 @@ import { textosYoutube, configYoutube, modeloDoTipo, pcDoArquivo } from './youtu
 import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from './correcoes.js';
 import { colarNaFala, separarPartes } from './fala.js';
 
-export const AGENTE_VERSAO = '3.4.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
+export const AGENTE_VERSAO = '3.5.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
 // 22/11 (dono: "bem devagar da Entrada até o Roteiro IA"): a fila do PC era por ordem de
 // chegada, então um vídeo novo esperava TODOS os downloads aprovados antes (cada curto hoje é
 // download + legenda + vertical + logo), e o roteiro voltava para o fim da fila depois do texto.
@@ -222,6 +222,11 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
           // logo da abertura e uma linha de contexto). Sem tempo de gancho, usa o pico mais forte.
           if (t.tipo === 'baixar_corte' && corte.tipo === 'longo' && corte.abertura && !corte.baixar_fora) {
             corte.abertura = await dadosAbertura(env, ag.usuario_id, corte, video);
+          } else if (t.tipo === 'baixar_corte' && corte.tipo === 'curto' && corte.layout && corte.abertura && !corte.baixar_fora) {
+            // 04/12 (3.5.0): assinatura do canal nos primeiros ~2,5 s do vertical (logo da abertura + título)
+            const cy = await configYoutube(env, ag.usuario_id);
+            corte.assinatura = cy.assinatura_shorts ? { titulo: String(corte.titulo || '').trim().slice(0, 80), logo: cy.logo_abertura } : null;
+            corte.abertura = null;
           } else corte.abertura = null;
           delete corte.abertura_contexto; delete corte.sinal;
           // 19/11: legenda revisada no painel (o PC usa em vez de transcrever de novo)

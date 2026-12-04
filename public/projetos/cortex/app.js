@@ -1255,6 +1255,9 @@
         '<label class="campo"><span>Linha de contexto do cartão</span><input name="abertura_contexto" data-mask="upper" maxlength="80" value="' + esc(c.abertura_contexto || '') + '" placeholder="' + esc(((v.canal || '') + '').toUpperCase() || 'EX.: CORINGA · GTA 6 · DIA 2') + '"></label>' +
         '<canvas class="ab-previa" id="ab-previa" width="480" height="270" title="Prévia do cartão"></canvas>' +
         '<small class="dica-layout">Sem tempo de gancho, o PC usa o pico mais forte do corte. A logo do cartão é a da tela ▲ YouTube (não a dos Shorts). Vale para o próximo download (ou "Baixar de novo").</small></div>' +
+      // 04/12: assinatura do canal nos primeiros 2,5 s do Short (a mesma coluna "abertura" do longo)
+      '<div class="campo abertura" id="campo-assinatura"' + (c.tipo === 'longo' ? ' hidden' : '') + '><span>Assinatura do canal (Short)</span>' +
+        '<label class="ab-liga"><input type="checkbox" name="assinatura"' + (c.abertura === 0 ? '' : ' checked') + '> Logo da abertura + título por cima dos primeiros 2,5 s (se estiver ligada em ▲ YouTube). Vale para o próximo download (ou "Baixar de novo").</label></div>' +
       '<label class="campo"><span>Descrição</span><textarea name="descricao" maxlength="5000">' + esc(c.descricao || '') + '</textarea></label>' +
       '<label class="campo"><span>Tags (separadas por vírgula)</span><input name="tags" value="' + esc((c.tags || []).join(', ')) + '" placeholder="gta 6, trailer, rockstar"></label>' +
       // 19/11: pronto para colar no YouTube (o que está nos campos agora, mesmo antes de salvar)
@@ -1285,12 +1288,14 @@
           }).catch(function (e) { bf.disabled = false; aviso(e.message, true); });
         };
         function camposAbertura() {
-          return tipo === 'longo' ? { abertura: f.abertura.checked ? 1 : 0, abertura_contexto: f.abertura_contexto.value.trim() } : {};
+          return tipo === 'longo' ? { abertura: f.abertura.checked ? 1 : 0, abertura_contexto: f.abertura_contexto.value.trim() }
+            : { abertura: f.assinatura.checked ? 1 : 0 };
         }
         function marcarTipo() {
           box.querySelectorAll('#esc-tipo button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === tipo); });
           box.querySelector('#campo-layout').hidden = tipo !== 'curto';     // vertical só para curto
           box.querySelector('#campo-abertura').hidden = tipo !== 'longo';   // 04/12: abertura só no longo
+          box.querySelector('#campo-assinatura').hidden = tipo === 'longo';  // e a assinatura só no Short
           if (tipo === 'longo') previaAbertura();
         }
         // 04/12: prévia do cartão da abertura (fundo escuro no lugar do vídeo desfocado)
@@ -1770,6 +1775,8 @@
         '<form class="bloco" id="f-yt" novalidate>' +
         '<div class="campo"><span>Privacidade padrão</span>' + escolhaPriv('cfg-priv', cfg.privacidade) +
         '<small class="dica-layout">Recomendado: <b>Privado</b>. Você revisa no YouTube Studio e publica (ou agenda) de lá.</small></div>' +
+        // 04/12: assinatura do canal nos Shorts (opção A do dono)
+        '<label class="ab-liga"><input type="checkbox" id="cfg-assin"' + (cfg.assinatura_shorts ? ' checked' : '') + '> <span><b>Assinatura do canal nos Shorts</b>: nos primeiros 2,5 s, a logo da abertura e o título numa faixa, por cima do vídeo (não atrasa o gancho). Vale para os próximos downloads; dá para desligar por Short na gaveta.</span></label>' +
         '<div class="yt-marcas"><span>Inserir no campo onde está o cursor:</span>' + cfg.marcadores.map(function (k) {
           return '<button type="button" class="mini" data-marca="' + k + '" title="' + esc(MARCA_TXT[k] || '') + '">{{' + k + '}}</button>';
         }).join('') + '</div>' +
@@ -1780,8 +1787,8 @@
         '<div class="acoes"><button class="btn btn-cor" type="submit">Salvar</button><button class="btn btn-fino" type="button" id="cfg-cancelar">Cancelar</button>' +
         '<button class="btn btn-fino" type="button" id="cfg-padrao" style="margin-left:auto" title="Coloca o modelo padrão nos dois campos">Voltar ao padrão</button></div></form>' +
         // 04/12: abertura automática dos longos - a logo do cartão (salva na hora; não depende do Salvar acima)
-        '<div class="passo"><h3><i>▶</i>Abertura dos longos</h3>' +
-        '<p class="dica-layout" style="margin:0 0 .5rem">O PC grava no começo de cada longo ~8 s do gancho (com a frase do gancho) e um cartão de 3 s com o título sobre o vídeo desfocado, esta logo e uma linha de contexto. Liga, desliga e o contexto ficam na gaveta de cada longo.</p>' +
+        '<div class="passo"><h3><i>▶</i>Logo da abertura (longos e assinatura dos Shorts)</h3>' +
+        '<p class="dica-layout" style="margin:0 0 .5rem">Longos: o PC grava no começo ~8 s do gancho (com a frase do gancho) e um cartão de 3 s com o título sobre o vídeo desfocado, esta logo e uma linha de contexto. Shorts: esta logo e o título nos primeiros 2,5 s (se a assinatura estiver ligada acima). Liga, desliga e o contexto ficam na gaveta de cada corte.</p>' +
         '<div id="ab-logo">' + blocoLogo() + '</div></div>' +
         '<div class="passo"><h3><i>▲</i>PCs e o YouTube</h3>' + (pcs ? '<div class="pcs">' + pcs + '</div>' : '<p>Nenhum PC conectado ao Cortex.</p>') + '</div>' +
         '<details class="passo yt-passos"><summary><h3 style="display:inline"><i>?</i>Conectar um PC ao YouTube (uma vez)</h3></summary>' +
@@ -1825,7 +1832,7 @@
           f.onsubmit = function (ev) {
             ev.preventDefault();
             var btn = f.querySelector('[type=submit]'); btn.disabled = true; msg.textContent = '';
-            api('/youtube', { metodo: 'PUT', corpo: { privacidade: priv(), modelo_descricao: ta.value, modelo_descricao_longo: taL.value } }).then(function () {
+            api('/youtube', { metodo: 'PUT', corpo: { privacidade: priv(), modelo_descricao: ta.value, modelo_descricao_longo: taL.value, assinatura_shorts: box.querySelector('#cfg-assin').checked } }).then(function () {
               aviso('Configuração do YouTube salva.'); fecharGaveta();
             }).catch(function (e) { btn.disabled = false; msg.textContent = e.message; msg.className = 'msg-form erro'; });
           };
