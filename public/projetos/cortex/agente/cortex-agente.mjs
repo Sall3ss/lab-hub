@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const VERSAO = '3.3.0';
+const VERSAO = '3.4.0';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ARQ_CONFIG = join(AQUI, 'config.json');
 const ARQ_LOG = join(AQUI, 'agente.log');
@@ -997,6 +997,113 @@ function legendaAss(palavras, L) {
     'Style: Cortex,Arial Black,92,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,7,3,5,40,40,0,1', '',
     '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text', ...linhas, ''].join('\n');
 }
+// ---------------------------------------------------------------- abertura do longo (3.4.0)
+// Pedido do dono (04/12): ~8 s do gancho (o melhor momento do próprio corte, com a frase do gancho
+// embaixo) + ~3 s de cartão (título sobre o vídeo desfocado, a logo DA ABERTURA e uma linha de
+// contexto) e então o longo. Recodificar o longo inteiro levou horas no PC (15/11), então só a
+// abertura é gerada, no MESMO formato do arquivo (codec, tamanho, quadros, áudio), e emendada na
+// frente sem recodificar (concat). Formato que não dá para casar = erro claro; o longo fica sem ela.
+const PERFIS_X264 = { High: 'high', Main: 'main', Baseline: 'baseline', 'Constrained Baseline': 'baseline' };
+async function formatoDe(arq) {
+  const j = JSON.parse(await rodar('ffprobe', ['-v', 'error', '-show_entries',
+    'stream=codec_type,codec_name,profile,width,height,r_frame_rate,pix_fmt,time_base,sample_rate,channels,channel_layout:format=duration', '-of', 'json', arq]));
+  const v = (j.streams || []).find((x) => x.codec_type === 'video'), a = (j.streams || []).find((x) => x.codec_type === 'audio');
+  return { v, a, dur: Number((j.format || {}).duration) || 0 };
+}
+function assTexto(t) { return String(t || '').replace(/[{}\\]/g, '').replace(/\s+/g, ' ').trim().toLocaleUpperCase('pt-BR'); }
+function assAbertura(W, H, eventos) {
+  const fs = (k) => Math.round(H * k);
+  return ['[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${W}`, `PlayResY: ${H}`, 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    `Style: Titulo,Arial Black,${fs(0.082)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,${fs(0.006)},${fs(0.004)},5,${Math.round(W * 0.08)},${Math.round(W * 0.08)},0,1`,
+    `Style: Contexto,Arial,${fs(0.036)},&H0000D7FF,&H0000D7FF,&H00000000,&H80000000,-1,0,0,0,100,100,${fs(0.004)},0,1,${fs(0.003)},0,5,${Math.round(W * 0.1)},${Math.round(W * 0.1)},0,1`,
+    `Style: Gancho,Arial Black,${fs(0.056)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,100,100,0,0,1,${fs(0.005)},${fs(0.003)},5,${Math.round(W * 0.07)},${Math.round(W * 0.07)},0,1`,
+    '',
+    '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    ...eventos.map((e) => `Dialogue: 0,${hAss(e.ini)},${hAss(e.fim)},${e.estilo},,0,0,0,,{\\pos(${Math.round(W / 2)},${Math.round(H * e.y)})\\fad(200,200)}${e.texto}`), ''].join('\n');
+}
+async function obterLogoAbertura(cfg, info) {
+  const arq = join(AQUI, 'logo-abertura-' + String(info.em || '').replace(/[^0-9]/g, '').slice(0, 17) + '.png');
+  if (existsSync(arq)) return arq;
+  const r = await fetch(cfg.painel.replace(/\/$/, '') + '/api/p/cortex/maquina/logo-abertura', {
+    method: 'POST', headers: { authorization: 'Bearer ' + cfg.chave }, signal: AbortSignal.timeout(60000) });
+  if (!r.ok) throw new Error(`o painel não mandou a logo da abertura (${r.status})`);
+  writeFileSync(arq, Buffer.from(await r.arrayBuffer()));
+  for (const n of readdirSync(AQUI)) if (/^logo-abertura-\d*\.png$/.test(n) && join(AQUI, n) !== arq) { try { unlinkSync(join(AQUI, n)); } catch { /* */ } }
+  log('Logo da abertura baixada do painel.');
+  return arq;
+}
+async function gerarAbertura(cfg, t, caminho, c, pasta) {
+  const A = c.abertura, CARTAO = 3;
+  const f = await formatoDe(caminho);
+  if (!f.v) throw new Error('o arquivo não tem vídeo');
+  if (f.v.codec_name !== 'h264') throw new Error(`o vídeo veio em ${CODECS[f.v.codec_name] || f.v.codec_name}; a abertura só emenda em H.264`);
+  if (f.a && f.a.codec_name !== 'aac') throw new Error(`o áudio veio em ${f.a.codec_name}; a abertura só emenda em AAC`);
+  const W = f.v.width, H = f.v.height, fps = f.v.r_frame_rate || '30/1';
+  const escala = (f.v.time_base || '').split('/')[1] || '90000';
+  // O longo é baixado sem recodificar: ele começa no quadro-chave ANTES do início pedido. A sobra
+  // (até ~15 s) desloca o gancho dentro do arquivo.
+  const sobra = Math.min(15, Math.max(0, f.dur - (c.fim_s - c.inicio_s)));
+  const g = A.gancho;
+  const sG = g ? sobra + g.ini : null, durG = g ? g.dur : 0;
+  const sFundo = g ? sG + Math.min(1, durG / 2) : sobra + Math.min(60, Math.max(0, (c.fim_s - c.inicio_s) / 3));
+  let logo = null;
+  if (A.logo) { try { logo = await obterLogoAbertura(cfg, A.logo); } catch (e) { log(`Abertura: ${e.message}; o cartão sai sem logo.`); } }
+  const temLogo = !!logo;
+  // textos (ASS): frase do gancho embaixo do trecho; título + contexto no cartão
+  if (g && A.texto_gancho) writeFileSync(join(pasta, 'abertura-gancho.ass'), assAbertura(W, H, [{ ini: 0, fim: durG, estilo: 'Gancho', y: 0.86, texto: assTexto(A.texto_gancho) }]), 'utf8');
+  writeFileSync(join(pasta, 'abertura-cartao.ass'), assAbertura(W, H, [
+    { ini: 0, fim: CARTAO, estilo: 'Titulo', y: temLogo ? 0.6 : 0.46, texto: assTexto(A.titulo) },
+    ...(A.contexto ? [{ ini: 0, fim: CARTAO, estilo: 'Contexto', y: temLogo ? 0.82 : 0.7, texto: assTexto(A.contexto) }] : []),
+  ]), 'utf8');
+  const entradas = [];
+  if (g) entradas.push('-ss', String(sG), '-t', String(durG), '-i', caminho);
+  entradas.push('-ss', String(sFundo), '-t', String(CARTAO), '-i', caminho);
+  if (temLogo) entradas.push('-loop', '1', '-t', String(CARTAO), '-i', logo);
+  const iC = g ? 1 : 0, iL = iC + 1, partes = [];
+  let filtro = '';
+  if (g) {
+    filtro += `[0:v]scale=${W}:${H},setsar=1,fps=${fps}${A.texto_gancho ? ',ass=abertura-gancho.ass' : ''},fade=t=out:st=${(durG - 0.25).toFixed(2)}:d=0.25,format=yuv420p[gv];`;
+    if (f.a) filtro += `[0:a]aformat=sample_rates=${f.a.sample_rate}:channel_layouts=${f.a.channel_layout || 'stereo'},afade=t=out:st=${(durG - 0.3).toFixed(2)}:d=0.3[ga];`;
+    partes.push(f.a ? '[gv][ga]' : '[gv]');
+  }
+  filtro += `[${iC}:v]scale=${W}:${H},setsar=1,fps=${fps},boxblur=${Math.max(8, Math.round(H / 54))}:2,eq=brightness=-0.22[fb];`;
+  if (temLogo) {
+    filtro += `[${iL}:v]scale=-2:${Math.round(H * 0.3 / 2) * 2},format=rgba[lg];[fb][lg]overlay=(W-w)/2:${Math.round(H * 0.13)}:shortest=1[fl];`;
+  }
+  filtro += `[${temLogo ? 'fl' : 'fb'}]ass=abertura-cartao.ass,fade=t=in:st=0:d=0.25,fade=t=out:st=${CARTAO - 0.25}:d=0.25,format=yuv420p[cv];`;
+  if (f.a) filtro += `[${iC}:a]aformat=sample_rates=${f.a.sample_rate}:channel_layouts=${f.a.channel_layout || 'stereo'},volume=0[ca];`;
+  partes.push(f.a ? '[cv][ca]' : '[cv]');
+  filtro += `${partes.join('')}concat=n=${partes.length}:v=1:a=${f.a ? 1 : 0}[v]${f.a ? '[a]' : ''}`;
+  const intro = join(pasta, 'abertura.mp4');
+  log(`Gerando a abertura (${g ? durG + ' s de gancho + ' : ''}${CARTAO} s de cartão${temLogo ? ' com logo' : ''})…`);
+  await painel(cfg, `/tarefas/${t.id}/prorrogar`, { corpo: { progresso: 'gerando a abertura' } }).catch(() => {});
+  await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...entradas, '-filter_complex', filtro,
+    '-map', '[v]', ...(f.a ? ['-map', '[a]'] : []),
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', ...(PERFIS_X264[f.v.profile] ? ['-profile:v', PERFIS_X264[f.v.profile]] : []),
+    '-pix_fmt', 'yuv420p', '-r', fps, '-video_track_timescale', escala,
+    ...(f.a ? ['-c:a', 'aac', '-b:a', '160k', '-ar', String(f.a.sample_rate), '-ac', String(f.a.channels || 2)] : []), intro], { cwd: pasta });
+  if (!existsSync(intro)) throw new Error('o ffmpeg não gerou a abertura');
+  // Emenda sem recodificar: abertura + longo -> arquivo novo; deu certo, ele vira o longo.
+  const q = (x) => "file '" + x.replace(/\\/g, '/').replace(/'/g, "'\\''") + "'";
+  const lista = join(pasta, 'abertura-lista.txt');
+  writeFileSync(lista, [q(intro), q(caminho)].join('\n') + '\n', 'utf8');
+  const junto = caminho.replace(/\.mp4$/i, '') + '.com-abertura.mp4';
+  await painel(cfg, `/tarefas/${t.id}/prorrogar`, { corpo: { progresso: 'emendando a abertura' } }).catch(() => {});
+  await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lista,
+    '-map', '0', '-c', 'copy', '-movflags', '+faststart', junto]);
+  const fj = await formatoDe(junto).catch(() => ({ dur: 0 }));
+  const esperado = f.dur + durG + CARTAO;
+  if (!existsSync(junto) || Math.abs(fj.dur - esperado) > 3) {
+    try { unlinkSync(junto); } catch { /* */ }
+    throw new Error(`a emenda não conferiu (duração ${Math.round(fj.dur)} s, esperado ${Math.round(esperado)} s)`);
+  }
+  unlinkSync(caminho);
+  renameSync(junto, caminho);
+  for (const n of ['abertura.mp4', 'abertura-lista.txt', 'abertura-gancho.ass', 'abertura-cartao.ass']) { try { unlinkSync(join(pasta, n)); } catch { /* */ } }
+}
+
 // "GTA 6" -> #GTA6, "Loud Coringa" -> #LoudCoringa (sem espaço nem pontuação; acento fica)
 function hashtags(tags) {
   const vistas = new Set();
@@ -1123,7 +1230,10 @@ async function tarefaCorte(cfg, t, pasta) {
       // 35 min ficou horas recodificando no PC. Sem isso o início pode cair alguns segundos
       // antes (no quadro-chave), o que no longo não faz diferença e se acerta no Movavi.
       ...(c.tipo === 'curto' ? ['--force-keyframes-at-cuts'] : []),
-      '-f', 'bv*[height<=1080]+ba/b[height<=1080]/b',
+      // 3.4.0: longo com abertura prefere H.264 + AAC (a abertura é emendada sem recodificar o
+      // longo, e para isso ela sai no mesmo formato dele; o VP9/AV1 do YouTube não serve).
+      '-f', c.tipo === 'longo' && c.abertura ? 'bv*[height<=1080][vcodec^=avc1]+ba[acodec^=mp4a]/bv*[height<=1080][vcodec^=avc1]+ba/bv*[height<=1080]+ba/b[height<=1080]/b'
+        : 'bv*[height<=1080]+ba/b[height<=1080]/b',
       '--merge-output-format', 'mp4',
       // 1.8.0: vídeo de live da Kick baixa pelo m3u8 (o link normal falha enquanto a live roda).
       '-o', destino + '.%(ext)s', v.fonte_m3u8 || v.url,
@@ -1141,9 +1251,15 @@ async function tarefaCorte(cfg, t, pasta) {
   const qualidade = await medirQualidade(caminho);
 
   if (!comVertical) {
+    // 3.4.0 (04/12): longo com abertura automática (gancho + cartão), emendada sem recodificar.
+    let extra = '';
+    if (c.tipo === 'longo' && c.abertura) {
+      try { await gerarAbertura(cfg, t, caminho, c, pasta); extra = ' · com abertura'; log('Abertura gravada no começo do longo.'); }
+      catch (e) { if (parando) throw e; extra = ' · abertura FALHOU: ' + String(e.message).slice(0, 70); log(`Abertura falhou (${e.message}); o longo fica sem ela.`); }
+    }
     escreverFicha(destino + '.txt', v, c, qualidade);
-    log(`Pronto: ${caminho}${qualidade ? ' · ' + qualidade : ''}`);
-    return { caminho, qualidade };
+    log(`Pronto: ${caminho}${qualidade ? ' · ' + qualidade : ''}${extra}`);
+    return { caminho, qualidade: (qualidade || '') + extra };
   }
 
   // Curto com layout: legenda (Whisper, português) gravada no vertical; falhou = vertical sem ela.
@@ -1690,7 +1806,7 @@ async function enviarYoutube(cfg, t) {
     gravarEnvio(chave, { video, em: new Date().toISOString(), sessao: null });
     await painel(cfg, `/tarefas/${t.id}/concluir`, { corpo: { youtube_id: video } });
     gravarEnvio(chave, { avisado: true });
-    log(`YouTube: Short enviado (${e.privacidade}): https://youtu.be/${video}`);
+    log(`YouTube: ${t.corte && t.corte.tipo === 'longo' ? 'longo' : 'Short'} enviado (${e.privacidade}): https://youtu.be/${video}`);
   };
   if (e.ja_enviado) return concluir(e.ja_enviado);
   const reg = lerEnvios()[chave] || {};

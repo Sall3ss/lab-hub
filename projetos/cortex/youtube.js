@@ -15,6 +15,7 @@
 
 import { db } from '../../lib/db.js';
 import { auditar } from '../../lib/audit.js';
+import { arquivos, chaveDe, temDeposito } from '../../lib/arquivos.js';
 
 export const MARCADORES = ['descricao', 'hashtags', 'titulo', 'criador', 'link_live'];
 export const MODELO_PADRAO = '{{descricao}}\n\n{{hashtags}}';
@@ -36,15 +37,17 @@ export function separarHashtags(desc) {
 
 // Hashtags do Short: as da descrição da IA (ou, sem elas, as tags), sem repetir, até 5, e o
 // #Shorts sempre presente (é Short; ajuda o YouTube a classificar).
-export function hashtagsDoCorte(desc, tags) {
+// 04/12: longo não leva #Shorts (curto = true mantém o comportamento dos Shorts).
+export function hashtagsDoCorte(desc, tags, curto = true) {
   const daDesc = separarHashtags(desc).tags;
   const fonte = daDesc.length ? daDesc : (tags || []).map(hashtag);
   const vistas = new Set(), out = [];
   for (const h of fonte) {
     const k = h.toLowerCase();
+    if (!curto && k === '#shorts') continue;
     if (h.length > 1 && !vistas.has(k) && out.length < MAX_HASHTAGS) { vistas.add(k); out.push(h); }
   }
-  if (!vistas.has('#shorts')) { if (out.length >= MAX_HASHTAGS) out.pop(); out.push('#Shorts'); }
+  if (curto && !vistas.has('#shorts')) { if (out.length >= MAX_HASHTAGS) out.pop(); out.push('#Shorts'); }
   return out.join(' ');
 }
 
@@ -81,7 +84,7 @@ export function textosYoutube(corte, video, modelo) {
   if (titulo.length > 100) titulo = titulo.slice(0, 100).replace(/\s+\S*$/, '').trim();
   const valores = {
     descricao: separarHashtags(corte.descricao).corpo,
-    hashtags: hashtagsDoCorte(corte.descricao, tags),
+    hashtags: hashtagsDoCorte(corte.descricao, tags, corte.tipo !== 'longo'),
     titulo,
     criador: (video && video.canal) || '',
     link_live: (video && video.url) || '',
@@ -89,12 +92,27 @@ export function textosYoutube(corte, video, modelo) {
   const desc = String(modelo || MODELO_PADRAO).replace(/\r/g, '')
     .replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (m, k) => (k in valores ? valores[k] : m))
     .replace(/\n{3,}/g, '\n\n').trim();
-  return { titulo: titulo || 'Short', descricao: cortarBytes(limpo(desc), 4900), tags: tagsYoutube(tags) };
+  return { titulo: titulo || (corte.tipo === 'longo' ? 'Vídeo' : 'Short'), descricao: cortarBytes(limpo(desc), 4900), tags: tagsYoutube(tags) };
 }
 
 export async function configYoutube(env, usuarioId) {
-  const c = await db(env).first('SELECT privacidade, modelo_descricao, atualizado_em FROM cortex_youtube WHERE usuario_id = ?', usuarioId);
-  return { privacidade: (c && c.privacidade) || 'private', modelo_descricao: (c && c.modelo_descricao) || null, atualizado_em: c ? c.atualizado_em : null };
+  const c = await db(env).first(`SELECT privacidade, modelo_descricao, modelo_descricao_longo, abertura_logo_chave, abertura_logo_largura,
+                                        abertura_logo_altura, abertura_logo_em, atualizado_em FROM cortex_youtube WHERE usuario_id = ?`, usuarioId);
+  return { privacidade: (c && c.privacidade) || 'private', modelo_descricao: (c && c.modelo_descricao) || null,
+    modelo_descricao_longo: (c && c.modelo_descricao_longo) || null,
+    // 04/12: logo do cartão de abertura dos longos (outra, não a dos Shorts)
+    logo_abertura: c && c.abertura_logo_chave ? { largura: c.abertura_logo_largura, altura: c.abertura_logo_altura, em: c.abertura_logo_em } : null,
+    atualizado_em: c ? c.atualizado_em : null };
+}
+// Modelo da descrição pelo tipo do corte (04/12: longo tem o dele).
+export function modeloDoTipo(cfg, tipo) { return tipo === 'longo' ? cfg.modelo_descricao_longo : cfg.modelo_descricao; }
+function validarModelo(bruto) {
+  let modelo = bruto == null ? null : String(bruto).replace(/\r/g, '').trim();
+  if (modelo === '' || modelo === MODELO_PADRAO) modelo = null;
+  if (modelo && modelo.length > 4000) return { erro: 'O modelo passou de 4.000 caracteres (o YouTube aceita 5.000 com o texto da IA).' };
+  const desconhecidos = modelo ? [...modelo.matchAll(/\{\{\s*([^}]*?)\s*\}\}/g)].map((m) => m[1]).filter((k) => !MARCADORES.includes(k)) : [];
+  if (desconhecidos.length) return { erro: `Marcador desconhecido: {{${desconhecidos[0]}}}. Use ${MARCADORES.map((k) => '{{' + k + '}}').join(', ')}.` };
+  return { modelo };
 }
 
 // Nome do PC que baixou o corte: o agente grava "NOME: caminho" em arquivo_local.
@@ -114,22 +132,71 @@ export async function rotasYoutube({ request, env, data, u, id, metodo, json, ag
     return json({ ...cfg, modelo_padrao: MODELO_PADRAO, marcadores: MARCADORES, pcs });
   }
 
+  // 04/12: logo do cartão de abertura dos longos (PNG cru no corpo, como a logo dos Shorts).
+  if (id === 'logo-abertura') {
+    const cfg = await configYoutube(env, u.id);
+    const atual = await db(env).first('SELECT abertura_logo_chave FROM cortex_youtube WHERE usuario_id = ?', u.id);
+    if (metodo === 'GET') {
+      if (!atual || !atual.abertura_logo_chave || !temDeposito(env)) return json({ erro: 'sem logo' }, 404);
+      const obj = await arquivos(env).ler(atual.abertura_logo_chave);
+      if (!obj) return json({ erro: 'sem logo' }, 404);
+      return new Response(obj.body, { headers: { 'content-type': 'image/png', 'cache-control': 'private, max-age=600' } });
+    }
+    if (metodo === 'PUT') {
+      if (!temDeposito(env)) return json({ erro: 'O depósito de arquivos (R2) não está ligado.' }, 503);
+      const url = new URL(request.url);
+      const largura = Math.round(Number(url.searchParams.get('largura'))), altura = Math.round(Number(url.searchParams.get('altura')));
+      if (!(largura >= 16 && largura <= 2000 && altura >= 16 && altura <= 2000)) return json({ erro: 'Tamanho da imagem inválido.' }, 400);
+      const bytes = new Uint8Array(await request.arrayBuffer());
+      if (!bytes.length || bytes.length > 2 * 1024 * 1024) return json({ erro: 'A logo precisa ter até 2 MB.' }, 413);
+      if (!(bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47)) return json({ erro: 'Mande a logo em PNG.' }, 400);
+      const chave = chaveDe(u.id, 0, 'cortex-logo-abertura.png');
+      await arquivos(env).guardar(chave, bytes, { tipo: 'image/png' });
+      await db(env).run(
+        `INSERT INTO cortex_youtube (usuario_id, privacidade, abertura_logo_chave, abertura_logo_largura, abertura_logo_altura, abertura_logo_em, atualizado_em)
+         VALUES (?, 'private', ?, ?, ?, ?, ?)
+         ON CONFLICT (usuario_id) DO UPDATE SET abertura_logo_chave = excluded.abertura_logo_chave, abertura_logo_largura = excluded.abertura_logo_largura,
+           abertura_logo_altura = excluded.abertura_logo_altura, abertura_logo_em = excluded.abertura_logo_em`,
+        u.id, chave, largura, altura, agora, agora);
+      await auditar(env, { quem: u.email, acao: cfg.logo_abertura ? 'trocar-logo-abertura' : 'enviar-logo-abertura', entidade: 'cortex_youtube',
+        entidade_id: u.id, depois: { largura, altura, bytes: bytes.length }, ip: data.ip });
+      return json({ ok: true, logo_abertura: { largura, altura, em: agora } });
+    }
+    if (metodo === 'DELETE') {
+      if (!atual || !atual.abertura_logo_chave) return json({ ok: true });
+      // apagou a referência, apaga o objeto na mesma ação (regra da base)
+      if (temDeposito(env)) await arquivos(env).apagar(atual.abertura_logo_chave);
+      await db(env).run(`UPDATE cortex_youtube SET abertura_logo_chave = NULL, abertura_logo_largura = NULL, abertura_logo_altura = NULL,
+                          abertura_logo_em = NULL WHERE usuario_id = ?`, u.id);
+      await auditar(env, { quem: u.email, acao: 'excluir-logo-abertura', entidade: 'cortex_youtube', entidade_id: u.id, ip: data.ip });
+      return json({ ok: true });
+    }
+    return json({ erro: 'método não permitido' }, 405);
+  }
+
   if (!id && metodo === 'PUT') {
     const corpo = await request.json().catch(() => ({}));
     const priv = String(corpo.privacidade || 'private');
     if (!PRIVACIDADES.includes(priv)) return json({ erro: 'Privacidade inválida.' }, 400);
-    let modelo = corpo.modelo_descricao == null ? null : String(corpo.modelo_descricao).replace(/\r/g, '').trim();
-    if (modelo === '' || modelo === MODELO_PADRAO) modelo = null;
-    if (modelo && modelo.length > 4000) return json({ erro: 'O modelo passou de 4.000 caracteres (o YouTube aceita 5.000 com o texto da IA).' }, 400);
-    const desconhecidos = modelo ? [...modelo.matchAll(/\{\{\s*([^}]*?)\s*\}\}/g)].map((m) => m[1]).filter((k) => !MARCADORES.includes(k)) : [];
-    if (desconhecidos.length) return json({ erro: `Marcador desconhecido: {{${desconhecidos[0]}}}. Use ${MARCADORES.map((k) => '{{' + k + '}}').join(', ')}.` }, 400);
+    const m1 = validarModelo(corpo.modelo_descricao);
+    if (m1.erro) return json({ erro: m1.erro }, 400);
+    // 04/12: modelo dos longos (sem mandar = fica o que estava)
     const antes = await configYoutube(env, u.id);
+    let modeloLongo = antes.modelo_descricao_longo;
+    if (corpo.modelo_descricao_longo !== undefined) {
+      const m2 = validarModelo(corpo.modelo_descricao_longo);
+      if (m2.erro) return json({ erro: m2.erro.replace('O modelo', 'O modelo dos longos') }, 400);
+      modeloLongo = m2.modelo;
+    }
+    const modelo = m1.modelo;
     await db(env).run(
-      `INSERT INTO cortex_youtube (usuario_id, privacidade, modelo_descricao, atualizado_em) VALUES (?, ?, ?, ?)
-       ON CONFLICT (usuario_id) DO UPDATE SET privacidade = excluded.privacidade, modelo_descricao = excluded.modelo_descricao, atualizado_em = excluded.atualizado_em`,
-      u.id, priv, modelo, agora);
+      `INSERT INTO cortex_youtube (usuario_id, privacidade, modelo_descricao, modelo_descricao_longo, atualizado_em) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (usuario_id) DO UPDATE SET privacidade = excluded.privacidade, modelo_descricao = excluded.modelo_descricao,
+         modelo_descricao_longo = excluded.modelo_descricao_longo, atualizado_em = excluded.atualizado_em`,
+      u.id, priv, modelo, modeloLongo, agora);
     await auditar(env, { quem: u.email, acao: 'config-youtube', entidade: 'cortex_youtube', entidade_id: u.id,
-      antes, depois: { privacidade: priv, modelo_descricao: modelo }, ip: data.ip });
+      antes: { privacidade: antes.privacidade, modelo_descricao: antes.modelo_descricao, modelo_descricao_longo: antes.modelo_descricao_longo },
+      depois: { privacidade: priv, modelo_descricao: modelo, modelo_descricao_longo: modeloLongo }, ip: data.ip });
     return json({ ok: true });
   }
 
@@ -139,12 +206,12 @@ export async function rotasYoutube({ request, env, data, u, id, metodo, json, ag
   if (id === 'previa') {
     const cid = Number(corpo.corte_id) || 0;
     const corte = await db(env).first(
-      `SELECT c.id, c.titulo, c.descricao, c.tags, c.video_id FROM cortex_cortes c
-        WHERE c.usuario_id = ? AND c.tipo = 'curto' AND (? = 0 OR c.id = ?)
-        ORDER BY (c.estado = 'edicao') DESC, c.atualizado_em DESC LIMIT 1`, u.id, cid, cid);
-    if (!corte) return json({ erro: 'Nenhum curto para mostrar a prévia ainda.' }, 404);
+      `SELECT c.id, c.tipo, c.titulo, c.descricao, c.tags, c.video_id FROM cortex_cortes c
+        WHERE c.usuario_id = ? AND (? <> 0 OR c.tipo = ?) AND (? = 0 OR c.id = ?)
+        ORDER BY (c.estado = 'edicao') DESC, c.atualizado_em DESC LIMIT 1`, u.id, cid, corpo.tipo === 'longo' ? 'longo' : 'curto', cid, cid);
+    if (!corte) return json({ erro: corpo.tipo === 'longo' ? 'Nenhum longo para mostrar a prévia ainda.' : 'Nenhum curto para mostrar a prévia ainda.' }, 404);
     const video = await db(env).first('SELECT canal, url FROM cortex_videos WHERE id = ?', corte.video_id);
-    const modelo = corpo.modelo !== undefined ? String(corpo.modelo || '') || null : (await configYoutube(env, u.id)).modelo_descricao;
+    const modelo = corpo.modelo !== undefined ? String(corpo.modelo || '') || null : modeloDoTipo(await configYoutube(env, u.id), corte.tipo);
     return json({ corte_id: corte.id, ...textosYoutube(corte, video, modelo) });
   }
 
@@ -166,12 +233,12 @@ export async function rotasYoutube({ request, env, data, u, id, metodo, json, ag
     for (const c of cortes) {
       const pc = pcDoArquivo(c.arquivo_local);
       const ag = pc && pcs.find((a) => a.nome === pc.nome);
-      const motivo = c.tipo !== 'curto' ? 'só Shorts (curtos) vão por aqui'
+      const motivo = c.tipo !== 'curto' && c.tipo !== 'longo' ? 'tipo de corte desconhecido'
         : c.youtube_id ? 'já foi enviado (ID ' + c.youtube_id + ')'
         : c.na_fila ? 'já está na fila de envio'
         : c.estado !== 'edicao' ? 'só cortes da coluna Edição (já baixados)'
         : c.baixar_fora || !pc ? 'o PC não tem o arquivo deste corte (baixado fora)'
-        : /vertical FALHOU/.test(c.qualidade || '') ? 'o vertical falhou: só existe o horizontal'
+        : c.tipo === 'curto' && /vertical FALHOU/.test(c.qualidade || '') ? 'o vertical falhou: só existe o horizontal'
         : !ag ? `o PC "${pc.nome}", que tem o arquivo, não está mais conectado`
         : null;
       if (motivo) ficaram.push({ id: c.id, motivo }); else ok.push({ c, ag });

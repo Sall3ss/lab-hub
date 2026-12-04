@@ -502,3 +502,13 @@ button, input, textarea { font: inherit; color: inherit; }
 .cena-troca { display: flex; flex-direction: column; gap: .3rem; margin-top: .5rem; padding: .55rem .65rem; border: 1px solid #f5b942; border-radius: 8px; background: rgb(245 185 66 / .08); font-size: .8rem; }
 .cena-troca b { color: #f5b942; } .cena-troca small { color: var(--suave); } .cena-troca .mini { align-self: flex-start; }
 .cena-ok { margin: .4rem 0 0; font-size: .76rem; color: var(--suave); }
+
+/* 04/12: abertura dos longos (gaveta) e logo da abertura (tela ▲ YouTube) */
+.campo.abertura { gap: .45rem; padding: .6rem .7rem; border: 1px solid var(--fio-2); border-radius: 8px; }
+.ab-liga { display: flex; flex-direction: row; gap: .45rem; align-items: flex-start; font-size: .82rem; color: var(--texto); text-transform: none; letter-spacing: 0; }
+.ab-liga input { width: auto; flex: none; margin: .2rem 0 0; }
+.ab-previa { width: 100%; max-width: 480px; aspect-ratio: 16 / 9; height: auto; border-radius: 6px; background: #000; }
+.yt-logo-ab { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
+.yt-logo-ab img { width: 96px; height: 96px; object-fit: contain; background: repeating-conic-gradient(#222 0 25%, #2c2c2c 0 50%) 0 0 / 16px 16px; border-radius: 8px; }
+.yt-logo-ab > div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.yt-logo-ab.vazio p { margin: 0; color: var(--suave); font-size: .82rem; width: 100%; }

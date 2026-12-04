@@ -792,3 +792,25 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   o Horizontal inteiro) e, na gaveta, começo/meio/fim + botão "Usar Horizontal inteiro" (só grava
   no Salvar/Aprovar). Falha nas fotos extras não atrapalha a foto principal. Testado: agente 3.3.0
   real com ffmpeg real e Gemini de mentira (1 imagem, depois 2), cartão e gaveta no PC e celular.
+- 04/12 (pedido do dono): **abertura automática dos longos + envio dos longos ao YouTube**. Agente
+  **3.4.0**, migration **0028**.
+  - Abertura (`gerarAbertura` no agente): ~8 s do gancho (4 a 8 s; o gancho marcado no corte ou, sem
+    ele, ~3 s antes do pico mais forte em `sinal`) com a frase do gancho embaixo + cartão de 3 s:
+    título sobre o vídeo desfocado e escurecido, a **logo da abertura** (outra, enviada na tela
+    ▲ YouTube, `cortex_youtube.abertura_logo_*`, R2 `cortex-logo-abertura.png`) e a linha de
+    contexto (`abertura_contexto`; vazio = nome do canal). Textos em ASS (Arial Black, como a
+    legenda). **O longo NÃO é recodificado** (15/11: levou horas no PC): só a abertura é gerada, no
+    mesmo formato do arquivo (H.264/AAC, tamanho, quadros, timescale, perfil) e emendada na frente
+    com concat `-c copy`; a duração final é conferida (±3 s) antes de trocar o arquivo. Longo com
+    abertura baixa preferindo H.264 + AAC. Formato que não casa ou falha = o longo fica sem abertura
+    e a qualidade diz "abertura FALHOU: ...". A sobra do quadro-chave no começo do download (até
+    15 s) é descontada para achar o gancho. Liga/desliga e contexto na gaveta do longo, com prévia
+    do cartão. Agente < 3.4.0 não pega longo com abertura ligada.
+  - YouTube: longos entram no envio (cartão, gaveta e lote), com modelo de descrição próprio
+    (`modelo_descricao_longo`, sem #Shorts; hashtags sem #Shorts), link `youtu.be`. Vídeo de mais
+    de 15 min exige canal verificado por telefone (aviso no passo a passo).
+  - Testado: agente 3.4.0 real com yt-dlp de mentira e FFmpeg real num longo de 5,5 min cortado
+    fora do quadro-chave (abertura de 6 s + 3 s, emenda conferida 333 + 9 = 342 s, quadros
+    conferidos: gancho com a frase, cartão com logo/título/contexto, depois o longo do começo);
+    sem gancho e sem logo; envio do longo (324 MB em 8 MB, com queda e retomada) ao YouTube de
+    mentira e o corte foi para Publicado; telas no PC e celular sem rolagem lateral.

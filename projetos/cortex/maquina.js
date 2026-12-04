@@ -30,11 +30,11 @@ import { db } from '../../lib/db.js';
 import { passoRoteiro } from './roteiro.js';
 import { receberFoto, receberExtras, MAX_FOTO } from './cena.js';
 import { arquivos, temDeposito } from '../../lib/arquivos.js';
-import { textosYoutube, configYoutube, pcDoArquivo } from './youtube.js';
+import { textosYoutube, configYoutube, modeloDoTipo, pcDoArquivo } from './youtube.js';
 import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from './correcoes.js';
 import { colarNaFala, separarPartes } from './fala.js';
 
-export const AGENTE_VERSAO = '3.3.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
+export const AGENTE_VERSAO = '3.4.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
 // 22/11 (dono: "bem devagar da Entrada até o Roteiro IA"): a fila do PC era por ordem de
 // chegada, então um vídeo novo esperava TODOS os downloads aprovados antes (cada curto hoje é
 // download + legenda + vertical + logo), e o roteiro voltava para o fim da fila depois do texto.
@@ -51,6 +51,7 @@ const VERSAO_VERTICAL = [2, 0, 0];      // 19/11: curto com layout vertical 9:16
 const VERSAO_FICHA = [1, 9, 0];         // 18/11: ficha .txt de corte "sem baixar"; o agente velho BAIXARIA o video
 const VERSAO_QUADROS = [2, 1, 0];
 const VERSAO_LEGENDA = [2, 4, 0];      // 19/11: legenda do curto revisada no painel antes de baixar      // 19/11: foto de cada curto (cena + previa do vertical)
+const VERSAO_ABERTURA = [3, 4, 0];     // 04/12: abertura automática dos longos
 const VERSAO_INTEIRO = [3, 2, 0];      // 27/11: layout "Horizontal inteiro" (vídeo todo no meio do vertical)
 const VERSAO_FALA = [3, 1, 0];          // 27/11: o PC ouve o começo e o fim do curto (corte colado na fala)
 const VERSAO_LIVE = [1, 8, 2];          // 18/11: live da Kick (link do canal, m3u8, "Puxar o resto" com "ate") so a 1.8.2+
@@ -99,6 +100,15 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
     // "visto" fica 3 min no passado: a tela mostra offline na hora, mas guarda quando saiu.
     await db(env).run('UPDATE cortex_agentes SET visto_em = ? WHERE id = ?', new Date(agora.getTime() - 3 * 60000).toISOString(), ag.id);
     return json({ ok: true });
+  }
+
+  // 04/12: a logo do cartão de abertura dos longos (outra, não a dos Shorts).
+  if (rota === 'logo-abertura') {
+    const m = await db(env).first('SELECT abertura_logo_chave FROM cortex_youtube WHERE usuario_id = ?', ag.usuario_id);
+    if (!m || !m.abertura_logo_chave || !temDeposito(env)) return json({ erro: 'sem logo' }, 404);
+    const obj = await arquivos(env).ler(m.abertura_logo_chave);
+    if (!obj) return json({ erro: 'sem logo' }, 404);
+    return new Response(obj.body, { headers: { 'content-type': 'image/png' } });
   }
 
   // 19/11: a logo do canal (PNG do R2) para o PC gravar nos verticais.
@@ -158,6 +168,11 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
       semTrecho += ` AND NOT (tipo = 'baixar_corte' AND EXISTS (SELECT 1 FROM cortex_cortes c JOIN cortex_videos v ON v.id = c.video_id
         WHERE c.id = corte_id AND c.tipo = 'curto' AND c.baixar_fora = 0 AND COALESCE(c.layout_id, v.layout_id, 0) <> 0))`;
     }
+    // 04/12: longo com abertura só a 3.4.0+ (o velho baixaria sem ela, calado).
+    if (!versaoMin(ag.versao, VERSAO_ABERTURA)) {
+      semTrecho += ` AND NOT (tipo = 'baixar_corte' AND EXISTS (SELECT 1 FROM cortex_cortes c
+        WHERE c.id = corte_id AND c.tipo = 'longo' AND c.abertura = 1 AND c.baixar_fora = 0))`;
+    }
     // 27/11: "Horizontal inteiro" só a 3.2.0+ (a velha esticaria o quadro todo para 9:16).
     if (!versaoMin(ag.versao, VERSAO_INTEIRO)) {
       semTrecho += ` AND NOT (tipo = 'baixar_corte' AND EXISTS (SELECT 1 FROM cortex_cortes c JOIN cortex_videos v ON v.id = c.video_id
@@ -186,7 +201,8 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
       let corte = null;
       if (t.corte_id) {
         corte = await db(env).first(
-          `SELECT id, tipo, inicio_s, fim_s, titulo, descricao, tags, gancho, gancho_inicio_s, gancho_fim_s, baixar_fora, arquivo_local, layout_id, legenda, legenda_editada, titulos, titulo_porque, thumb
+          `SELECT id, tipo, inicio_s, fim_s, titulo, descricao, tags, gancho, gancho_inicio_s, gancho_fim_s, baixar_fora, arquivo_local, layout_id, legenda, legenda_editada, titulos, titulo_porque, thumb,
+                  abertura, abertura_contexto, sinal
              FROM cortex_cortes WHERE id = ?`, t.corte_id);
         if (corte) {
           // 19/11: layout vertical do curto (o do corte; senao o do video; 0 = nenhum).
@@ -202,6 +218,12 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
             corte.logo = m ? { largura: m.largura, altura: m.altura, em: m.atualizado_em } : null;
           }
           delete corte.layout_id;
+          // 04/12 (3.4.0): abertura do longo - gancho (~8 s do melhor momento) + cartão (título,
+          // logo da abertura e uma linha de contexto). Sem tempo de gancho, usa o pico mais forte.
+          if (t.tipo === 'baixar_corte' && corte.tipo === 'longo' && corte.abertura && !corte.baixar_fora) {
+            corte.abertura = await dadosAbertura(env, ag.usuario_id, corte, video);
+          } else corte.abertura = null;
+          delete corte.abertura_contexto; delete corte.sinal;
           // 19/11: legenda revisada no painel (o PC usa em vez de transcrever de novo)
           try { corte.legenda = corte.legenda ? JSON.parse(corte.legenda) : null; } catch { corte.legenda = null; }
           try { corte.titulos = corte.titulos ? JSON.parse(corte.titulos) : null; } catch { corte.titulos = null; }   // 19/11: vão para a ficha .txt
@@ -242,7 +264,7 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
         const cfg = await configYoutube(env, ag.usuario_id);
         const pc = pcDoArquivo(corte.arquivo_local);
         let antigos = []; try { antigos = JSON.parse(extra.youtube_antigos || '[]'); } catch { antigos = []; }
-        envio = { ...textosYoutube(corte, video, cfg.modelo_descricao), privacidade: extra.youtube_privacidade || cfg.privacidade,
+        envio = { ...textosYoutube(corte, video, modeloDoTipo(cfg, corte.tipo)), privacidade: extra.youtube_privacidade || cfg.privacidade,
           arquivo: pc ? pc.caminho : null, ja_enviado: extra.youtube_id || null, ignorar: antigos };
         await db(env).run("UPDATE cortex_cortes SET youtube_estado = 'enviando', youtube_erro = NULL WHERE id = ?", corte.id);
       }
@@ -747,4 +769,31 @@ async function transcreverGroq(env, audio, tipo, opc = {}) {
   }
   palavras = palavras.slice(0, 20000).map((w) => ({ p: w.p.slice(0, 40), i: Math.round(w.i * 100) / 100, f: Math.round(Math.max(w.f, w.i) * 100) / 100 }));
   return { segmentos, palavras, idioma: j.language || null, descartados: ruins.slice(0, 200) };
+}
+
+// 04/12: o que o PC precisa para a abertura do longo. Tempos contados do INÍCIO DO CORTE.
+// Gancho: o marcado no corte; sem ele, ~3 s antes do pico mais forte (cortex_cortes.sinal).
+// Duração do trecho: 4 a 8 s. Texto embaixo: a frase do gancho (vazia = sem texto).
+export async function dadosAbertura(env, usuarioId, corte, video) {
+  const dur = corte.fim_s - corte.inicio_s;
+  let gi = null, gf = null;
+  if (corte.gancho_inicio_s != null && corte.gancho_fim_s != null) { gi = corte.gancho_inicio_s; gf = corte.gancho_fim_s; }
+  else {
+    let s = null; try { s = JSON.parse(corte.sinal || 'null'); } catch { s = null; }
+    const pico = s && Number(s.s ?? s.t ?? s.segundo);
+    if (Number.isFinite(pico) && pico >= corte.inicio_s && pico <= corte.fim_s) { gi = pico - 3; gf = pico + 5; }
+  }
+  let gancho = null;
+  if (gi != null) {
+    const ini = Math.max(0, Math.round(gi - corte.inicio_s));
+    const tam = Math.min(8, Math.max(4, Math.round(gf - gi)));
+    if (ini + tam <= dur) gancho = { ini, dur: tam };
+  }
+  const cfg = await configYoutube(env, usuarioId);
+  return {
+    titulo: String(corte.titulo || '').trim().slice(0, 120),
+    texto_gancho: String(corte.gancho || '').trim().slice(0, 140),
+    contexto: String(corte.abertura_contexto || (video && video.canal) || '').trim().slice(0, 80).toLocaleUpperCase('pt-BR'),
+    gancho, logo: cfg.logo_abertura,
+  };
 }

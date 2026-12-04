@@ -517,6 +517,12 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
            corpo.thumb ? String(corpo.thumb).slice(0, 800) : null, corpo.duvida ? String(corpo.duvida).slice(0, 300) : null, corte.id]]);
         if (corpo.motivo) extras.push(['UPDATE cortex_cortes SET motivo = ? WHERE id = ?', [String(corpo.motivo).slice(0, 400), corte.id]]);
       }
+      // 04/12: abertura automática do longo (liga/desliga e a linha de contexto do cartão)
+      if (corpo.abertura !== undefined) extras.push(['UPDATE cortex_cortes SET abertura = ? WHERE id = ?', [corpo.abertura ? 1 : 0, corte.id]]);
+      if (corpo.abertura_contexto !== undefined) {
+        const ctx = String(corpo.abertura_contexto || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+        extras.push(['UPDATE cortex_cortes SET abertura_contexto = ? WHERE id = ?', [ctx || null, corte.id]]);
+      }
       // 21/11: o dono troca a categoria à mão (a escolha dele vence a da IA; motivo fica o da IA).
       if (corpo.categoria !== undefined && corpo.categoria !== corte.categoria) {
         const CATS = ['hype', 'engracado', 'epico', 'curiosidade', 'reacao', 'polemica', 'historia', 'bastidores', 'outro'];

@@ -1249,6 +1249,12 @@
       '<div class="dupla"><label class="campo"><span>Gancho começa</span><input class="tc-campo" name="g_inicio" inputmode="numeric" placeholder="00:00:00" value="' + (c.gancho_inicio_s == null ? '' : tc(c.gancho_inicio_s)) + '">' + ajustes('g_inicio', true, 1) + '</label>' +
       '<label class="campo"><span>Gancho termina</span><input class="tc-campo" name="g_fim" inputmode="numeric" placeholder="00:00:00" value="' + (c.gancho_fim_s == null ? '' : tc(c.gancho_fim_s)) + '">' + ajustes('g_fim', true, 1) + '</label></div>' +
       '<p class="dica-gancho" id="dica-gancho"></p>' +
+      // 04/12: abertura automática do longo (gancho + cartão), gravada pelo PC no download
+      '<div class="campo abertura" id="campo-abertura"' + (c.tipo === 'longo' ? '' : ' hidden') + '><span>Abertura automática (longo)</span>' +
+        '<label class="ab-liga"><input type="checkbox" name="abertura"' + (c.abertura === 0 ? '' : ' checked') + '> O PC grava no começo: ~8 s do gancho (com a frase do gancho) + cartão de 3 s com o título</label>' +
+        '<label class="campo"><span>Linha de contexto do cartão</span><input name="abertura_contexto" data-mask="upper" maxlength="80" value="' + esc(c.abertura_contexto || '') + '" placeholder="' + esc(((v.canal || '') + '').toUpperCase() || 'EX.: CORINGA · GTA 6 · DIA 2') + '"></label>' +
+        '<canvas class="ab-previa" id="ab-previa" width="480" height="270" title="Prévia do cartão"></canvas>' +
+        '<small class="dica-layout">Sem tempo de gancho, o PC usa o pico mais forte do corte. A logo do cartão é a da tela ▲ YouTube (não a dos Shorts). Vale para o próximo download (ou "Baixar de novo").</small></div>' +
       '<label class="campo"><span>Descrição</span><textarea name="descricao" maxlength="5000">' + esc(c.descricao || '') + '</textarea></label>' +
       '<label class="campo"><span>Tags (separadas por vírgula)</span><input name="tags" value="' + esc((c.tags || []).join(', ')) + '" placeholder="gta 6, trailer, rockstar"></label>' +
       // 19/11: pronto para colar no YouTube (o que está nos campos agora, mesmo antes de salvar)
@@ -1278,10 +1284,42 @@
             bf.textContent = 'Na fila do PC'; carregar();
           }).catch(function (e) { bf.disabled = false; aviso(e.message, true); });
         };
+        function camposAbertura() {
+          return tipo === 'longo' ? { abertura: f.abertura.checked ? 1 : 0, abertura_contexto: f.abertura_contexto.value.trim() } : {};
+        }
         function marcarTipo() {
           box.querySelectorAll('#esc-tipo button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === tipo); });
           box.querySelector('#campo-layout').hidden = tipo !== 'curto';     // vertical só para curto
+          box.querySelector('#campo-abertura').hidden = tipo !== 'longo';   // 04/12: abertura só no longo
+          if (tipo === 'longo') previaAbertura();
         }
+        // 04/12: prévia do cartão da abertura (fundo escuro no lugar do vídeo desfocado)
+        var logoAb = null, logoAbPronta = false;
+        function previaAbertura() {
+          var cv = box.querySelector('#ab-previa'); if (!cv || box.querySelector('#campo-abertura').hidden) return;
+          if (!logoAbPronta) {
+            logoAbPronta = true;
+            cfgYoutube().then(function (cfg) {
+              if (!cfg.logo_abertura) return;
+              var im = new Image(); im.onload = function () { logoAb = im; previaAbertura(); }; im.src = API + '/youtube/logo-abertura?v=' + encodeURIComponent(cfg.logo_abertura.em);
+            }).catch(function () { /* prévia sem logo */ });
+          }
+          var g = cv.getContext('2d'), W = cv.width, H = cv.height;
+          var gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, '#2a2f3a'); gr.addColorStop(1, '#14161c');
+          g.fillStyle = gr; g.fillRect(0, 0, W, H);
+          if (logoAb) { var lh = H * 0.3, lw = lh * logoAb.naturalWidth / logoAb.naturalHeight; g.drawImage(logoAb, (W - lw) / 2, H * 0.13, lw, lh); }
+          var tit = (f.titulo.value || 'TÍTULO DO CORTE').toLocaleUpperCase('pt-BR'), ctx = (f.abertura_contexto.value || f.abertura_contexto.placeholder || '').toLocaleUpperCase('pt-BR');
+          g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+          g.font = '900 ' + Math.round(H * 0.082) + 'px "Arial Black", Arial, sans-serif';
+          var linhas = [], atual = '';
+          tit.split(/\s+/).forEach(function (p) { var t = atual ? atual + ' ' + p : p; if (g.measureText(t).width > W * 0.84 && atual) { linhas.push(atual); atual = p; } else atual = t; });
+          if (atual) linhas.push(atual);
+          var y0 = H * (logoAb ? 0.6 : 0.46) - (linhas.length - 1) * H * 0.05;
+          linhas.forEach(function (l, k) { g.lineWidth = H * 0.012; g.strokeStyle = '#000'; g.strokeText(l, W / 2, y0 + k * H * 0.1); g.fillStyle = '#fff'; g.fillText(l, W / 2, y0 + k * H * 0.1); });
+          if (ctx) { g.font = '700 ' + Math.round(H * 0.036) + 'px Arial, sans-serif'; g.fillStyle = '#ffd700'; g.fillText(ctx, W / 2, H * (logoAb ? 0.82 : 0.7)); }
+        }
+        ['titulo', 'abertura_contexto'].forEach(function (n) { f[n].addEventListener('input', previaAbertura); });
+        previaAbertura();
         // 19/11: o editor abre com a FOTO deste corte por trás (ajusta o recorte na cena certa)
         box.querySelector('#c-layouts').onclick = function () {
           var ft = box.querySelector('#cena-foto'), lid = Number(f.layout.value) || (f.layout.value === '' ? v.layout_id : null) || null;
@@ -1444,7 +1482,7 @@
               if (ini == null || fim == null) { msg.textContent = 'Preencha início e fim no formato 00:00:00.'; return; }
               var tg = tempoGancho(); if (tg.erro) { msg.textContent = tg.erro; return; }
               extra = Object.assign({ tipo: tipo, inicio_s: ini, fim_s: fim, titulo: f.titulo.value.trim(), gancho: f.gancho.value.trim(),
-                descricao: f.descricao.value.trim(), tags: f.tags.value, layout_id: layoutEscolhido() }, tg, extrasIA || {});
+                descricao: f.descricao.value.trim(), tags: f.tags.value, layout_id: layoutEscolhido() }, tg, camposAbertura(), extrasIA || {});
             }
             (leg && b.dataset.ir === 'download' ? leg.salvarSePreciso() : Promise.resolve(true)).then(function (seguir) {
               if (seguir) return mudarEstado(c.id, b.dataset.ir, b, extra).then(function (ok) { if (ok) fecharGaveta(); });
@@ -1466,7 +1504,7 @@
           if (ini == null || fim == null) { msg.textContent = 'Preencha início e fim no formato 00:00:00.'; return; }
           var tg = tempoGancho(); if (tg.erro) { msg.textContent = tg.erro; return; }
           var corpo = Object.assign({ tipo: tipo, inicio_s: ini, fim_s: fim, titulo: f.titulo.value.trim(), gancho: f.gancho.value.trim(),
-            descricao: f.descricao.value.trim(), tags: f.tags.value, layout_id: layoutEscolhido() }, tg, novo ? {} : extrasIA || {});
+            descricao: f.descricao.value.trim(), tags: f.tags.value, layout_id: layoutEscolhido() }, tg, novo ? {} : camposAbertura(), novo ? {} : extrasIA || {});
           if (novo) corpo.video_id = v.id;
           var btn = f.querySelector('[type=submit]'); btn.disabled = true; msg.textContent = '';
           api(novo ? '/cortes' : '/cortes/' + c.id, { metodo: novo ? 'POST' : 'PATCH', corpo: corpo }).then(function () {
@@ -1479,15 +1517,18 @@
   // ---------- YouTube: envio dos Shorts ao canal (24/11) ----------
   // O painel só pede: quem envia é o PC que tem o arquivo, com o acesso ao canal guardado nele.
   var PRIV = { private: 'Privado', unlisted: 'Não listado', public: 'Público' };
-  var MARCA_TXT = { descricao: 'texto da IA, sem as hashtags', hashtags: 'até 5, sempre com #Shorts', titulo: 'título do corte', criador: 'canal da live', link_live: 'link da live original' };
+  var MARCA_TXT = { descricao: 'texto da IA, sem as hashtags', hashtags: 'até 5 (o #Shorts entra só nos Shorts)', titulo: 'título do corte', criador: 'canal da live', link_live: 'link da live original' };
   function cfgYoutube() { return api('/youtube'); }
   function podeEnviarYT(c) {
-    return c.tipo === 'curto' && c.estado === 'edicao' && !!(c.tem_arquivo || c.arquivo_local) && !c.baixar_fora && !c.youtube_id &&
-      c.youtube_estado !== 'fila' && c.youtube_estado !== 'enviando' && !/vertical FALHOU/.test(c.qualidade || '');
+    // 04/12: longos também (o arquivo do PC, com a abertura)
+    return (c.tipo === 'curto' || c.tipo === 'longo') && c.estado === 'edicao' && !!(c.tem_arquivo || c.arquivo_local) && !c.baixar_fora && !c.youtube_id &&
+      c.youtube_estado !== 'fila' && c.youtube_estado !== 'enviando' && !(c.tipo === 'curto' && /vertical FALHOU/.test(c.qualidade || ''));
   }
   function semPC(t) { return String(t || '').replace(/^[^:]{1,40}: /, ''); }
+  function nomeTipo(c) { return c.tipo === 'longo' ? 'longo' : 'Short'; }
+  function linkYT(c) { return c.tipo === 'longo' ? 'https://youtu.be/' + encodeURIComponent(c.youtube_id) : 'https://youtube.com/shorts/' + encodeURIComponent(c.youtube_id); }
   function linhaYT(c) {
-    if (c.tipo !== 'curto') return '';
+    if (c.tipo !== 'curto' && c.tipo !== 'longo') return '';
     if (c.youtube_id) return '<div class="c-yt ok" title="ID ' + esc(c.youtube_id) + '">▶ No YouTube · ' + esc((PRIV[c.youtube_privacidade] || 'enviado').toLowerCase()) + '</div>';
     if (c.youtube_estado === 'enviando' && c.youtube_progresso) return '<div class="c-yt">▲ ' + esc(c.youtube_progresso) + '</div>';
     var espera = esperaYT(c);
@@ -1536,7 +1577,7 @@
     return function () { var on = el.querySelector('button.on'); return on ? on.dataset.v : 'private'; };
   }
   function resultadoEnvio(r) {
-    var txt = r.na_fila ? r.na_fila + (r.na_fila === 1 ? ' Short foi' : ' Shorts foram') + ' para a fila de envio do PC.' : 'Nenhum Short foi para a fila.';
+    var txt = r.na_fila ? r.na_fila + (r.na_fila === 1 ? ' vídeo foi' : ' vídeos foram') + ' para a fila de envio do PC.' : 'Nenhum vídeo foi para a fila.';
     if (r.ficaram && r.ficaram.length) txt += ' ' + r.ficaram.length + ' ficou' + (r.ficaram.length > 1 ? 'aram' : '') + ' de fora: ' + r.ficaram.slice(0, 3).map(function (f) { return f.motivo; }).join('; ') + (r.ficaram.length > 3 ? '…' : '') + '.';
     return txt;
   }
@@ -1548,7 +1589,7 @@
     cfgYoutube().then(function (cfg) {
       var ok = cfg.pcs.filter(function (p) { return p.youtube_canal; });
       var c = estado.cortes.find(function (x) { return x.id === id; }) || {}, pcArq = pcDoArquivoCli(c), falta = avisoPcYT(cfg, [c]);
-      return confirmar('Enviar este Short ao YouTube como ' + PRIV[cfg.privacidade].toUpperCase() + '?' +
+      return confirmar('Enviar este ' + nomeTipo(c) + ' ao YouTube como ' + PRIV[cfg.privacidade].toUpperCase() + '?' +
         (!ok.length ? ' Atenção: nenhum PC está conectado ao YouTube ainda; o envio espera na fila (veja ▲ YouTube no topo).'
           : falta || ' Quem envia é o PC ' + (pcArq || 'que tem o arquivo') + ' (canal "' + ok[0].youtube_canal + '").'), 'Enviar').then(function (sim) {
         if (!sim) { botao.disabled = false; return; }
@@ -1565,7 +1606,7 @@
       lista.forEach(function (c) { var k = c.video_canal || c.video_titulo || 'sem canal'; (grupos[k] = grupos[k] || []).push(c); });
       var nomes = Object.keys(grupos).sort(function (a, b) { return grupos[b].length - grupos[a].length; });
       var conectados = cfg.pcs.filter(function (p) { return p.youtube_canal; });
-      var html = '<p style="margin:0;color:var(--metal);font-size:.84rem">Só Shorts (curtos) da Edição, já baixados pelo PC. Quem envia é o PC que tem o arquivo; o mesmo Short nunca sobe duas vezes.</p>' +
+      var html = '<p style="margin:0;color:var(--metal);font-size:.84rem">Shorts e longos da Edição, já baixados pelo PC. Quem envia é o PC que tem o arquivo; o mesmo vídeo nunca sobe duas vezes. Longo é grande: pode levar bem mais tempo para subir.</p>' +
         (conectados.length ? (avisoPcYT(cfg, lista) ? '<p class="alerta">' + esc(avisoPcYT(cfg, lista).trim()) + '</p>' : '') : '<p class="alerta">Nenhum PC conectado ao YouTube ainda. Os envios esperam na fila até você conectar (botão ▲ YouTube no topo).</p>') +
         (lista.length ? '<div class="campo"><span>Privacidade</span>' + escolhaPriv('lote-priv', cfg.privacidade) +
           '<small class="dica-layout">Privado: só você vê; revise no YouTube Studio e publique de lá.</small></div>' +
@@ -1576,15 +1617,15 @@
               }).join('') + '</div>';
           }).join('') + '</div>' +
           '<p class="msg-form" id="lote-msg"></p><div class="acoes"><button class="btn btn-cor" type="button" id="lote-ok">Enviar</button><button class="btn btn-fino" type="button" id="lote-nao">Cancelar</button></div>'
-          : '<p class="col-vazia">Nenhum Short pronto para enviar: precisa estar na Edição, baixado pelo PC e ainda sem envio.</p><div class="acoes"><button class="btn btn-fino" type="button" id="lote-nao">Fechar</button></div>');
-      abrirGaveta('Enviar Shorts ao YouTube', html, function (box) {
+          : '<p class="col-vazia">Nenhum vídeo pronto para enviar: precisa estar na Edição, baixado pelo PC e ainda sem envio.</p><div class="acoes"><button class="btn btn-fino" type="button" id="lote-nao">Fechar</button></div>');
+      abrirGaveta('Enviar ao YouTube', html, function (box) {
         box.querySelector('#lote-nao').onclick = fecharGaveta;
         if (!lista.length) return;
         var priv = ligarPriv(box.querySelector('#lote-priv'));
         var ok = box.querySelector('#lote-ok');
         function marcados() { return Array.prototype.filter.call(box.querySelectorAll('input[data-g]'), function (i) { return i.checked; }); }
         function contar() {
-          var n = marcados().length; ok.disabled = !n; ok.textContent = n ? 'Enviar ' + n + (n === 1 ? ' Short' : ' Shorts') : 'Enviar';
+          var n = marcados().length; ok.disabled = !n; ok.textContent = n ? 'Enviar ' + n + (n === 1 ? ' vídeo' : ' vídeos') : 'Enviar';
           box.querySelectorAll('[data-grupo-todo]').forEach(function (t) {
             var itens = box.querySelectorAll('input[data-g="' + t.dataset.grupoTodo + '"]'), m = Array.prototype.filter.call(itens, function (i) { return i.checked; }).length;
             t.checked = m === itens.length; t.indeterminate = m > 0 && m < itens.length;
@@ -1598,7 +1639,7 @@
         contar();
         ok.onclick = function () {
           var ids = marcados().map(function (i) { return Number(i.value); }), p = priv();
-          confirmar('Enviar ' + ids.length + (ids.length === 1 ? ' Short' : ' Shorts') + ' ao YouTube como ' + PRIV[p].toUpperCase() + '? O PC envia um por vez (a cota grátis do YouTube é de cerca de 100 envios por dia).', 'Enviar').then(function (sim) {
+          confirmar('Enviar ' + ids.length + (ids.length === 1 ? ' vídeo' : ' vídeos') + ' ao YouTube como ' + PRIV[p].toUpperCase() + '? O PC envia um por vez (a cota grátis do YouTube é de cerca de 100 envios por dia).', 'Enviar').then(function (sim) {
             if (!sim) return;
             ok.disabled = true;
             enviarYT(ids, p).then(function (r) { fecharGaveta(); alertaQuadro(resultadoEnvio(r)); carregar(); })
@@ -1611,8 +1652,8 @@
 
   // Na gaveta do curto: estado, links, enviar/cancelar/desvincular e o texto exato que vai.
   function blocoYT(c) {
-    if (c.tipo !== 'curto' || c.baixar_fora || !(c.estado === 'edicao' || c.estado === 'publicado' || c.youtube_id || c.youtube_estado)) return '';
-    return '<div class="caixa-yt" id="caixa-yt"><b class="pub-tit">YOUTUBE · SHORT</b><div id="yt-corpo"><p class="leg-msg">Carregando…</p></div></div>';
+    if ((c.tipo !== 'curto' && c.tipo !== 'longo') || c.baixar_fora || !(c.estado === 'edicao' || c.estado === 'publicado' || c.youtube_id || c.youtube_estado)) return '';
+    return '<div class="caixa-yt" id="caixa-yt"><b class="pub-tit">YOUTUBE · ' + (c.tipo === 'longo' ? 'LONGO' : 'SHORT') + '</b><div id="yt-corpo"><p class="leg-msg">Carregando…</p></div></div>';
   }
   function ligarBlocoYT(box, c) {
     var el = box.querySelector('#yt-corpo'); if (!el) return;
@@ -1623,7 +1664,7 @@
       if (c.youtube_id) {
         h = '<p class="leg-msg">▶ Enviado como <b>' + esc((PRIV[c.youtube_privacidade] || '?').toLowerCase()) + '</b>' + (c.youtube_em ? ' em ' + esc(data(c.youtube_em)) : '') + '. Revise e publique pelo YouTube Studio.</p>' +
           '<div class="fora-acoes"><a class="btn btn-cor" href="https://studio.youtube.com/video/' + encodeURIComponent(c.youtube_id) + '/edit" target="_blank" rel="noopener">Abrir no Studio ↗</a>' +
-          '<a class="btn btn-fino" href="https://youtube.com/shorts/' + encodeURIComponent(c.youtube_id) + '" target="_blank" rel="noopener">Ver o Short ↗</a>' +
+          '<a class="btn btn-fino" href="' + linkYT(c) + '" target="_blank" rel="noopener">Ver o ' + nomeTipo(c) + ' ↗</a>' +
           '<button type="button" class="btn btn-fino" id="yt-desv" title="Para enviar de novo (ex.: depois de Baixar de novo)">Desvincular</button></div>';
       } else if (c.youtube_estado === 'fila' || c.youtube_estado === 'enviando') {
         h = '<p class="leg-msg">▲ ' + esc(c.youtube_progresso || (esperaYT(c) ? 'Parado na fila: ' + esperaYT(c) + '. No PC, rode "node cortex-agente.mjs youtube" e reinicie o agente.' : 'Na fila de envio do PC.')) + (c.youtube_erro ? '<br><span style="color:var(--aviso,#f5b942)">' + esc(c.youtube_erro) + '</span>' : '') + '</p>' +
@@ -1633,7 +1674,7 @@
           '<div class="campo"><span>Privacidade</span>' + escolhaPriv('yt-priv', cfg.privacidade) + '</div>' +
           '<div class="fora-acoes"><button type="button" class="btn btn-cor" id="yt-enviar">▲ Enviar ao YouTube</button></div>';
       } else {
-        h = '<p class="leg-msg">' + (c.estado === 'publicado' ? 'Marcado como publicado (enviado por fora do Cortex).' : 'Para enviar, o PC precisa ter baixado o vertical deste Short.') + '</p>';
+        h = '<p class="leg-msg">' + (c.estado === 'publicado' ? 'Marcado como publicado (enviado por fora do Cortex).' : (c.tipo === 'longo' ? 'Para enviar, o PC precisa ter baixado este longo.' : 'Para enviar, o PC precisa ter baixado o vertical deste Short.')) + '</p>';
       }
       el.innerHTML = h + '<details class="yt-texto"><summary>Ver o texto que vai para o YouTube</summary><div id="yt-prev"><p class="leg-msg">Carregando…</p></div></details>' +
         '<p class="msg-form" id="yt-msg"></p>';
@@ -1648,7 +1689,7 @@
       var be = el.querySelector('#yt-enviar');
       if (be) be.onclick = function () {
         var p = priv();
-        confirmar('Enviar este Short ao YouTube como ' + PRIV[p].toUpperCase() + '?', 'Enviar').then(function (sim) {
+        confirmar('Enviar este ' + nomeTipo(c) + ' ao YouTube como ' + PRIV[p].toUpperCase() + '?', 'Enviar').then(function (sim) {
           if (!sim) return;
           be.disabled = true;
           enviarYT([c.id], p).then(function (r) {
@@ -1666,7 +1707,7 @@
       };
       var bd = el.querySelector('#yt-desv');
       if (bd) bd.onclick = function () {
-        confirmar('Desvincular o envio deste Short? O vídeo continua no YouTube (apague por lá se quiser); aqui ele volta para a Edição e pode ser enviado de novo, como um vídeo NOVO.', 'Desvincular').then(function (sim) {
+        confirmar('Desvincular o envio deste ' + nomeTipo(c) + '? O vídeo continua no YouTube (apague por lá se quiser); aqui ele volta para a Edição e pode ser enviado de novo, como um vídeo NOVO.', 'Desvincular').then(function (sim) {
           if (!sim) return;
           bd.disabled = true;
           api('/youtube/desvincular', { metodo: 'POST', corpo: { id: c.id } }).then(function () {
@@ -1682,67 +1723,129 @@
   }
 
   // Tela "▲ YouTube": privacidade padrão, modelo da descrição (com prévia num Short real) e os PCs.
+  // 04/12: logo do cartão de abertura dos longos (outra, não a dos Shorts). Reduzida aqui (até 800 px,
+  // PNG com transparência) e enviada CRUA, como a logo dos layouts.
+  function enviarLogoAbertura(arq) {
+    return new Promise(function (ok, falha) {
+      if (!arq || !/^image\//.test(arq.type)) { falha(new Error('Isso não é uma imagem. Use PNG (de preferência com fundo transparente).')); return; }
+      var url = URL.createObjectURL(arq), i = new Image();
+      i.onload = function () {
+        var k = Math.min(1, 800 / Math.max(i.naturalWidth, i.naturalHeight)), cv = document.createElement('canvas');
+        cv.width = Math.max(16, Math.round(i.naturalWidth * k)); cv.height = Math.max(16, Math.round(i.naturalHeight * k));
+        cv.getContext('2d').drawImage(i, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url);
+        cv.toBlob(function (b) {
+          fetch(API + '/youtube/logo-abertura?largura=' + cv.width + '&altura=' + cv.height, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'image/png' }, body: b })
+            .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.erro || 'Não consegui enviar a logo.'); ok(j); }); }).catch(falha);
+        }, 'image/png');
+      };
+      i.onerror = function () { URL.revokeObjectURL(url); falha(new Error('Não consegui abrir essa imagem.')); };
+      i.src = url;
+    });
+  }
   function abrirYoutube() {
     cfgYoutube().then(function (cfg) {
-      var modelo = cfg.modelo_descricao || cfg.modelo_padrao;
+      var modelo = cfg.modelo_descricao || cfg.modelo_padrao, modeloLongo = cfg.modelo_descricao_longo || cfg.modelo_padrao;
       var pcs = cfg.pcs.map(function (p) {
         return '<div class="pc-item"><div class="pc-cab"><b>' + esc(p.nome) + '</b><span class="pc-st' + (p.youtube_canal && !p.youtube_aviso ? ' on' : '') + '">' +
           (p.youtube_canal ? (p.youtube_aviso ? 'PAUSADO' : 'CONECTADO') : 'SEM YOUTUBE') + '</span></div>' +
           '<div class="pc-det">' + (p.youtube_canal ? 'Canal: <b>' + esc(p.youtube_canal) + '</b>' : 'Ainda não conectado ao YouTube.') +
           (p.youtube_aviso ? '<br><span style="color:var(--aviso,#f5b942)">' + esc(p.youtube_aviso) + '</span>' : '') +
-          (p.versao && p.versao < '3' ? '<br>Agente ' + esc(p.versao) + ': precisa do 3.0.0 (chega sozinho ao reiniciar).' : '') + '</div></div>';
+          (p.versao && p.versao < '3.4' ? '<br>Agente ' + esc(p.versao) + ': precisa do 3.4.0 para os longos (chega sozinho ao reiniciar).' : '') + '</div></div>';
       }).join('');
-      abrirGaveta('YouTube · envio dos Shorts',
-        '<p style="margin:0;color:var(--metal);font-size:.84rem">O PC que baixou o Short envia o vertical direto ao canal. O acesso ao canal fica <b>só no PC</b>; aqui ficam a fila, o texto e o ID de cada envio (o mesmo Short não sobe duas vezes). Longos não entram.</p>' +
+      function blocoModelo(id, rotulo, valor, prevId, prevTit) {
+        return '<label class="campo"><span>' + rotulo + '</span><textarea id="' + id + '" data-modelo rows="8" maxlength="4000" spellcheck="false">' + esc(valor) + '</textarea></label>' +
+          '<div class="yt-previa"><b class="pub-tit">' + prevTit + '</b><div id="' + prevId + '"><p class="leg-msg">Carregando…</p></div></div>';
+      }
+      function blocoLogo() {
+        var L = cfg.logo_abertura;
+        return L ? '<div class="yt-logo-ab"><img alt="Logo da abertura" src="' + API + '/youtube/logo-abertura?v=' + encodeURIComponent(L.em) + '"><div>' +
+            '<label class="btn btn-fino">Trocar logo<input type="file" accept="image/png,image/webp,image/jpeg" id="ab-logo-arq" hidden></label>' +
+            '<button type="button" class="btn btn-fino btn-perigo" id="ab-logo-exc">Excluir logo</button></div></div>'
+          : '<div class="yt-logo-ab vazio"><p>Nenhuma logo ainda: o cartão sai só com o título e o contexto.</p>' +
+            '<label class="btn btn-fino">Enviar logo<input type="file" accept="image/png,image/webp,image/jpeg" id="ab-logo-arq" hidden></label></div>';
+      }
+      abrirGaveta('YouTube · envio dos cortes',
+        '<p style="margin:0;color:var(--metal);font-size:.84rem">O PC que baixou o corte envia o vídeo direto ao canal: o vertical dos <b>Shorts</b> e o arquivo dos <b>longos</b> (com a abertura). O acesso ao canal fica <b>só no PC</b>; aqui ficam a fila, o texto e o ID de cada envio (o mesmo vídeo não sobe duas vezes).</p>' +
         '<form class="bloco" id="f-yt" novalidate>' +
         '<div class="campo"><span>Privacidade padrão</span>' + escolhaPriv('cfg-priv', cfg.privacidade) +
         '<small class="dica-layout">Recomendado: <b>Privado</b>. Você revisa no YouTube Studio e publica (ou agenda) de lá.</small></div>' +
-        '<label class="campo"><span>Modelo da descrição</span><textarea id="yt-modelo" rows="8" maxlength="4000" spellcheck="false">' + esc(modelo) + '</textarea></label>' +
-        '<div class="yt-marcas"><span>Inserir onde está o cursor:</span>' + cfg.marcadores.map(function (k) {
+        '<div class="yt-marcas"><span>Inserir no campo onde está o cursor:</span>' + cfg.marcadores.map(function (k) {
           return '<button type="button" class="mini" data-marca="' + k + '" title="' + esc(MARCA_TXT[k] || '') + '">{{' + k + '}}</button>';
         }).join('') + '</div>' +
         '<small class="dica-layout">' + cfg.marcadores.map(function (k) { return '<code>{{' + k + '}}</code> ' + esc(MARCA_TXT[k] || ''); }).join(' · ') + '</small>' +
-        '<div class="yt-previa"><b class="pub-tit">PRÉVIA · com um Short real</b><div id="cfg-prev"><p class="leg-msg">Carregando…</p></div></div>' +
+        blocoModelo('yt-modelo', 'Modelo da descrição · Shorts', modelo, 'cfg-prev', 'PRÉVIA · com um Short real') +
+        blocoModelo('yt-modelo-longo', 'Modelo da descrição · longos (sem #Shorts)', modeloLongo, 'cfg-prev-longo', 'PRÉVIA · com um longo real') +
         '<p class="msg-form" id="cfg-msg"></p>' +
         '<div class="acoes"><button class="btn btn-cor" type="submit">Salvar</button><button class="btn btn-fino" type="button" id="cfg-cancelar">Cancelar</button>' +
-        '<button class="btn btn-fino" type="button" id="cfg-padrao" style="margin-left:auto">Voltar ao padrão</button></div></form>' +
+        '<button class="btn btn-fino" type="button" id="cfg-padrao" style="margin-left:auto" title="Coloca o modelo padrão nos dois campos">Voltar ao padrão</button></div></form>' +
+        // 04/12: abertura automática dos longos - a logo do cartão (salva na hora; não depende do Salvar acima)
+        '<div class="passo"><h3><i>▶</i>Abertura dos longos</h3>' +
+        '<p class="dica-layout" style="margin:0 0 .5rem">O PC grava no começo de cada longo ~8 s do gancho (com a frase do gancho) e um cartão de 3 s com o título sobre o vídeo desfocado, esta logo e uma linha de contexto. Liga, desliga e o contexto ficam na gaveta de cada longo.</p>' +
+        '<div id="ab-logo">' + blocoLogo() + '</div></div>' +
         '<div class="passo"><h3><i>▲</i>PCs e o YouTube</h3>' + (pcs ? '<div class="pcs">' + pcs + '</div>' : '<p>Nenhum PC conectado ao Cortex.</p>') + '</div>' +
         '<details class="passo yt-passos"><summary><h3 style="display:inline"><i>?</i>Conectar um PC ao YouTube (uma vez)</h3></summary>' +
         '<p><b>1. Google Cloud</b> (na sua conta pessoal, em <a href="https://console.cloud.google.com" target="_blank" rel="noopener">console.cloud.google.com</a>): crie um projeto só para isto (ex.: cortex-youtube) e ative a <b>YouTube Data API v3</b>.</p>' +
         '<p><b>2. Tela de consentimento OAuth:</b> tipo Externo, com o seu e-mail; acrescente as permissões <code>youtube.upload</code> e <code>youtube.readonly</code>; depois aperte <b>Publicar app</b> (em "Teste", o acesso vence a cada 7 dias).</p>' +
-        '<p><b>3. Credenciais › Criar › ID do cliente OAuth › App para computador.</b> Baixe o JSON <b>direto no PC</b> e salve em <code>C:\\Cortex</code> com o nome <code>youtube-cliente.json</code>. Ele não passa pelo painel.</p>' +
+        '<p><b>3. Credenciais › Criar › ID do cliente OAuth › App para computador.</b> Baixe o JSON <b>direto no PC</b> e salve em <code>C:\\Cortex</code> com o nome <code>youtube-cliente.json</code>. Ele não passa pelo painel. Cada PC precisa do arquivo e da própria conexão.</p>' +
         '<p><b>4. No PC</b> (PowerShell), rode e entre na conta do canal. O aviso "app não verificado" é normal (o app é seu): Avançado › continuar.</p>' +
         blocoCmd('cmd-yt', 'cd C:\\Cortex\nnode cortex-agente.mjs youtube') +
-        '<p>Para desconectar este PC depois: <code>node cortex-agente.mjs youtube-sair</code></p></details>',
+        '<p>Para desconectar este PC depois: <code>node cortex-agente.mjs youtube-sair</code></p>' +
+        '<p><b>Longos (mais de 15 min):</b> o YouTube só aceita se o canal estiver verificado por telefone (YouTube Studio › Configurações › Canal › Qualificação para recursos).</p></details>',
         function (box) {
           ligarCopiar(box);
-          var f = box.querySelector('#f-yt'), ta = box.querySelector('#yt-modelo'), prev = box.querySelector('#cfg-prev'), msg = box.querySelector('#cfg-msg');
+          var f = box.querySelector('#f-yt'), ta = box.querySelector('#yt-modelo'), taL = box.querySelector('#yt-modelo-longo'), msg = box.querySelector('#cfg-msg');
           var priv = ligarPriv(box.querySelector('#cfg-priv'));
-          var t = null;
-          function previa() {
-            clearTimeout(t);
-            t = setTimeout(function () {
-              api('/youtube/previa', { metodo: 'POST', corpo: { modelo: ta.value } }).then(function (p) { prev.innerHTML = previaHTML(p); })
-                .catch(function (e) { prev.innerHTML = '<p class="leg-msg">' + esc(e.message) + '</p>'; });
-            }, 500);
+          var ultimo = ta;
+          function previa(campo, tipo, alvo) {
+            var t = null, el = box.querySelector(alvo);
+            return function () {
+              clearTimeout(t);
+              t = setTimeout(function () {
+                api('/youtube/previa', { metodo: 'POST', corpo: { modelo: campo.value, tipo: tipo } }).then(function (p) { el.innerHTML = previaHTML(p); })
+                  .catch(function (e) { el.innerHTML = '<p class="leg-msg">' + esc(e.message) + '</p>'; });
+              }, 500);
+            };
           }
-          ta.addEventListener('input', previa);
-          previa();
+          var pv = { 'yt-modelo': previa(ta, 'curto', '#cfg-prev'), 'yt-modelo-longo': previa(taL, 'longo', '#cfg-prev-longo') };
+          [ta, taL].forEach(function (x) {
+            x.addEventListener('input', pv[x.id]); x.addEventListener('focus', function () { ultimo = x; }); pv[x.id]();
+          });
           box.querySelectorAll('[data-marca]').forEach(function (b) {
             b.onclick = function () {
-              var m = '{{' + b.dataset.marca + '}}', i = ta.selectionStart, j = ta.selectionEnd;
-              ta.value = ta.value.slice(0, i) + m + ta.value.slice(j); ta.focus(); ta.selectionStart = ta.selectionEnd = i + m.length; previa();
+              var c = ultimo, m = '{{' + b.dataset.marca + '}}', i = c.selectionStart, j = c.selectionEnd;
+              c.value = c.value.slice(0, i) + m + c.value.slice(j); c.focus(); c.selectionStart = c.selectionEnd = i + m.length; pv[c.id]();
             };
           });
-          box.querySelector('#cfg-padrao').onclick = function () { ta.value = cfg.modelo_padrao; previa(); msg.textContent = 'Modelo padrão no campo: aperte Salvar para usar.'; msg.className = 'msg-form'; };
+          box.querySelector('#cfg-padrao').onclick = function () {
+            ta.value = cfg.modelo_padrao; taL.value = cfg.modelo_padrao; pv['yt-modelo'](); pv['yt-modelo-longo']();
+            msg.textContent = 'Modelo padrão nos dois campos: aperte Salvar para usar.'; msg.className = 'msg-form';
+          };
           box.querySelector('#cfg-cancelar').onclick = fecharGaveta;
           f.onsubmit = function (ev) {
             ev.preventDefault();
             var btn = f.querySelector('[type=submit]'); btn.disabled = true; msg.textContent = '';
-            api('/youtube', { metodo: 'PUT', corpo: { privacidade: priv(), modelo_descricao: ta.value } }).then(function () {
+            api('/youtube', { metodo: 'PUT', corpo: { privacidade: priv(), modelo_descricao: ta.value, modelo_descricao_longo: taL.value } }).then(function () {
               aviso('Configuração do YouTube salva.'); fecharGaveta();
             }).catch(function (e) { btn.disabled = false; msg.textContent = e.message; msg.className = 'msg-form erro'; });
           };
+          // logo da abertura: enviar/trocar na hora; excluir confirma
+          function ligarLogo() {
+            var arq = box.querySelector('#ab-logo-arq'), exc = box.querySelector('#ab-logo-exc');
+            if (arq) arq.onchange = function () {
+              var a = this.files[0]; this.value = '';
+              enviarLogoAbertura(a).then(function (j) { cfg.logo_abertura = j.logo_abertura; box.querySelector('#ab-logo').innerHTML = blocoLogo(); ligarLogo(); aviso('Logo da abertura salva.'); })
+                .catch(function (e) { aviso(e.message, true); });
+            };
+            if (exc) exc.onclick = function () {
+              confirmar('Excluir a logo da abertura? Os próximos longos saem com o cartão só com título e contexto (os já gerados ficam como estão).', 'Excluir').then(function (sim) {
+                if (!sim) return;
+                api('/youtube/logo-abertura', { metodo: 'DELETE' }).then(function () { cfg.logo_abertura = null; box.querySelector('#ab-logo').innerHTML = blocoLogo(); ligarLogo(); aviso('Logo da abertura excluída.'); })
+                  .catch(function (e) { aviso(e.message, true); });
+              });
+            };
+          }
+          ligarLogo();
         });
     }).catch(function (e) { aviso(e.message, true); });
   }
