@@ -86,7 +86,12 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
                 c.arquivo_local IS NOT NULL AS tem_arquivo, c.youtube_id, c.youtube_estado, c.youtube_erro, c.youtube_privacidade,
                 (SELECT t.progresso FROM cortex_tarefas t WHERE t.corte_id = c.id AND t.tipo = 'enviar_youtube' AND t.estado = 'pega' ORDER BY t.id DESC LIMIT 1) AS youtube_progresso,
                 -- 28/11: o PC que vai enviar (o que tem o arquivo) e se ele está conectado ao YouTube
+                -- 05/12: há tarefa de envio de verdade? (sem ela, "na fila" nunca anda)
+                EXISTS (SELECT 1 FROM cortex_tarefas t WHERE t.corte_id = c.id AND t.tipo = 'enviar_youtube' AND t.estado IN ('pendente', 'pega')) AS youtube_tem_tarefa,
+                -- 05/12: + quando o PC deu sinal e o que ele está fazendo agora (desligado/ocupado também segura o envio)
                 (SELECT a.nome || '|' || COALESCE(a.youtube_canal, '') || '|' || COALESCE(a.youtube_aviso, '') || '|' || COALESCE(a.versao, '')
+                        || '|' || COALESCE(a.visto_em, '') || '|' || COALESCE((SELECT o.tipo || ' ' || COALESCE(o.progresso, '') FROM cortex_tarefas o
+                             WHERE o.agente_id = a.id AND o.estado = 'pega' ORDER BY o.id DESC LIMIT 1), '')
                    FROM cortex_tarefas t JOIN cortex_agentes a ON a.id = t.agente_alvo
                   WHERE t.corte_id = c.id AND t.tipo = 'enviar_youtube' AND t.estado = 'pendente' ORDER BY t.id DESC LIMIT 1) AS youtube_alvo, v.canal AS video_canal, c.atualizado_em, v.titulo AS video_titulo, v.plataforma,
                 ${TAREFA_SQL('t.corte_id = c.id AND t.tipo = \'baixar_corte\'')}

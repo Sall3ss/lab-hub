@@ -1531,15 +1531,18 @@
     if (problemasYT(c).length) return false;
     // 04/12: longos também (o arquivo do PC, com a abertura)
     return (c.tipo === 'curto' || c.tipo === 'longo') && c.estado === 'edicao' && !!(c.tem_arquivo || c.arquivo_local) && !c.baixar_fora && !c.youtube_id &&
-      c.youtube_estado !== 'fila' && c.youtube_estado !== 'enviando' && !(c.tipo === 'curto' && /vertical FALHOU/.test(c.qualidade || ''));
+      ((c.youtube_estado !== 'fila' && c.youtube_estado !== 'enviando') || filaPerdida(c)) && !(c.tipo === 'curto' && /vertical FALHOU/.test(c.qualidade || ''));
   }
   function semPC(t) { return String(t || '').replace(/^[^:]{1,40}: /, ''); }
+  // 05/12: marcado "na fila" mas sem tarefa de envio (perdeu a vez): pode enviar de novo
+  function filaPerdida(c) { return (c.youtube_estado === 'fila' || c.youtube_estado === 'enviando') && c.youtube_tem_tarefa === 0; }
   function nomeTipo(c) { return c.tipo === 'longo' ? 'longo' : 'Short'; }
   function linkYT(c) { return c.tipo === 'longo' ? 'https://youtu.be/' + encodeURIComponent(c.youtube_id) : 'https://youtube.com/shorts/' + encodeURIComponent(c.youtube_id); }
   function linhaYT(c) {
     if (c.tipo !== 'curto' && c.tipo !== 'longo') return '';
     if (c.youtube_id) return '<div class="c-yt ok" title="ID ' + esc(c.youtube_id) + '">▶ No YouTube · ' + esc((PRIV[c.youtube_privacidade] || 'enviado').toLowerCase()) + '</div>';
     if (c.youtube_estado === 'enviando' && c.youtube_progresso) return '<div class="c-yt">▲ ' + esc(c.youtube_progresso) + '</div>';
+    if (filaPerdida(c)) return '<div class="c-yt erro">⚠ O envio perdeu a vez na fila: envie de novo</div>';
     var espera = esperaYT(c);
     if (c.youtube_estado === 'fila' && espera) return '<div class="c-yt erro" title="' + esc(espera) + '">▲ YouTube: na fila · ' + esc(espera) + '</div>';
     if (c.youtube_estado === 'fila' || c.youtube_estado === 'enviando') {
@@ -1555,12 +1558,16 @@
   // esperava calado. Agora o cartão e a gaveta dizem por quê.
   function esperaYT(c) {
     if (!c.youtube_alvo) return '';
-    var p = String(c.youtube_alvo).split('|'), nome = p[0], canal = p[1], avisoPc = p[2], ver = p[3];
+    var p = String(c.youtube_alvo).split('|'), nome = p[0], canal = p[1], avisoPc = p[2], ver = p[3], visto = p[4], ocupado = p[5];
     if (ver && ver < '3') return 'o PC ' + nome + ' precisa do agente 3.0.0 (reinicie o agente nele)';
     if (!canal) return 'o PC ' + nome + ' (onde está o arquivo) não está conectado ao YouTube';
     if (avisoPc) return nome + ': ' + avisoPc;
+    // 05/12: o arquivo está num PC desligado (ou ocupado com outra tarefa longa): só ele pode enviar
+    if (!visto || Date.now() - Date.parse(visto) > 3 * 60000) return 'o arquivo está no PC ' + nome + ', que está desligado' + (visto ? ' desde ' + data(visto) : '') + ': o envio sai quando ele ligar';
+    if (ocupado && !/^enviar_youtube/.test(ocupado)) return 'o PC ' + nome + ' (onde está o arquivo) está ocupado (' + ocupado.replace(/^(\S+)/, function (t) { return NOME_TAREFA_PC[t] || t; }).trim() + '); o envio sai em seguida';
     return '';
   }
+  var NOME_TAREFA_PC = { texto: 'buscando o texto', baixar_corte: 'baixando um corte', roteiro: 'roteiro', quadros: 'fotos dos cortes', legenda: 'legenda' };
   function pcDoArquivoCli(c) { var m = /^([^:]{1,40}): /.exec(c.arquivo_local || ''); return m ? m[1] : ''; }
   // Aviso da confirmação: o PC do arquivo precisa estar conectado.
   function avisoPcYT(cfg, cortes) {
@@ -1673,7 +1680,7 @@
   function ligarBlocoYT(box, c) {
     var el = box.querySelector('#yt-corpo'); if (!el) return;
     var q = estado.cortes.find(function (x) { return x.id === c.id; }) || {};
-    ['youtube_progresso', 'tem_arquivo', 'youtube_alvo'].forEach(function (k) { if (q[k] != null) c[k] = q[k]; });
+    ['youtube_progresso', 'tem_arquivo', 'youtube_alvo', 'youtube_tem_tarefa'].forEach(function (k) { if (q[k] != null) c[k] = q[k]; });
     cfgYoutube().then(function (cfg) {
       var h = '';
       if (c.youtube_id) {
@@ -1681,8 +1688,8 @@
           '<div class="fora-acoes"><a class="btn btn-cor" href="https://studio.youtube.com/video/' + encodeURIComponent(c.youtube_id) + '/edit" target="_blank" rel="noopener">Abrir no Studio ↗</a>' +
           '<a class="btn btn-fino" href="' + linkYT(c) + '" target="_blank" rel="noopener">Ver o ' + nomeTipo(c) + ' ↗</a>' +
           '<button type="button" class="btn btn-fino" id="yt-desv" title="Para enviar de novo (ex.: depois de Baixar de novo)">Desvincular</button></div>';
-      } else if (c.youtube_estado === 'fila' || c.youtube_estado === 'enviando') {
-        h = '<p class="leg-msg">▲ ' + esc(c.youtube_progresso || (esperaYT(c) ? 'Parado na fila: ' + esperaYT(c) + '. No PC, rode "node cortex-agente.mjs youtube" e reinicie o agente.' : 'Na fila de envio do PC.')) + (c.youtube_erro ? '<br><span style="color:var(--aviso,#f5b942)">' + esc(c.youtube_erro) + '</span>' : '') + '</p>' +
+      } else if ((c.youtube_estado === 'fila' || c.youtube_estado === 'enviando') && !filaPerdida(c)) {
+        h = '<p class="leg-msg">▲ ' + esc(c.youtube_progresso || (esperaYT(c) ? 'Parado na fila: ' + esperaYT(c) + (/não está conectado/.test(esperaYT(c)) ? '. No PC, rode "node cortex-agente.mjs youtube" e reinicie o agente.' : '.') : 'Na fila de envio do PC.')) + (c.youtube_erro ? '<br><span style="color:var(--aviso,#f5b942)">' + esc(c.youtube_erro) + '</span>' : '') + '</p>' +
           '<div class="fora-acoes"><button type="button" class="btn btn-fino" id="yt-cancelar">Tirar da fila</button></div>';
       } else if (problemasYT(c).length && c.estado === 'edicao' && !c.baixar_fora && !/vertical FALHOU/.test(c.qualidade || '') && (c.tem_arquivo || c.arquivo_local)) {
         // 05/12: vídeo com falha anotada pelo PC - não sobe pelo botão normal
@@ -1693,6 +1700,7 @@
           '<div class="fora-acoes"><button type="button" class="btn btn-perigo btn-fino" id="yt-forcar">Conferi o arquivo: enviar mesmo assim</button></div>';
       } else if (podeEnviarYT(c)) {
         h = (c.youtube_estado === 'erro' ? '<p class="leg-msg erro">O último envio falhou: ' + esc(c.youtube_erro || '') + '</p>' : '') +
+          (filaPerdida(c) ? '<p class="leg-msg erro">Este vídeo estava marcado "na fila", mas o pedido de envio se perdeu (nenhum PC ia enviá-lo). Envie de novo: o mesmo vídeo não sobe duas vezes.</p>' : '') +
           '<div class="campo"><span>Privacidade</span>' + escolhaPriv('yt-priv', cfg.privacidade) + '</div>' +
           '<div class="fora-acoes"><button type="button" class="btn btn-cor" id="yt-enviar">▲ Enviar ao YouTube</button></div>';
       } else {

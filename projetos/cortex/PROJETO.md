@@ -889,3 +889,11 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   e a auditoria grava `enviado_com_problema`). Vertical que falhou continua sem envio (só existe o
   horizontal). Não precisa assistir todo vídeo: só os que o painel marcar. Testado local (recusa,
   alerta no cartão/gaveta no PC e celular, envio forçado na fila com auditoria).
+- 05/12 (dono: "um longo está há horas na fila e não sobe; Shorts feitos depois já subiram"). Sem
+  acesso ao D1 de produção, pelo código há 2 jeitos de ficar parado calado: (1) o envio é do PC que
+  TEM o arquivo e esse PC está desligado ou ocupado (os Shorts podem ter sido baixados no outro PC);
+  (2) o corte ficou "na fila" sem tarefa de envio de verdade (pedido perdido). Agora o quadro traz
+  `youtube_tem_tarefa` e, em `youtube_alvo`, o último sinal do PC e a tarefa que ele está fazendo:
+  o cartão diz "o arquivo está no PC X, que está desligado desde ..." / "ocupado (...)" ou
+  "⚠ O envio perdeu a vez na fila: envie de novo" (o botão volta; o mesmo vídeo não sobe duas vezes).
+  Testado local nos dois casos.
