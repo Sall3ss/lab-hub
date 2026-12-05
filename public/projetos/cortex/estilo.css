@@ -512,3 +512,8 @@ button, input, textarea { font: inherit; color: inherit; }
 .yt-logo-ab img { width: 96px; height: 96px; object-fit: contain; background: repeating-conic-gradient(#222 0 25%, #2c2c2c 0 50%) 0 0 / 16px 16px; border-radius: 8px; }
 .yt-logo-ab > div { display: flex; flex-wrap: wrap; gap: .5rem; }
 .yt-logo-ab.vazio p { margin: 0; color: var(--suave); font-size: .82rem; width: 100%; }
+
+/* 05/12: escolha da animação (logo, transição, título) */
+.anim-esc { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .6rem; }
+.anim-item { display: flex; flex-direction: column; gap: .25rem; font-size: .78rem; color: var(--suave); text-transform: none; letter-spacing: 0; }
+.anim-item select { width: 100%; }

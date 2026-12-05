@@ -861,3 +861,22 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   (gerar.mjs = composições HyperFrames 0.10.15 com telemetria desligada; montar.py = prévias pelo
   FFmpeg como o PC fará). **Pendente:** o dono escolher; depois, ligar no Cortex (upload do WebM no
   painel, agente aplicando por cima, logo estática como reserva).
+- 05/12: o dono escolheu a **Grafite** e pediu para guardar as outras para combinar depois.
+  Agente **3.6.0**, migration **0030**. As 6 peças (grafite/recorte/neon x logo/trans, 1,8 MB) ficam
+  em `public/projetos/cortex/animacoes/` (o PC baixa uma vez para `animacoes/` ao lado do agente;
+  `ANIM_VER` muda = baixa de novo). Em ▲ YouTube, 3 escolhas SEPARADAS (para misturar estilos):
+  entrada da logo, transição do gancho (longos) e entrada do título - Grafite, Recorte, Neon ou
+  nenhuma (`cortex_youtube.anim_logo/anim_trans/anim_titulo`, padrão 'grafite').
+  - Longo: logo animada no cartão (WebM decodificado com libvpx-vp9 para ler o alfa), título com o
+    efeito do estilo (ASS: grafite = faixa preta/creme de cima para baixo; recorte = faixa roxa
+    varrendo; neon = pisca e acende), contexto na cor do estilo, transição por cima da troca
+    gancho->cartão (0,35 s antes). Falhou = refaz a abertura parada (3.4.0) e diz "animação FALHOU".
+  - Short: a assinatura usa a logo animada (tamanho calculado para caber acima do título em cada
+    layout) e o título com o efeito; falhou = assinatura parada; falhou de novo = sem assinatura
+    (a legenda nunca é perdida por causa disso).
+  - A logo está DENTRO das peças da logo: trocar a logo do canal = renderizar de novo com
+    `_arquivos/Cortex/Identidade NoClipz/animacoes/gerar.mjs` (HyperFrames 0.10.15, telemetria
+    desligada) e subir `ANIM_VER`. A instalação do HyperFrames foi apagada desta máquina depois.
+  - Testado: agente 3.6.0 real (yt-dlp de mentira, FFmpeg real): longo com abertura animada em 12 s
+    e emenda conferida (342 s); Short com assinatura animada; quadros conferidos; tela ▲ YouTube no
+    PC e celular salvando combinação e recusando valor inválido.

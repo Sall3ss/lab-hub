@@ -34,7 +34,7 @@ import { textosYoutube, configYoutube, modeloDoTipo, pcDoArquivo } from './youtu
 import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from './correcoes.js';
 import { colarNaFala, separarPartes } from './fala.js';
 
-export const AGENTE_VERSAO = '3.5.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
+export const AGENTE_VERSAO = '3.6.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
 // 22/11 (dono: "bem devagar da Entrada até o Roteiro IA"): a fila do PC era por ordem de
 // chegada, então um vídeo novo esperava TODOS os downloads aprovados antes (cada curto hoje é
 // download + legenda + vertical + logo), e o roteiro voltava para o fim da fila depois do texto.
@@ -225,7 +225,7 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
           } else if (t.tipo === 'baixar_corte' && corte.tipo === 'curto' && corte.layout && corte.abertura && !corte.baixar_fora) {
             // 04/12 (3.5.0): assinatura do canal nos primeiros ~2,5 s do vertical (logo da abertura + título)
             const cy = await configYoutube(env, ag.usuario_id);
-            corte.assinatura = cy.assinatura_shorts ? { titulo: String(corte.titulo || '').trim().slice(0, 80), logo: cy.logo_abertura } : null;
+            corte.assinatura = cy.assinatura_shorts ? { titulo: String(corte.titulo || '').trim().slice(0, 80), logo: cy.logo_abertura, animacao: cy.animacao } : null;
             corte.abertura = null;
           } else corte.abertura = null;
           delete corte.abertura_contexto; delete corte.sinal;
@@ -799,6 +799,6 @@ export async function dadosAbertura(env, usuarioId, corte, video) {
     titulo: String(corte.titulo || '').trim().slice(0, 120),
     texto_gancho: String(corte.gancho || '').trim().slice(0, 140),
     contexto: String(corte.abertura_contexto || (video && video.canal) || '').trim().slice(0, 80).toLocaleUpperCase('pt-BR'),
-    gancho, logo: cfg.logo_abertura,
+    gancho, logo: cfg.logo_abertura, animacao: cfg.animacao,   // 05/12 (3.6.0): peças animadas escolhidas no painel
   };
 }

@@ -1748,6 +1748,12 @@
       i.src = url;
     });
   }
+  var ANIM_NOMES = { grafite: 'Grafite', recorte: 'Recorte', neon: 'Neon' };
+  function selAnim(id, rotulo, valor, nenhuma) {
+    return '<label class="anim-item"><span>' + rotulo + '</span><select id="' + id + '">' +
+      Object.keys(ANIM_NOMES).map(function (k) { return '<option value="' + k + '"' + (valor === k ? ' selected' : '') + '>' + ANIM_NOMES[k] + '</option>'; }).join('') +
+      '<option value="nenhuma"' + (valor === 'nenhuma' ? ' selected' : '') + '>' + nenhuma + '</option></select></label>';
+  }
   function abrirYoutube() {
     cfgYoutube().then(function (cfg) {
       var modelo = cfg.modelo_descricao || cfg.modelo_padrao, modeloLongo = cfg.modelo_descricao_longo || cfg.modelo_padrao;
@@ -1777,6 +1783,12 @@
         '<small class="dica-layout">Recomendado: <b>Privado</b>. Você revisa no YouTube Studio e publica (ou agenda) de lá.</small></div>' +
         // 04/12: assinatura do canal nos Shorts (opção A do dono)
         '<label class="ab-liga"><input type="checkbox" id="cfg-assin"' + (cfg.assinatura_shorts ? ' checked' : '') + '> <span><b>Assinatura do canal nos Shorts</b>: nos primeiros 2,5 s, a logo da abertura e o título numa faixa, por cima do vídeo (não atrasa o gancho). Vale para os próximos downloads; dá para desligar por Short na gaveta.</span></label>' +
+        // 05/12: animação da identidade NoClipz, peça por peça (para combinar estilos)
+        '<div class="campo"><span>Animação da abertura (longos e assinatura dos Shorts)</span><div class="anim-esc">' +
+          selAnim('anim-logo', 'Entrada da logo', cfg.animacao.logo, 'Logo parada') +
+          selAnim('anim-trans', 'Transição do gancho (longos)', cfg.animacao.trans, 'Sem transição') +
+          selAnim('anim-titulo', 'Entrada do título', cfg.animacao.titulo, 'Título simples') + '</div>' +
+          '<small class="dica-layout">Grafite (escolhida): carimbo com respingos, faixa preta e letras creme, tinta escorrendo. Recorte: lâmina e faixa roxa. Neon: pisca e acende. Dá para misturar. Vale para os próximos downloads.</small></div>' +
         '<div class="yt-marcas"><span>Inserir no campo onde está o cursor:</span>' + cfg.marcadores.map(function (k) {
           return '<button type="button" class="mini" data-marca="' + k + '" title="' + esc(MARCA_TXT[k] || '') + '">{{' + k + '}}</button>';
         }).join('') + '</div>' +
@@ -1832,7 +1844,8 @@
           f.onsubmit = function (ev) {
             ev.preventDefault();
             var btn = f.querySelector('[type=submit]'); btn.disabled = true; msg.textContent = '';
-            api('/youtube', { metodo: 'PUT', corpo: { privacidade: priv(), modelo_descricao: ta.value, modelo_descricao_longo: taL.value, assinatura_shorts: box.querySelector('#cfg-assin').checked } }).then(function () {
+            api('/youtube', { metodo: 'PUT', corpo: { privacidade: priv(), modelo_descricao: ta.value, modelo_descricao_longo: taL.value, assinatura_shorts: box.querySelector('#cfg-assin').checked,
+              animacao: { logo: box.querySelector('#anim-logo').value, trans: box.querySelector('#anim-trans').value, titulo: box.querySelector('#anim-titulo').value } } }).then(function () {
               aviso('Configuração do YouTube salva.'); fecharGaveta();
             }).catch(function (e) { btn.disabled = false; msg.textContent = e.message; msg.className = 'msg-form erro'; });
           };

@@ -97,14 +97,18 @@ export function textosYoutube(corte, video, modelo) {
 
 export async function configYoutube(env, usuarioId) {
   const c = await db(env).first(`SELECT privacidade, modelo_descricao, modelo_descricao_longo, abertura_logo_chave, abertura_logo_largura,
-                                        abertura_logo_altura, abertura_logo_em, assinatura_shorts, atualizado_em FROM cortex_youtube WHERE usuario_id = ?`, usuarioId);
+                                        abertura_logo_altura, abertura_logo_em, assinatura_shorts, anim_logo, anim_trans, anim_titulo, atualizado_em FROM cortex_youtube WHERE usuario_id = ?`, usuarioId);
   return { privacidade: (c && c.privacidade) || 'private', modelo_descricao: (c && c.modelo_descricao) || null,
     modelo_descricao_longo: (c && c.modelo_descricao_longo) || null,
     assinatura_shorts: c ? (c.assinatura_shorts === 0 ? 0 : 1) : 1,     // 04/12: assinatura do canal nos Shorts
+    // 05/12: animação (peças escolhidas separadamente; sem linha = o padrão do banco, Grafite)
+    animacao: { logo: (c && c.anim_logo) || 'grafite', trans: (c && c.anim_trans) || 'grafite', titulo: (c && c.anim_titulo) || 'grafite' },
     // 04/12: logo do cartão de abertura dos longos (outra, não a dos Shorts)
     logo_abertura: c && c.abertura_logo_chave ? { largura: c.abertura_logo_largura, altura: c.abertura_logo_altura, em: c.abertura_logo_em } : null,
     atualizado_em: c ? c.atualizado_em : null };
 }
+// 05/12: estilos de animação (peças em public/projetos/cortex/animacoes/<estilo>-logo|trans.webm)
+export const ANIMACOES = ['grafite', 'recorte', 'neon', 'nenhuma'];
 // Modelo da descrição pelo tipo do corte (04/12: longo tem o dele).
 export function modeloDoTipo(cfg, tipo) { return tipo === 'longo' ? cfg.modelo_descricao_longo : cfg.modelo_descricao; }
 function validarModelo(bruto) {
@@ -191,14 +195,23 @@ export async function rotasYoutube({ request, env, data, u, id, metodo, json, ag
     }
     const modelo = m1.modelo;
     const assin = corpo.assinatura_shorts === undefined ? antes.assinatura_shorts : (corpo.assinatura_shorts ? 1 : 0);
+    const an = { ...antes.animacao };
+    for (const k of ['logo', 'trans', 'titulo']) {
+      const v = corpo.animacao && corpo.animacao[k];
+      if (v === undefined) continue;
+      if (!ANIMACOES.includes(v)) return json({ erro: 'Animação inválida.' }, 400);
+      an[k] = v;
+    }
     await db(env).run(
-      `INSERT INTO cortex_youtube (usuario_id, privacidade, modelo_descricao, modelo_descricao_longo, assinatura_shorts, atualizado_em) VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO cortex_youtube (usuario_id, privacidade, modelo_descricao, modelo_descricao_longo, assinatura_shorts, anim_logo, anim_trans, anim_titulo, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (usuario_id) DO UPDATE SET privacidade = excluded.privacidade, modelo_descricao = excluded.modelo_descricao,
-         modelo_descricao_longo = excluded.modelo_descricao_longo, assinatura_shorts = excluded.assinatura_shorts, atualizado_em = excluded.atualizado_em`,
-      u.id, priv, modelo, modeloLongo, assin, agora);
+         modelo_descricao_longo = excluded.modelo_descricao_longo, assinatura_shorts = excluded.assinatura_shorts,
+         anim_logo = excluded.anim_logo, anim_trans = excluded.anim_trans, anim_titulo = excluded.anim_titulo, atualizado_em = excluded.atualizado_em`,
+      u.id, priv, modelo, modeloLongo, assin, an.logo, an.trans, an.titulo, agora);
     await auditar(env, { quem: u.email, acao: 'config-youtube', entidade: 'cortex_youtube', entidade_id: u.id,
       antes: { privacidade: antes.privacidade, modelo_descricao: antes.modelo_descricao, modelo_descricao_longo: antes.modelo_descricao_longo },
-      depois: { privacidade: priv, modelo_descricao: modelo, modelo_descricao_longo: modeloLongo, assinatura_shorts: assin }, ip: data.ip });
+      depois: { privacidade: priv, modelo_descricao: modelo, modelo_descricao_longo: modeloLongo, assinatura_shorts: assin, animacao: an }, ip: data.ip });
     return json({ ok: true });
   }
 

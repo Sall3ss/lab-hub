@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const VERSAO = '3.5.0';
+const VERSAO = '3.6.0';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ARQ_CONFIG = join(AQUI, 'config.json');
 const ARQ_LOG = join(AQUI, 'agente.log');
@@ -843,14 +843,20 @@ async function gerarVertical(cfg, t, entrada, saida, L, durS, leg, logo, assin) 
   const entradas = ['-i', entrada, ...(logo ? ['-i', logo] : [])];
   if (assin) {
     const pos = posAssinatura(L);
-    if (assin.logo) {
+    if (assin.anim) {
+      // 3.6.0: logo animada (WebM com transparência; o decodificador libvpx-vp9 lê o canal alfa)
+      const n = logo ? 2 : 1, gA = geoLogoAnim(L);
+      entradas.push('-c:v', 'libvpx-vp9', '-i', assin.anim);
+      filtro += `;[${n}:v]scale=${gA.w}:${gA.h},format=rgba[asl];[${saidaV}][asl]overlay=(W-w)/2:${gA.y}:eof_action=pass:format=auto,format=yuv420p[vasl]`;
+      saidaV = 'vasl';
+    } else if (assin.logo) {
       const n = logo ? 2 : 1;
       entradas.push('-loop', '1', '-t', String(ASSIN_S), '-i', assin.logo);
       filtro += `;[${n}:v]scale=-2:${ASSIN_LOGO_H}:flags=lanczos,format=rgba,fade=t=in:st=0:d=0.2:alpha=1,fade=t=out:st=${ASSIN_S - 0.3}:d=0.3:alpha=1[asl];` +
         `[${saidaV}][asl]overlay=(W-w)/2:${pos.logoY}:eof_action=pass:format=auto,format=yuv420p[vasl]`;
       saidaV = 'vasl';
     }
-    filtro += `;[${saidaV}]ass=assinatura.ass[vas]`;
+    filtro += `;[${saidaV}]ass=${assin.ass || 'assinatura.ass'}[vas]`;
     saidaV = 'vas';
   }
   const args = leg
@@ -864,6 +870,51 @@ async function gerarVertical(cfg, t, entrada, saida, L, durS, leg, logo, assin) 
 // com webcam, na parte de cima da gameplay (a legenda fica na emenda); "Horizontal inteiro", na
 // faixa desfocada de cima; sem webcam, no terço de cima (a legenda fica em 1340).
 const ASSIN_S = 2.5, ASSIN_LOGO_H = 170, ASSIN_COR = '&H002E43E8';   // #E8432E (BGR no ASS)
+// 3.6.0 (05/12): identidade NoClipz animada. Logo e transição são WebM transparentes feitos uma vez
+// com o HyperFrames (public/projetos/cortex/animacoes/<estilo>-logo|trans.webm); o PC baixa uma vez
+// e só sobrepõe. O título (que muda em cada corte) é ASS, com a entrada do estilo escolhido.
+const ANIM_VER = 1;                                                // muda = o PC baixa as peças de novo
+const ESTILO_TIT = {
+  grafite: { caixa: '#0A0A0A', texto: '#F2EEDB', ctx: '#D800F0', efeito: 'gota' },
+  recorte: { caixa: '#A100F2', texto: '#FFFFFF', ctx: '#F2EEDB', efeito: 'varre' },
+  neon: { caixa: null, texto: '#FFFFFF', ctx: '#19E6FF', efeito: 'neon' },
+};
+const corAss = (h) => '&H00' + h.slice(5, 7) + h.slice(3, 5) + h.slice(1, 3);
+function estilosTitulo(est, W, fs) {
+  const e = ESTILO_TIT[est], m = Math.round(W * 0.08);
+  return [
+    `Style: Titulo,Arial Black,${fs},${corAss(e.texto)},${corAss(e.texto)},${corAss(e.caixa || '#000000')},${corAss(e.caixa || '#000000')},-1,0,0,0,100,100,0,0,${e.caixa ? 3 : 1},${e.caixa ? Math.round(fs * 0.28) : Math.round(fs * 0.07)},0,5,${m},${m},0,1`,
+    `Style: Brilho,Arial Black,${fs},&H00FFFFFF,&H00FFFFFF,${corAss('#D800F0')},&H00000000,-1,0,0,0,100,100,0,0,1,${Math.round(fs * 0.2)},0,5,${m},${m},0,1`,
+  ];
+}
+// A entrada do título: "gota" (de cima para baixo), "varre" (da esquerda) ou "neon" (pisca e acende).
+function eventosTitulo(est, W, H, y, ini, fim, texto) {
+  const e = ESTILO_TIT[est].efeito, x = Math.round(W / 2), sai = '\\fad(0,250)';
+  const tag = e === 'gota' ? `{\\pos(${x},${y})\\clip(0,0,${W},${Math.round(y - H * 0.12)})\\t(0,350,\\clip(0,0,${W},${H}))${sai}}`
+    : e === 'varre' ? `{\\pos(${x},${y})\\clip(0,0,0,${H})\\t(0,280,\\clip(0,0,${W},${H}))${sai}}`
+    : `{\\pos(${x},${y})\\alpha&HFF&\\t(0,20,\\alpha&H00&)\\t(60,80,\\alpha&HC0&)\\t(130,150,\\alpha&H00&)\\t(200,220,\\alpha&H80&)\\t(260,280,\\alpha&H00&)${sai}}`;
+  const l = [`Dialogue: 1,${hAss(ini)},${hAss(fim)},Titulo,,0,0,0,,${tag}${texto}`];
+  if (e === 'neon') l.unshift(`Dialogue: 0,${hAss(ini)},${hAss(fim)},Brilho,,0,0,0,,{\\pos(${x},${y})\\1a&HFF&\\blur14\\alpha&HFF&\\t(0,300,\\alpha&H40&)${sai}}${texto}`);
+  return l;
+}
+async function obterAnimacao(cfg, nome) {
+  const dir = join(AQUI, 'animacoes'), arq = join(dir, `${nome}-v${ANIM_VER}.webm`);
+  if (existsSync(arq)) return arq;
+  mkdirSync(dir, { recursive: true });
+  const r = await fetch(cfg.painel.replace(/\/$/, '') + `/projetos/cortex/animacoes/${encodeURIComponent(nome)}.webm?v=${ANIM_VER}`, { signal: AbortSignal.timeout(60000) });
+  const b = Buffer.from(await r.arrayBuffer());
+  if (!r.ok || b.length < 1000 || b.readUInt32BE(0) !== 0x1A45DFA3) throw new Error(`o painel não mandou a animação ${nome} (${r.status})`);
+  writeFileSync(arq, b);
+  log(`Animação ${nome} baixada do painel.`);
+  return arq;
+}
+// Logo animada na assinatura: cabe entre o topo e o título (o WebM tem 1200x800, a logo ocupa ~75% da altura).
+function geoLogoAnim(L) {
+  const ty = posAssinatura(L).tituloY;
+  const conteudo = Math.max(160, Math.min(390, ty - 90 - 40));
+  const h = Math.round(conteudo / 0.75 / 2) * 2, w = Math.round(h * 1.5 / 2) * 2;
+  return { w, h, y: Math.round(ty - 90 - h * 0.875) };
+}
 function posAssinatura(L) {
   let y;
   if (L.tipo === 'webcam') y = Math.round((1920 * Number(L.cam_altura)) / 2) * 2 + 330;
@@ -871,9 +922,18 @@ function posAssinatura(L) {
   else y = 640;
   return { tituloY: y, logoY: Math.max(110, y - ASSIN_LOGO_H - 70) };
 }
-function assAssinatura(titulo, L, comLogo) {
+function assAssinatura(titulo, L, comLogo, est, animado) {
   const p = posAssinatura(L);
   const y = comLogo ? p.tituloY : p.tituloY - 60;
+  // 3.6.0: com estilo escolhido, o título entra com o efeito dele (depois da logo, se ela é animada)
+  if (ESTILO_TIT[est]) {
+    return ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 1080', 'PlayResY: 1920', 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
+      '[V4+ Styles]',
+      'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+      ...estilosTitulo(est, 1080, 62), '',
+      '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+      ...eventosTitulo(est, 1080, 1920, y, animado ? 0.4 : 0, ASSIN_S, assTexto(titulo)), ''].join('\n');
+  }
   return ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 1080', 'PlayResY: 1920', 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
@@ -1046,17 +1106,22 @@ async function formatoDe(arq) {
   return { v, a, dur: Number((j.format || {}).duration) || 0 };
 }
 function assTexto(t) { return String(t || '').replace(/[{}\\]/g, '').replace(/\s+/g, ' ').trim().toLocaleUpperCase('pt-BR'); }
-function assAbertura(W, H, eventos) {
+function assAbertura(W, H, eventos, est, extras) {
   const fs = (k) => Math.round(H * k);
   return ['[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${W}`, `PlayResY: ${H}`, 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    `Style: Titulo,Arial Black,${fs(0.082)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,${fs(0.006)},${fs(0.004)},5,${Math.round(W * 0.08)},${Math.round(W * 0.08)},0,1`,
-    `Style: Contexto,Arial,${fs(0.036)},&H0000D7FF,&H0000D7FF,&H00000000,&H80000000,-1,0,0,0,100,100,${fs(0.004)},0,1,${fs(0.003)},0,5,${Math.round(W * 0.1)},${Math.round(W * 0.1)},0,1`,
+    ...(ESTILO_TIT[est] ? [] : [
+      `Style: Titulo,Arial Black,${fs(0.082)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,${fs(0.006)},${fs(0.004)},5,${Math.round(W * 0.08)},${Math.round(W * 0.08)},0,1`,
+      `Style: Contexto,Arial,${fs(0.036)},&H0000D7FF,&H0000D7FF,&H00000000,&H80000000,-1,0,0,0,100,100,${fs(0.004)},0,1,${fs(0.003)},0,5,${Math.round(W * 0.1)},${Math.round(W * 0.1)},0,1`]),
     `Style: Gancho,Arial Black,${fs(0.056)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,100,100,0,0,1,${fs(0.005)},${fs(0.003)},5,${Math.round(W * 0.07)},${Math.round(W * 0.07)},0,1`,
+    // 3.6.0: com estilo, o título usa a faixa/cores dele e o contexto a cor dele
+    ...(ESTILO_TIT[est] ? [...estilosTitulo(est, W, fs(0.076)),
+      `Style: Contexto,Arial,${fs(0.036)},${corAss(ESTILO_TIT[est].ctx)},${corAss(ESTILO_TIT[est].ctx)},&H00000000,&H80000000,-1,0,0,0,100,100,${fs(0.004)},0,1,${fs(0.003)},0,5,${Math.round(W * 0.1)},${Math.round(W * 0.1)},0,1`] : []),
     '',
     '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
-    ...eventos.map((e) => `Dialogue: 0,${hAss(e.ini)},${hAss(e.fim)},${e.estilo},,0,0,0,,{\\pos(${Math.round(W / 2)},${Math.round(H * e.y)})\\fad(200,200)}${e.texto}`), ''].join('\n');
+    ...eventos.map((e) => `Dialogue: 0,${hAss(e.ini)},${hAss(e.fim)},${e.estilo},,0,0,0,,{\\pos(${Math.round(W / 2)},${Math.round(H * e.y)})\\fad(200,200)}${e.texto}`),
+    ...(extras || []), ''].join('\n');
 }
 async function obterLogoAbertura(cfg, info) {
   const arq = join(AQUI, 'logo-abertura-' + String(info.em || '').replace(/[^0-9]/g, '').slice(0, 17) + '.png');
@@ -1069,7 +1134,20 @@ async function obterLogoAbertura(cfg, info) {
   log('Logo da abertura baixada do painel.');
   return arq;
 }
+// 3.6.0: tenta com a animação escolhida; falhou, faz a abertura parada de antes (3.4.0).
 async function gerarAbertura(cfg, t, caminho, c, pasta) {
+  const an = (c.abertura && c.abertura.animacao) || {};
+  const temAnim = ['logo', 'trans', 'titulo'].some((k) => an[k] && an[k] !== 'nenhuma');
+  if (!temAnim) return await gerarAberturaCom(cfg, t, caminho, c, pasta, {});
+  try { return await gerarAberturaCom(cfg, t, caminho, c, pasta, an); }
+  catch (e) {
+    if (parando) throw e;
+    log(`Abertura animada falhou (${e.message}); fazendo a parada.`);
+    await gerarAberturaCom(cfg, t, caminho, c, pasta, {});
+    return 'animação FALHOU';
+  }
+}
+async function gerarAberturaCom(cfg, t, caminho, c, pasta, an) {
   const A = c.abertura, CARTAO = 3;
   const f = await formatoDe(caminho);
   if (!f.v) throw new Error('o arquivo não tem vídeo');
@@ -1083,36 +1161,47 @@ async function gerarAbertura(cfg, t, caminho, c, pasta) {
   const g = A.gancho;
   const sG = g ? sobra + g.ini : null, durG = g ? g.dur : 0;
   const sFundo = g ? sG + Math.min(1, durG / 2) : sobra + Math.min(60, Math.max(0, (c.fim_s - c.inicio_s) / 3));
+  // 3.6.0: peças animadas (baixadas uma vez); erro aqui = gerarAbertura refaz sem animação
+  const animLogo = an.logo && an.logo !== 'nenhuma' ? await obterAnimacao(cfg, an.logo + '-logo') : null;
+  const animTrans = g && an.trans && an.trans !== 'nenhuma' ? await obterAnimacao(cfg, an.trans + '-trans') : null;
+  const est = ESTILO_TIT[an.titulo] ? an.titulo : null;
   let logo = null;
-  if (A.logo) { try { logo = await obterLogoAbertura(cfg, A.logo); } catch (e) { log(`Abertura: ${e.message}; o cartão sai sem logo.`); } }
-  const temLogo = !!logo;
+  if (!animLogo && A.logo) { try { logo = await obterLogoAbertura(cfg, A.logo); } catch (e) { log(`Abertura: ${e.message}; o cartão sai sem logo.`); } }
+  const temLogo = !!(logo || animLogo);
   // textos (ASS): frase do gancho embaixo do trecho; título + contexto no cartão
   if (g && A.texto_gancho) writeFileSync(join(pasta, 'abertura-gancho.ass'), assAbertura(W, H, [{ ini: 0, fim: durG, estilo: 'Gancho', y: 0.86, texto: assTexto(A.texto_gancho) }]), 'utf8');
+  const yT = temLogo ? (animLogo ? 0.64 : 0.6) : 0.46;
   writeFileSync(join(pasta, 'abertura-cartao.ass'), assAbertura(W, H, [
-    { ini: 0, fim: CARTAO, estilo: 'Titulo', y: temLogo ? 0.6 : 0.46, texto: assTexto(A.titulo) },
-    ...(A.contexto ? [{ ini: 0, fim: CARTAO, estilo: 'Contexto', y: temLogo ? 0.82 : 0.7, texto: assTexto(A.contexto) }] : []),
-  ]), 'utf8');
+    ...(est ? [] : [{ ini: 0, fim: CARTAO, estilo: 'Titulo', y: yT, texto: assTexto(A.titulo) }]),
+    ...(A.contexto ? [{ ini: animLogo ? 0.7 : 0, fim: CARTAO, estilo: 'Contexto', y: temLogo ? (animLogo ? 0.86 : 0.82) : 0.7, texto: assTexto(A.contexto) }] : []),
+  ], est, est ? eventosTitulo(est, W, H, Math.round(H * yT), animLogo ? 0.45 : 0.1, CARTAO, assTexto(A.titulo)) : null), 'utf8');
   const entradas = [];
   if (g) entradas.push('-ss', String(sG), '-t', String(durG), '-i', caminho);
   entradas.push('-ss', String(sFundo), '-t', String(CARTAO), '-i', caminho);
-  if (temLogo) entradas.push('-loop', '1', '-t', String(CARTAO), '-i', logo);
-  const iC = g ? 1 : 0, iL = iC + 1, partes = [];
+  if (animLogo) entradas.push('-c:v', 'libvpx-vp9', '-i', animLogo);
+  else if (logo) entradas.push('-loop', '1', '-t', String(CARTAO), '-i', logo);
+  const iC = g ? 1 : 0, iL = iC + 1, iT = iC + (temLogo ? 2 : 1), partes = [];
+  if (animTrans) entradas.push('-c:v', 'libvpx-vp9', '-i', animTrans);
   let filtro = '';
   if (g) {
-    filtro += `[0:v]scale=${W}:${H},setsar=1,fps=${fps}${A.texto_gancho ? ',ass=abertura-gancho.ass' : ''},fade=t=out:st=${(durG - 0.25).toFixed(2)}:d=0.25,format=yuv420p[gv];`;
+    filtro += `[0:v]scale=${W}:${H},setsar=1,fps=${fps}${A.texto_gancho ? ',ass=abertura-gancho.ass' : ''}${animTrans ? '' : `,fade=t=out:st=${(durG - 0.25).toFixed(2)}:d=0.25`},format=yuv420p[gv];`;
     if (f.a) filtro += `[0:a]aformat=sample_rates=${f.a.sample_rate}:channel_layouts=${f.a.channel_layout || 'stereo'},afade=t=out:st=${(durG - 0.3).toFixed(2)}:d=0.3[ga];`;
     partes.push(f.a ? '[gv][ga]' : '[gv]');
   }
   filtro += `[${iC}:v]scale=${W}:${H},setsar=1,fps=${fps},boxblur=${Math.max(8, Math.round(H / 54))}:2,eq=brightness=-0.22[fb];`;
-  if (temLogo) {
+  if (animLogo) {
+    filtro += `[${iL}:v]scale=-2:${Math.round(H * 0.44 / 2) * 2},format=rgba,setpts=PTS+0.15/TB[lg];[fb][lg]overlay=(W-w)/2:${Math.round(H * 0.03)}:eof_action=pass:format=auto[fl];`;
+  } else if (logo) {
     filtro += `[${iL}:v]scale=-2:${Math.round(H * 0.3 / 2) * 2},format=rgba[lg];[fb][lg]overlay=(W-w)/2:${Math.round(H * 0.13)}:shortest=1[fl];`;
   }
-  filtro += `[${temLogo ? 'fl' : 'fb'}]ass=abertura-cartao.ass,fade=t=in:st=0:d=0.25,fade=t=out:st=${CARTAO - 0.25}:d=0.25,format=yuv420p[cv];`;
+  filtro += `[${temLogo ? 'fl' : 'fb'}]ass=abertura-cartao.ass${animTrans ? '' : ',fade=t=in:st=0:d=0.25'},fade=t=out:st=${CARTAO - 0.25}:d=0.25,format=yuv420p[cv];`;
   if (f.a) filtro += `[${iC}:a]aformat=sample_rates=${f.a.sample_rate}:channel_layouts=${f.a.channel_layout || 'stereo'},volume=0[ca];`;
   partes.push(f.a ? '[cv][ca]' : '[cv]');
-  filtro += `${partes.join('')}concat=n=${partes.length}:v=1:a=${f.a ? 1 : 0}[v]${f.a ? '[a]' : ''}`;
+  filtro += `${partes.join('')}concat=n=${partes.length}:v=1:a=${f.a ? 1 : 0}[${animTrans ? 'vc' : 'v'}]${f.a ? '[a]' : ''}`;
+  // 3.6.0: transição por cima da troca gancho -> cartão (cobre a tela 0,3 s antes e abre depois)
+  if (animTrans) filtro += `;[${iT}:v]scale=${W}:${H},format=rgba,setpts=PTS+${(durG - 0.35).toFixed(2)}/TB[tr];[vc][tr]overlay=0:0:eof_action=pass:format=auto,format=yuv420p[v]`;
   const intro = join(pasta, 'abertura.mp4');
-  log(`Gerando a abertura (${g ? durG + ' s de gancho + ' : ''}${CARTAO} s de cartão${temLogo ? ' com logo' : ''})…`);
+  log(`Gerando a abertura (${g ? durG + ' s de gancho + ' : ''}${CARTAO} s de cartão${animLogo ? ' com logo animada' : logo ? ' com logo' : ''}${animTrans ? ', com transição' : ''}${est ? ', título ' + est : ''})…`);
   await painel(cfg, `/tarefas/${t.id}/prorrogar`, { corpo: { progresso: 'gerando a abertura' } }).catch(() => {});
   await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...entradas, '-filter_complex', filtro,
     '-map', '[v]', ...(f.a ? ['-map', '[a]'] : []),
@@ -1289,7 +1378,7 @@ async function tarefaCorte(cfg, t, pasta) {
     // 3.4.0 (04/12): longo com abertura automática (gancho + cartão), emendada sem recodificar.
     let extra = '';
     if (c.tipo === 'longo' && c.abertura) {
-      try { await gerarAbertura(cfg, t, caminho, c, pasta); extra = ' · com abertura'; log('Abertura gravada no começo do longo.'); }
+      try { const r = await gerarAbertura(cfg, t, caminho, c, pasta); extra = ' · com abertura' + (r ? ' (' + r + ')' : ''); log('Abertura gravada no começo do longo.'); }
       catch (e) { if (parando) throw e; extra = ' · abertura FALHOU: ' + String(e.message).slice(0, 70); log(`Abertura falhou (${e.message}); o longo fica sem ela.`); }
     }
     escreverFicha(destino + '.txt', v, c, qualidade);
@@ -1343,19 +1432,37 @@ async function tarefaCorte(cfg, t, pasta) {
     return resultado;
   };
   // 3.5.0: assinatura do canal (logo da abertura + título) nos primeiros ~2,5 s
-  let assin = null;
+  let assin = null, assinParada = null;
   if (c.assinatura && c.assinatura.titulo) {
     let lgA = null;
     if (c.assinatura.logo) { try { lgA = await obterLogoAbertura(cfg, c.assinatura.logo); } catch (e) { log(`Assinatura: ${e.message}; sai só o título.`); } }
-    writeFileSync(join(pasta, 'assinatura.ass'), assAssinatura(c.assinatura.titulo, c.layout, !!lgA), 'utf8');
-    assin = { pasta, logo: lgA };
+    // a versão parada (3.5.0) fica pronta como reserva
+    writeFileSync(join(pasta, 'assinatura-parada.ass'), assAssinatura(c.assinatura.titulo, c.layout, !!lgA), 'utf8');
+    assinParada = { pasta, logo: lgA, ass: 'assinatura-parada.ass' };
+    assin = assinParada;
+    // 3.6.0: animação escolhida no painel (logo animada e/ou título com efeito)
+    const an = c.assinatura.animacao || {};
+    let anim = null;
+    if (an.logo && an.logo !== 'nenhuma') { try { anim = await obterAnimacao(cfg, an.logo + '-logo'); } catch (e) { log(`Assinatura: ${e.message}; a logo sai parada.`); } }
+    if (anim || ESTILO_TIT[an.titulo]) {
+      writeFileSync(join(pasta, 'assinatura.ass'), assAssinatura(c.assinatura.titulo, c.layout, !!(anim || lgA), an.titulo, !!anim), 'utf8');
+      assin = { pasta, logo: lgA, anim, ass: 'assinatura.ass' };
+    }
   }
   try {
     await gerarVertical(cfg, t, caminho, vertical, c.layout, c.fim_s - c.inicio_s, leg, logo, assin);
     log(`Vertical pronto (${c.layout.nome})${logo ? ', com logo' : ''}${assin ? ', com assinatura' : ''}${leg ? ', legendado' : ''}: ${vertical}`);
-    return terminar({ caminho: vertical, qualidade: base + (logo ? ' · logo' : avisoLogo) + (assin ? ' · assinatura' : '') + (leg ? ' · legendado' : avisoLeg ? ' · ' + avisoLeg : '') });
+    return terminar({ caminho: vertical, qualidade: base + (logo ? ' · logo' : avisoLogo) + (assin ? (assin.anim ? ' · assinatura animada' : ' · assinatura') : '') + (leg ? ' · legendado' : avisoLeg ? ' · ' + avisoLeg : '') });
   } catch (e) {
     if (parando) throw e;
+    // 3.6.0: a animação não pode custar a assinatura: tenta a versão parada primeiro
+    if (assin && assin !== assinParada) {
+      log(`Vertical com a assinatura animada falhou (${e.message}); tentando com a logo parada.`);
+      try {
+        await gerarVertical(cfg, t, caminho, vertical, c.layout, c.fim_s - c.inicio_s, leg, logo, assinParada);
+        return terminar({ caminho: vertical, qualidade: base + (logo ? ' · logo' : avisoLogo) + ' · assinatura (animação FALHOU)' + (leg ? ' · legendado' : avisoLeg ? ' · ' + avisoLeg : '') });
+      } catch (e2) { if (parando) throw e2; e = e2; }
+    }
     // 3.5.0: a assinatura não pode custar a legenda: tenta de novo sem ela primeiro
     if (assin) {
       log(`Vertical com assinatura falhou (${e.message}); gerando sem a assinatura.`);
