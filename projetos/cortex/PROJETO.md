@@ -847,3 +847,17 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
     sem a assinatura depois de alguns dias.
   - Testado: FFmpeg real nos 3 tipos de layout (com logo do layout e legenda juntas; some aos
     2,5 s), agente 3.5.0 real gerando um Short com a assinatura, telas no PC e celular.
+- 05/12 (pedido do dono: animar a entrada da logo e do título depois do gancho, nos longos e na
+  assinatura dos Shorts, com o HyperFrames). Análise: o HyperFrames (HeyGen, Apache 2.0) renderiza
+  HTML+GSAP num Chrome headless + FFmpeg; pesado demais para rodar no agente a cada vídeo. Decisão:
+  usar o HyperFrames UMA vez para gerar peças **WebM transparentes** (VP9 com alfa) - a entrada da
+  logo (2,5 s, ~0,3-0,7 MB) e a transição do gancho para o cartão (0,7 s, ~30-150 KB) - que ficarão
+  no painel (R2) e o PC só sobrepõe com o FFmpeg na mesma passada (custo por vídeo ~zero, sem IA).
+  O título continua em ASS no PC, com a entrada combinando com o estilo (varredura, "gota" ou
+  piscar neon). Identidade NoClipz (logo NOCLIPZ CORTES LIVES-01 do dono): roxo #A100F2, magenta
+  #D800F0, creme #F2EEDB, preto, vermelho #E3262B. Três propostas (Recorte, Grafite, Neon)
+  renderizadas e publicadas para o dono escolher (página privada "Aberturas NoClipz").
+  Fontes e peças guardadas FORA do repo em `_arquivos/Cortex/Identidade NoClipz/animacoes/`
+  (gerar.mjs = composições HyperFrames 0.10.15 com telemetria desligada; montar.py = prévias pelo
+  FFmpeg como o PC fará). **Pendente:** o dono escolher; depois, ligar no Cortex (upload do WebM no
+  painel, agente aplicando por cima, logo estática como reserva).
