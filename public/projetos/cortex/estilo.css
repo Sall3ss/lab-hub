@@ -517,3 +517,7 @@ button, input, textarea { font: inherit; color: inherit; }
 .anim-esc { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .6rem; }
 .anim-item { display: flex; flex-direction: column; gap: .25rem; font-size: .78rem; color: var(--suave); text-transform: none; letter-spacing: 0; }
 .anim-item select { width: 100%; }
+
+/* 05/12: vídeo com falha anotada pelo PC (não sobe pelo botão normal) */
+.yt-alerta { border: 1px solid var(--perigo, #ff5a5a); background: rgb(255 90 90 / .08); border-radius: 8px; padding: .6rem .7rem; font-size: .82rem; display: flex; flex-direction: column; gap: .3rem; }
+.yt-alerta b { color: var(--perigo, #ff5a5a); } .yt-alerta ul { margin: 0; padding-left: 1.1rem; } .yt-alerta small { color: var(--suave); }

@@ -1524,7 +1524,11 @@
   var PRIV = { private: 'Privado', unlisted: 'Não listado', public: 'Público' };
   var MARCA_TXT = { descricao: 'texto da IA, sem as hashtags', hashtags: 'até 5 (o #Shorts entra só nos Shorts)', titulo: 'título do corte', criador: 'canal da live', link_live: 'link da live original' };
   function cfgYoutube() { return api('/youtube'); }
+  // 05/12 (pedido do dono): o PC anota "FALHOU" no que deu errado (abertura, animação, legenda...).
+  // Vídeo assim não vai ao YouTube pelo botão normal: o cartão avisa e a gaveta explica.
+  function problemasYT(c) { return String(c.qualidade || '').split(' · ').filter(function (p) { return /FALHOU/.test(p); }); }
   function podeEnviarYT(c) {
+    if (problemasYT(c).length) return false;
     // 04/12: longos também (o arquivo do PC, com a abertura)
     return (c.tipo === 'curto' || c.tipo === 'longo') && c.estado === 'edicao' && !!(c.tem_arquivo || c.arquivo_local) && !c.baixar_fora && !c.youtube_id &&
       c.youtube_estado !== 'fila' && c.youtube_estado !== 'enviando' && !(c.tipo === 'curto' && /vertical FALHOU/.test(c.qualidade || ''));
@@ -1542,6 +1546,8 @@
       return '<div class="c-yt"' + (c.youtube_erro ? ' title="' + esc(c.youtube_erro) + '"' : '') + '>▲ YouTube: na fila' + (c.youtube_erro ? ' · ' + esc(semPC(c.youtube_erro)) : '') + '</div>';
     }
     if (c.youtube_estado === 'erro') return '<div class="c-yt erro" title="' + esc(c.youtube_erro || '') + '">✕ YouTube: ' + esc(semPC(c.youtube_erro) || 'falhou') + '</div>';
+    var pr = problemasYT(c);
+    if (pr.length && c.estado === 'edicao' && !c.baixar_fora) return '<div class="c-yt erro" title="' + esc(pr.join(' · ')) + '">⚠ Não enviar: ' + esc(pr[0].replace(/ \(refaça.*$/, '').slice(0, 60)) + '</div>';
     return '';
   }
   // 28/11 (dono: "o PC de casa não envia, fica na fila"): quem envia é o PC que TEM o arquivo.
@@ -1586,7 +1592,7 @@
     if (r.ficaram && r.ficaram.length) txt += ' ' + r.ficaram.length + ' ficou' + (r.ficaram.length > 1 ? 'aram' : '') + ' de fora: ' + r.ficaram.slice(0, 3).map(function (f) { return f.motivo; }).join('; ') + (r.ficaram.length > 3 ? '…' : '') + '.';
     return txt;
   }
-  function enviarYT(ids, priv) { return api('/youtube/enviar', { metodo: 'POST', corpo: { ids: ids, privacidade: priv } }); }
+  function enviarYT(ids, priv, forcar) { return api('/youtube/enviar', { metodo: 'POST', corpo: { ids: ids, privacidade: priv, forcar: !!forcar } }); }
 
   // Botão do cartão: um Short, com a privacidade padrão (confirma antes).
   function enviarUmYT(id, botao) {
@@ -1607,12 +1613,16 @@
   function abrirEnvioYT() {
     cfgYoutube().then(function (cfg) {
       var lista = estado.cortes.filter(podeEnviarYT);
+      var comProblema = estado.cortes.filter(function (c) { return c.estado === 'edicao' && !c.youtube_id && problemasYT(c).length; });
       var grupos = {};
       lista.forEach(function (c) { var k = c.video_canal || c.video_titulo || 'sem canal'; (grupos[k] = grupos[k] || []).push(c); });
       var nomes = Object.keys(grupos).sort(function (a, b) { return grupos[b].length - grupos[a].length; });
       var conectados = cfg.pcs.filter(function (p) { return p.youtube_canal; });
       var html = '<p style="margin:0;color:var(--metal);font-size:.84rem">Shorts e longos da Edição, já baixados pelo PC. Quem envia é o PC que tem o arquivo; o mesmo vídeo nunca sobe duas vezes. Longo é grande: pode levar bem mais tempo para subir.</p>' +
         (conectados.length ? (avisoPcYT(cfg, lista) ? '<p class="alerta">' + esc(avisoPcYT(cfg, lista).trim()) + '</p>' : '') : '<p class="alerta">Nenhum PC conectado ao YouTube ainda. Os envios esperam na fila até você conectar (botão ▲ YouTube no topo).</p>') +
+        (comProblema.length ? '<p class="alerta">⚠ ' + comProblema.length + (comProblema.length === 1 ? ' vídeo ficou' : ' vídeos ficaram') + ' de fora porque saíram com problema: ' +
+          comProblema.slice(0, 4).map(function (c) { return esc((c.titulo || '').slice(0, 40)) + ' (' + esc(problemasYT(c)[0].replace(/:.*$/, '')) + ')'; }).join(', ') +
+          '. Abra o corte para ver o que houve.</p>' : '') +
         (lista.length ? '<div class="campo"><span>Privacidade</span>' + escolhaPriv('lote-priv', cfg.privacidade) +
           '<small class="dica-layout">Privado: só você vê; revise no YouTube Studio e publique de lá.</small></div>' +
           '<div class="volta-lista">' + nomes.map(function (n, g) {
@@ -1674,6 +1684,13 @@
       } else if (c.youtube_estado === 'fila' || c.youtube_estado === 'enviando') {
         h = '<p class="leg-msg">▲ ' + esc(c.youtube_progresso || (esperaYT(c) ? 'Parado na fila: ' + esperaYT(c) + '. No PC, rode "node cortex-agente.mjs youtube" e reinicie o agente.' : 'Na fila de envio do PC.')) + (c.youtube_erro ? '<br><span style="color:var(--aviso,#f5b942)">' + esc(c.youtube_erro) + '</span>' : '') + '</p>' +
           '<div class="fora-acoes"><button type="button" class="btn btn-fino" id="yt-cancelar">Tirar da fila</button></div>';
+      } else if (problemasYT(c).length && c.estado === 'edicao' && !c.baixar_fora && !/vertical FALHOU/.test(c.qualidade || '') && (c.tem_arquivo || c.arquivo_local)) {
+        // 05/12: vídeo com falha anotada pelo PC - não sobe pelo botão normal
+        h = '<div class="yt-alerta"><b>⚠ Este vídeo saiu com problema e não vai ao YouTube automaticamente</b><ul>' +
+          problemasYT(c).map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' +
+          '<small>O melhor é corrigir e usar <b>Baixar de novo</b>. Se você abriu o arquivo e ele está bom assim, dá para enviar mesmo assim.</small></div>' +
+          '<div class="campo"><span>Privacidade</span>' + escolhaPriv('yt-priv', cfg.privacidade) + '</div>' +
+          '<div class="fora-acoes"><button type="button" class="btn btn-perigo btn-fino" id="yt-forcar">Conferi o arquivo: enviar mesmo assim</button></div>';
       } else if (podeEnviarYT(c)) {
         h = (c.youtube_estado === 'erro' ? '<p class="leg-msg erro">O último envio falhou: ' + esc(c.youtube_erro || '') + '</p>' : '') +
           '<div class="campo"><span>Privacidade</span>' + escolhaPriv('yt-priv', cfg.privacidade) + '</div>' +
@@ -1701,6 +1718,18 @@
             if (!r.na_fila) { be.disabled = false; falha(new Error(resultadoEnvio(r))); return; }
             aviso(resultadoEnvio(r)); c.youtube_estado = 'fila'; c.youtube_erro = null; carregar(); ligarBlocoYT(box, c);
           }).catch(function (e) { be.disabled = false; falha(e); });
+        });
+      };
+      var bf = el.querySelector('#yt-forcar');
+      if (bf) bf.onclick = function () {
+        var p = priv();
+        confirmar('Enviar mesmo com problema (' + problemasYT(c).join('; ') + ')? Só confirme se você abriu o arquivo e ele está bom. Vai como ' + PRIV[p].toUpperCase() + '.', 'Enviar mesmo assim').then(function (sim) {
+          if (!sim) return;
+          bf.disabled = true;
+          enviarYT([c.id], p, true).then(function (r) {
+            if (!r.na_fila) { bf.disabled = false; falha(new Error(resultadoEnvio(r))); return; }
+            aviso(resultadoEnvio(r)); c.youtube_estado = 'fila'; c.youtube_erro = null; carregar(); ligarBlocoYT(box, c);
+          }).catch(function (e) { bf.disabled = false; falha(e); });
         });
       };
       var bc = el.querySelector('#yt-cancelar');

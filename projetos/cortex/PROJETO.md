@@ -880,3 +880,12 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   - Testado: agente 3.6.0 real (yt-dlp de mentira, FFmpeg real): longo com abertura animada em 12 s
     e emenda conferida (342 s); Short com assinatura animada; quadros conferidos; tela ▲ YouTube no
     PC e celular salvando combinação e recusando valor inválido.
+- 05/12 (pedido do dono: "se a animação falhar, alertar e não deixar subir para o YouTube, para não
+  descobrir só com o vídeo no ar"). Toda falha que o PC contorna fica anotada na qualidade do corte
+  com "FALHOU" (abertura, animação da abertura/assinatura, assinatura, logo, legenda, vertical).
+  `problemasDoVideo` (youtube.js) lê essas partes: o envio normal (cartão, gaveta e lote) RECUSA o
+  vídeo com o motivo; o cartão mostra "⚠ Não enviar: ..." sem o botão; o lote lista os que ficaram
+  de fora; a gaveta explica e oferece "Conferi o arquivo: enviar mesmo assim" (um por vez, confirma,
+  e a auditoria grava `enviado_com_problema`). Vertical que falhou continua sem envio (só existe o
+  horizontal). Não precisa assistir todo vídeo: só os que o painel marcar. Testado local (recusa,
+  alerta no cartão/gaveta no PC e celular, envio forçado na fila com auditoria).

@@ -107,6 +107,11 @@ export async function configYoutube(env, usuarioId) {
     logo_abertura: c && c.abertura_logo_chave ? { largura: c.abertura_logo_largura, altura: c.abertura_logo_altura, em: c.abertura_logo_em } : null,
     atualizado_em: c ? c.atualizado_em : null };
 }
+// 05/12 (pedido do dono): o PC anota no corte tudo que deu errado ("abertura FALHOU", "animação
+// FALHOU", "legenda FALHOU"...). Vídeo com falha NÃO sobe sozinho: o dono vê o alerta antes de ir ao ar.
+export function problemasDoVideo(qualidade) {
+  return String(qualidade || '').split(' · ').filter((p) => /FALHOU/.test(p)).map((p) => p.replace(/\s+/g, ' ').trim().slice(0, 120));
+}
 // 05/12: estilos de animação (peças em public/projetos/cortex/animacoes/<estilo>-logo|trans.webm)
 export const ANIMACOES = ['grafite', 'recorte', 'neon', 'nenhuma'];
 // Modelo da descrição pelo tipo do corte (04/12: longo tem o dele).
@@ -232,9 +237,11 @@ export async function rotasYoutube({ request, env, data, u, id, metodo, json, ag
 
   if (id === 'enviar') {
     const ids = [...new Set((Array.isArray(corpo.ids) ? corpo.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
-    if (!ids.length || ids.length > 100) return json({ erro: 'Escolha de 1 a 100 Shorts.' }, 400);
+    if (!ids.length || ids.length > 100) return json({ erro: 'Escolha de 1 a 100 vídeos.' }, 400);
     const cfg = await configYoutube(env, u.id);
     const priv = corpo.privacidade == null ? cfg.privacidade : String(corpo.privacidade);
+    // 05/12: "Enviar mesmo assim" (só um vídeo por vez, da gaveta, depois de o dono conferir o arquivo)
+    const forcar = corpo.forcar === true && ids.length === 1;
     if (!PRIVACIDADES.includes(priv)) return json({ erro: 'Privacidade inválida.' }, 400);
     const marcas = ids.map(() => '?').join(',');
     const [cortes, pcs] = await Promise.all([
@@ -254,6 +261,7 @@ export async function rotasYoutube({ request, env, data, u, id, metodo, json, ag
         : c.estado !== 'edicao' ? 'só cortes da coluna Edição (já baixados)'
         : c.baixar_fora || !pc ? 'o PC não tem o arquivo deste corte (baixado fora)'
         : c.tipo === 'curto' && /vertical FALHOU/.test(c.qualidade || '') ? 'o vertical falhou: só existe o horizontal'
+        : problemasDoVideo(c.qualidade).length && !forcar ? 'o vídeo saiu com problema (' + problemasDoVideo(c.qualidade).join('; ') + '): confira o arquivo ou use "Baixar de novo"'
         : !ag ? `o PC "${pc.nome}", que tem o arquivo, não está mais conectado`
         : null;
       if (motivo) ficaram.push({ id: c.id, motivo }); else ok.push({ c, ag });
@@ -267,7 +275,8 @@ export async function rotasYoutube({ request, env, data, u, id, metodo, json, ag
         [`UPDATE cortex_cortes SET youtube_estado = 'fila', youtube_privacidade = ?, youtube_erro = NULL WHERE id = ?`, [priv, c.id]],
       ]));
       await auditar(env, { quem: u.email, acao: 'enviar-youtube', entidade: 'cortex_cortes', entidade_id: ok.map((x) => x.c.id).join(',').slice(0, 200),
-        depois: { privacidade: priv, pcs: [...new Set(ok.map((x) => x.ag.nome))] }, ip: data.ip });
+        depois: { privacidade: priv, pcs: [...new Set(ok.map((x) => x.ag.nome))],
+          ...(forcar && problemasDoVideo(ok[0].c.qualidade).length ? { enviado_com_problema: problemasDoVideo(ok[0].c.qualidade) } : {}) }, ip: data.ip });
     }
     return json({ ok: true, na_fila: ok.length, ficaram });
   }
