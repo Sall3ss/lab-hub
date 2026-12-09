@@ -247,3 +247,7 @@ body {
   .sobre-caixa { padding: 1.25rem; }
   .sobre h2 { font-size: 1.6rem; }
 }
+
+/* 09/12: link do administrador para Pessoas e acessos */
+.link-pessoas { display: inline-block; margin-top: .6rem; font: 600 .78rem/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .08em; color: #00f0ff; text-decoration: none; }
+.link-pessoas:hover { text-decoration: underline; }

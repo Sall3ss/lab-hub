@@ -24,6 +24,7 @@ import {
   conferirSenha, hashSenha, senhaFraca, abrirSessao, fecharSessao, usuarioAtual,
   limparSessoes, encerrarSessoesDe,
 } from '../../lib/auth.js';
+import { projetosDe } from './pessoas.js';
 
 const ERROS_ATE_ESPERAR = 5;
 const JANELA_MIN = 15;
@@ -34,7 +35,10 @@ export async function rotasSessao({ request, env, data, partes, metodo, json }) 
   if (acao === '' && metodo === 'GET') {
     const u = await usuarioAtual(request, env);
     if (!u) return json({ logado: false });
-    return json({ logado: true, definir_acesso: !!u.senha_provisoria, usuario: { nome: u.nome, email: u.email } });
+    // 09/12: a tela sabe se é o administrador e quais projetos a pessoa pode abrir (a trava é no servidor)
+    const admin = u.perfil === 'administrador';
+    return json({ logado: true, definir_acesso: !!u.senha_provisoria, usuario: { nome: u.nome, email: u.email },
+      admin, projetos: admin ? null : await projetosDe(env, u.id) });
   }
 
   if (acao === 'entrar' && metodo === 'POST') return await entrar(request, env, data, json);

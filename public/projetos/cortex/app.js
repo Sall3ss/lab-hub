@@ -679,6 +679,22 @@
     g.drawImage(img, L.jogo_x * W, L.jogo_y * H, L.jogo_w * W, L.jogo_h * H, 0, hc, 135, 240 - hc);
   }
 
+  // 09/12 (pedido do dono): quem usa só o Cortex (não é administrador) não volta ao hub: o
+  // "‹ Hub" vira "Sair". A trava de verdade é no servidor.
+  fetch('/api/sessao', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (s) {
+    if (!s || !s.logado || s.admin !== false) return;
+    var v = document.querySelector('.barra .voltar'); if (!v) return;
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'voltar'; b.textContent = 'Sair';
+    b.title = 'Sair do Cortex' + (s.usuario && s.usuario.nome ? ' (' + s.usuario.nome + ')' : '');
+    b.onclick = function () {
+      confirmar('Sair do Cortex? O que está no PC continua rodando.', 'Sair').then(function (sim) {
+        if (!sim) return;
+        fetch('/api/sessao/sair', { method: 'POST', credentials: 'same-origin' }).finally(function () { location.replace('/entrar/?volta=/cortex/'); });
+      });
+    };
+    v.replaceWith(b);
+  }).catch(function () { /* segue como está */ });
+
   if (window.CortexLayouts) {
     CortexLayouts.iniciar({ api: api, aviso: aviso, confirmar: confirmar, esc: esc,
       aoMudar: function (l) { estado.layouts = l; desenharQuadro(); } });

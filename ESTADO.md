@@ -42,6 +42,16 @@
 - Repositório: `github.com/Sall3ss/lab-hub` (privado, conta pessoal). Push desta máquina
   com chave própria do repo (`~/.ssh/id_ed25519_labhub`, host `github-labhub`).
 - Como funciona e como migrar: `PROJETO.md`.
+- 09/12: **Pessoas e acesso por projeto** (pedido do dono: um amigo vai usar só o Cortex). Tela
+  `/pessoas/` (só administrador; link "// PESSOAS E ACESSOS" no hub): criar acesso (login + senha
+  provisória sorteada no servidor e mostrada UMA vez para o dono entregar), liberar projetos,
+  nova senha provisória, desativar/reativar (ninguém é apagado; os dados ficam). Rotas em
+  `app/rotas/pessoas.js`. 3a trava na porta única (`functions/api/[[path]].js`): quem não é
+  administrador só alcança `/api/p/<projeto liberado>` (migration 0031, `usuarios.projetos`);
+  hub, Jean, Cyberidle, Pessoas e rotas de exemplo respondem 403. Na tela: o hub manda essa pessoa
+  direto ao projeto, o login também, o Cortex troca "‹ Hub" por "Sair" e a Jean (`jean-painel.js`)
+  não aparece. Só o Cortex é liberável (a Jean lê fichas e memórias do dono). Testado local com
+  duas contas (servidor e telas no PC e celular).
 - 24/11: cabeçalhos de segurança em todas as páginas (`public/_headers`): não abre dentro de
   outro site, nosniff, HSTS, Referrer-Policy, câmera/localização desligadas e microfone só no
   próprio site (voz da Jean). Conferido no PC (1280) e celular (390) sem erro.

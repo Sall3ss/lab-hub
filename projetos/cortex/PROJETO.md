@@ -901,3 +901,12 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   abertura dos longos ("não precisa"): `dadosAbertura` manda `texto_gancho` vazio e o agente (3.4.0+)
   não escreve nada. Fica só o gancho e depois o cartão com logo, título e contexto. Sem atualizar o
   agente; longo já baixado só muda com "Baixar de novo". A assinatura dos Shorts não mudou.
+- 09/12 (pedido do dono: o Cortex para outras pessoas, cada uma com o próprio limite, sem mexer em
+  VPS/Cloudflare; começar com 1 amigo; caminho A = chave própria guiada). Plano: 1) acesso só ao
+  Cortex + tela Pessoas (FEITO, ver ESTADO); 2) revisão de isolamento (FEITA: toda rota do painel
+  carrega vídeo/corte/layout/correção/PC com `usuario_id = u.id`; a máquina pega e mexe só em
+  tarefa do próprio dono e do próprio PC; testado: o amigo não abre nem altera corte do dono);
+  3) chaves próprias guiadas (Gemini e Groq) - PRÓXIMO, e até lá o amigo usaria as chaves do dono;
+  4) perfil do canal por usuário (o padrão editorial ainda cita NoClipz/Coringa); 5) instalador do
+  agente em um comando + YouTube pelo app do Google do dono (cota do app dividida).
+  - Usuário sem linha em `cortex_youtube` (novo) começa SEM animação (as peças têm a logo NoClipz).

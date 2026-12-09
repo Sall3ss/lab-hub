@@ -121,5 +121,11 @@
     document.body.appendChild(gaveta);
     document.body.appendChild(botao);
   }
-  if (document.body) montar(); else document.addEventListener('DOMContentLoaded', montar);
+  // 09/12: quem não é administrador (ex.: amigo usando só o Cortex) não tem a Jean - ela conhece as
+  // fichas e as memórias do dono. A trava de verdade é no servidor; aqui só não mostra o botão.
+  function talvezMontar() {
+    fetch('/api/sessao', { credentials: 'same-origin' }).then(function (r) { return r.json(); })
+      .then(function (s) { if (!(s && s.logado && s.admin === false)) montar(); }, function () { montar(); });
+  }
+  if (document.body) talvezMontar(); else document.addEventListener('DOMContentLoaded', talvezMontar);
 })();

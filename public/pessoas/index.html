@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pessoas - Lab Hub</title>
+  <!-- Quem entra no Lab Hub e em quais projetos. Só o administrador (o dono) abre esta tela;
+       a trava de verdade é no servidor (/api/pessoas). Lab Hub, 09/12/2026. Claude (Opus 5.5). -->
+  <link rel="stylesheet" href="./estilo.css" />
+  <script src="/navegador.js"></script>
+  <script src="/campos.js"></script>
+</head>
+<body>
+  <main class="pagina">
+    <header class="topo"><a class="voltar" href="/">‹ Hub</a><h1>Pessoas</h1></header>
+    <p class="sub">Quem entra e o que cada um vê. Quem não é administrador só alcança os projetos liberados aqui: nem o hub, nem a Jean, nem os outros projetos.</p>
+    <p class="aviso" id="carregando">Carregando…</p>
+    <p class="erro" id="erro" hidden></p>
+
+    <section class="bloco" id="nova" hidden>
+      <h2>Novo acesso</h2>
+      <form id="f-nova" novalidate>
+        <div class="linha">
+          <label>Nome <input name="nome" data-mask="upper" maxlength="80" placeholder="NOME DA PESSOA" required></label>
+          <label>Login <small>(pode ser o e-mail dela)</small><input name="login" data-mask="email" maxlength="80" placeholder="joao ou joao@email.com" autocapitalize="off" required></label>
+        </div>
+        <fieldset class="projs"><legend>Projetos liberados</legend><div id="nova-projs"></div></fieldset>
+        <p class="erro" id="nova-erro" hidden></p>
+        <button type="submit" class="botao">Criar acesso</button>
+      </form>
+    </section>
+
+    <section class="bloco" id="lista-bloco" hidden>
+      <h2>Acessos</h2>
+      <div id="lista"></div>
+    </section>
+  </main>
+
+  <div class="modal" id="modal" hidden>
+    <div class="modal-caixa" role="dialog" aria-modal="true" aria-labelledby="modal-tit">
+      <h2 id="modal-tit"></h2>
+      <div id="modal-corpo"></div>
+      <div class="acoes" id="modal-acoes"></div>
+    </div>
+  </div>
+  <script src="./pessoas.js"></script>
+</body>
+</html>

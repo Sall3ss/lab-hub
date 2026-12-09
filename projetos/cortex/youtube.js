@@ -101,8 +101,10 @@ export async function configYoutube(env, usuarioId) {
   return { privacidade: (c && c.privacidade) || 'private', modelo_descricao: (c && c.modelo_descricao) || null,
     modelo_descricao_longo: (c && c.modelo_descricao_longo) || null,
     assinatura_shorts: c ? (c.assinatura_shorts === 0 ? 0 : 1) : 1,     // 04/12: assinatura do canal nos Shorts
-    // 05/12: animação (peças escolhidas separadamente; sem linha = o padrão do banco, Grafite)
-    animacao: { logo: (c && c.anim_logo) || 'grafite', trans: (c && c.anim_trans) || 'grafite', titulo: (c && c.anim_titulo) || 'grafite' },
+    // 05/12: animação (peças escolhidas separadamente)
+    // 09/12: sem linha (usuário novo, ex.: um amigo) = sem animação: as peças têm a logo NoClipz dentro
+    animacao: c ? { logo: c.anim_logo || 'nenhuma', trans: c.anim_trans || 'nenhuma', titulo: c.anim_titulo || 'nenhuma' }
+      : { logo: 'nenhuma', trans: 'nenhuma', titulo: 'nenhuma' },
     // 04/12: logo do cartão de abertura dos longos (outra, não a dos Shorts)
     logo_abertura: c && c.abertura_logo_chave ? { largura: c.abertura_logo_largura, altura: c.abertura_logo_altura, em: c.abertura_logo_em } : null,
     atualizado_em: c ? c.atualizado_em : null };
@@ -163,8 +165,8 @@ export async function rotasYoutube({ request, env, data, u, id, metodo, json, ag
       const chave = chaveDe(u.id, 0, 'cortex-logo-abertura.png');
       await arquivos(env).guardar(chave, bytes, { tipo: 'image/png' });
       await db(env).run(
-        `INSERT INTO cortex_youtube (usuario_id, privacidade, abertura_logo_chave, abertura_logo_largura, abertura_logo_altura, abertura_logo_em, atualizado_em)
-         VALUES (?, 'private', ?, ?, ?, ?, ?)
+        `INSERT INTO cortex_youtube (usuario_id, privacidade, abertura_logo_chave, abertura_logo_largura, abertura_logo_altura, abertura_logo_em, anim_logo, anim_trans, anim_titulo, atualizado_em)
+         VALUES (?, 'private', ?, ?, ?, ?, 'nenhuma', 'nenhuma', 'nenhuma', ?)
          ON CONFLICT (usuario_id) DO UPDATE SET abertura_logo_chave = excluded.abertura_logo_chave, abertura_logo_largura = excluded.abertura_logo_largura,
            abertura_logo_altura = excluded.abertura_logo_altura, abertura_logo_em = excluded.abertura_logo_em`,
         u.id, chave, largura, altura, agora, agora);

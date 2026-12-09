@@ -279,4 +279,14 @@
   });
 
   carregar();
+
+  // 09/12 (pedido do dono): quem entrou e não é administrador (ex.: amigo que usa só o Cortex) não
+  // fica no hub: vai direto para o projeto liberado. O administrador ganha o link "Pessoas".
+  // (A trava de verdade é no servidor: a API recusa qualquer outro projeto para ele.)
+  fetch('/api/sessao', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (s) {
+    if (!s || !s.logado || s.definir_acesso) return;
+    if (s.admin) { var l = document.getElementById('link-pessoas'); if (l) l.hidden = false; return; }
+    var p = (s.projetos || [])[0];
+    location.replace(p === 'cortex' ? '/cortex/' : p ? '/projetos/' + p + '/' : '/entrar/');
+  }).catch(function () { /* sem sessão: a vitrine segue aberta */ });
 })();

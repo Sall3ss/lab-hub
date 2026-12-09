@@ -19,6 +19,7 @@ import { auditar } from '../../lib/audit.js';
 import { db } from '../../lib/db.js';
 import { PROJETOS } from '../../projetos/registro.js';
 import { rotasSessao } from '../../app/rotas/sessao.js';
+import { rotasPessoas, projetosDe } from '../../app/rotas/pessoas.js';
 
 export async function onRequest(context) {
   const { request, env, params, data } = context;
@@ -51,6 +52,18 @@ export async function onRequest(context) {
     if (precisaDefinirAcesso(u)) {
       return json({ erro: 'defina o seu acesso antes de usar o sistema', definir_acesso: true }, 403);
     }
+
+    // 3a trava (09/12/2026, pedido do dono): quem não é administrador só alcança os projetos
+    // liberados para ele na tela Pessoas (ex.: um amigo usando só o Cortex). Nada do resto do
+    // hub: nem outros projetos (a Jean conhece as fichas e as memórias do dono), nem Pessoas,
+    // nem as rotas de exemplo. Vale aqui, no servidor; a tela só acompanha. Claude (Opus 5.5).
+    if (!administra(u)) {
+      const liberados = await projetosDe(env, u.id);
+      if (!(rota === 'p' && liberados.includes(partes[1]))) return json({ erro: 'sem acesso a esta parte do sistema', sem_acesso: true }, 403);
+    }
+
+    // Pessoas: o dono cria e controla os acessos (só administrador, conferido acima e lá dentro).
+    if (rota === 'pessoas') return await rotasPessoas({ request, env, data, u, partes, metodo, json });
 
     // Lab Hub: cada projeto responde em /api/p/<slug>/... com o modulo dele
     // (projetos/<slug>/api.js). Passa por aqui, depois das travas, para nenhum projeto

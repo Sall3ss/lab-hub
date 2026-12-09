@@ -12,6 +12,18 @@
     return /^\/(?!\/)/.test(v) ? v : '/';
   }
 
+  // 09/12: quem não é administrador só pode ir para um projeto liberado (ex.: /cortex); o resto
+  // (hub, Jean...) o servidor recusa. Pergunta à sessão e escolhe o caminho certo.
+  var CAMINHO = { cortex: '/cortex/' };
+  function irDepois() {
+    fetch('/api/sessao', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (s) {
+      var v = destino();
+      if (!s.logado || s.admin || !s.projetos) return location.replace(v);
+      var ok = s.projetos.some(function (p) { return v.indexOf('/projetos/' + p + '/') === 0 || v.indexOf('/' + p) === 0; });
+      location.replace(ok ? v : (CAMINHO[s.projetos[0]] || ('/projetos/' + s.projetos[0] + '/')));
+    }, function () { location.replace(destino()); });
+  }
+
   function mostrar(form) {
     carregando.hidden = true;
     fEntrar.hidden = form !== fEntrar;
@@ -51,7 +63,7 @@
     try {
       var r = await enviar('/api/sessao/entrar', { email: email, senha: senha });
       if (r.definir_acesso) { fAcesso.nome.value = r.usuario.nome === 'DONO' ? '' : (r.usuario.nome || ''); mostrar(fAcesso); }
-      else location.replace(destino());
+      else irDepois();
     } catch (e) {
       erro(fEntrar, e.message === 'Failed to fetch' ? 'Sem conexão. Confira a internet e tente de novo.' : e.message);
     } finally { travar(fEntrar, false); }
@@ -69,7 +81,7 @@
     travar(fAcesso, true);
     try {
       await enviar('/api/sessao/acesso', { nome: nome, email: email, senha: senha });
-      location.replace(destino());
+      irDepois();
     } catch (e) {
       erro(fAcesso, e.message === 'Failed to fetch' ? 'Sem conexão. Confira a internet e tente de novo.' : e.message);
     } finally { travar(fAcesso, false); }
@@ -87,7 +99,7 @@
   fetch('/api/sessao', { credentials: 'same-origin' })
     .then(function (r) { return r.json(); })
     .then(function (s) {
-      if (s.logado && !s.definir_acesso) return location.replace(destino());
+      if (s.logado && !s.definir_acesso) return irDepois();
       mostrar(s.logado ? fAcesso : fEntrar);
     })
     .catch(function () { mostrar(fEntrar); });
