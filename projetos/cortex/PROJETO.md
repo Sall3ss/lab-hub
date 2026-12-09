@@ -897,3 +897,7 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   o cartão diz "o arquivo está no PC X, que está desligado desde ..." / "ocupado (...)" ou
   "⚠ O envio perdeu a vez na fila: envie de novo" (o botão volta; o mesmo vídeo não sobe duas vezes).
   Testado local nos dois casos.
+- 09/12 (print do dono, vlog longo): a frase do gancho escrita por cima dos ~8 s do gancho saiu da
+  abertura dos longos ("não precisa"): `dadosAbertura` manda `texto_gancho` vazio e o agente (3.4.0+)
+  não escreve nada. Fica só o gancho e depois o cartão com logo, título e contexto. Sem atualizar o
+  agente; longo já baixado só muda com "Baixar de novo". A assinatura dos Shorts não mudou.

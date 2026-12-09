@@ -1251,7 +1251,7 @@
       '<p class="dica-gancho" id="dica-gancho"></p>' +
       // 04/12: abertura automática do longo (gancho + cartão), gravada pelo PC no download
       '<div class="campo abertura" id="campo-abertura"' + (c.tipo === 'longo' ? '' : ' hidden') + '><span>Abertura automática (longo)</span>' +
-        '<label class="ab-liga"><input type="checkbox" name="abertura"' + (c.abertura === 0 ? '' : ' checked') + '> O PC grava no começo: ~8 s do gancho (com a frase do gancho) + cartão de 3 s com o título</label>' +
+        '<label class="ab-liga"><input type="checkbox" name="abertura"' + (c.abertura === 0 ? '' : ' checked') + '> O PC grava no começo: ~8 s do gancho (sem texto por cima) + cartão de 3 s com a logo e o título</label>' +
         '<label class="campo"><span>Linha de contexto do cartão</span><input name="abertura_contexto" data-mask="upper" maxlength="80" value="' + esc(c.abertura_contexto || '') + '" placeholder="' + esc(((v.canal || '') + '').toUpperCase() || 'EX.: CORINGA · GTA 6 · DIA 2') + '"></label>' +
         '<canvas class="ab-previa" id="ab-previa" width="480" height="270" title="Prévia do cartão"></canvas>' +
         '<small class="dica-layout">Sem tempo de gancho, o PC usa o pico mais forte do corte. A logo do cartão é a da tela ▲ YouTube (não a dos Shorts). Vale para o próximo download (ou "Baixar de novo").</small></div>' +
@@ -1837,7 +1837,7 @@
         '<button class="btn btn-fino" type="button" id="cfg-padrao" style="margin-left:auto" title="Coloca o modelo padrão nos dois campos">Voltar ao padrão</button></div></form>' +
         // 04/12: abertura automática dos longos - a logo do cartão (salva na hora; não depende do Salvar acima)
         '<div class="passo"><h3><i>▶</i>Logo da abertura (longos e assinatura dos Shorts)</h3>' +
-        '<p class="dica-layout" style="margin:0 0 .5rem">Longos: o PC grava no começo ~8 s do gancho (com a frase do gancho) e um cartão de 3 s com o título sobre o vídeo desfocado, esta logo e uma linha de contexto. Shorts: esta logo e o título nos primeiros 2,5 s (se a assinatura estiver ligada acima). Liga, desliga e o contexto ficam na gaveta de cada corte.</p>' +
+        '<p class="dica-layout" style="margin:0 0 .5rem">Longos: o PC grava no começo ~8 s do gancho (sem texto por cima) e um cartão de 3 s com o título sobre o vídeo desfocado, esta logo e uma linha de contexto. Shorts: esta logo e o título nos primeiros 2,5 s (se a assinatura estiver ligada acima). Liga, desliga e o contexto ficam na gaveta de cada corte.</p>' +
         '<div id="ab-logo">' + blocoLogo() + '</div></div>' +
         '<div class="passo"><h3><i>▲</i>PCs e o YouTube</h3>' + (pcs ? '<div class="pcs">' + pcs + '</div>' : '<p>Nenhum PC conectado ao Cortex.</p>') + '</div>' +
         '<details class="passo yt-passos"><summary><h3 style="display:inline"><i>?</i>Conectar um PC ao YouTube (uma vez)</h3></summary>' +

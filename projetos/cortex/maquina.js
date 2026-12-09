@@ -797,7 +797,9 @@ export async function dadosAbertura(env, usuarioId, corte, video) {
   const cfg = await configYoutube(env, usuarioId);
   return {
     titulo: String(corte.titulo || '').trim().slice(0, 120),
-    texto_gancho: String(corte.gancho || '').trim().slice(0, 140),
+    // 09/12 (pedido do dono): o gancho do longo passa SEM a frase escrita por cima; só a logo e o
+    // título no cartão depois dele. Vazio = o agente (3.4.0+) não escreve nada no trecho do gancho.
+    texto_gancho: '',
     contexto: String(corte.abertura_contexto || (video && video.canal) || '').trim().slice(0, 80).toLocaleUpperCase('pt-BR'),
     gancho, logo: cfg.logo_abertura, animacao: cfg.animacao,   // 05/12 (3.6.0): peças animadas escolhidas no painel
   };
