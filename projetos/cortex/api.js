@@ -164,6 +164,17 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
     return new Response(obj.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=86400' } });
   }
 
+  // 10/12: separar as vozes de novo (ex.: o corte mudou de tempo) - o PC refaz na tarefa de fotos
+  if (rota === 'cortes' && id && partes[2] === 'vozes' && metodo === 'POST') {
+    const c = await db(env).first('SELECT id, video_id, tipo, estado FROM cortex_cortes WHERE id = ? AND usuario_id = ?', Number(id), u.id);
+    if (!c) return json({ erro: 'corte não encontrado' }, 404);
+    if (c.tipo !== 'curto' || c.estado !== 'triagem') return json({ erro: 'Quem fala é separado nos curtos da Triagem.' }, 400);
+    // falantes '{}' = pedido do dono (vale também para corte manual); as falas antigas saem
+    await db(env).batch([["UPDATE cortex_cortes SET falantes_em = NULL, falantes = '{}' WHERE id = ?", [c.id]], pedirFotos(u.id, c.video_id, agora)]);
+    await auditar(env, { quem: u.email, acao: 'separar-vozes', entidade: 'cortex_cortes', entidade_id: c.id, ip: data.ip });
+    return json({ ok: true });
+  }
+
   if (rota === 'cortes' && id && partes[2] === 'foto' && metodo === 'POST') {
     const c = await db(env).first('SELECT id, video_id, tipo, estado FROM cortex_cortes WHERE id = ? AND usuario_id = ?', Number(id), u.id);
     if (!c) return json({ erro: 'corte não encontrado' }, 404);
@@ -527,6 +538,16 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
           [ts.length ? JSON.stringify(ts) : null, corpo.titulo_porque ? String(corpo.titulo_porque).slice(0, 400) : null,
            corpo.thumb ? String(corpo.thumb).slice(0, 800) : null, corpo.duvida ? String(corpo.duvida).slice(0, 300) : null, corte.id]]);
         if (corpo.motivo) extras.push(['UPDATE cortex_cortes SET motivo = ? WHERE id = ?', [String(corpo.motivo).slice(0, 400), corte.id]]);
+      }
+      // 10/12: quem fala - o dono corrige o nome de cada voz e qual é o criador
+      if (corpo.falantes_nomes && corte.falantes) {
+        let f = null; try { f = JSON.parse(corte.falantes); } catch { f = null; }
+        if (f && Array.isArray(f.vozes)) {
+          const nomes = corpo.falantes_nomes, cr = corpo.falantes_criador;
+          f.vozes = f.vozes.map((v) => ({ ...v, nome: nomes[v.id] !== undefined ? String(nomes[v.id] || '').replace(/\s+/g, ' ').trim().slice(0, 40) : v.nome,
+            criador: cr !== undefined ? v.id === cr : v.criador }));
+          extras.push(['UPDATE cortex_cortes SET falantes = ? WHERE id = ?', [JSON.stringify(f), corte.id]]);
+        }
       }
       // 10/12: hashtags do corte (campo próprio, limpas como as da IA)
       if (corpo.hashtags !== undefined) {

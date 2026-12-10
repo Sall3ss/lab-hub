@@ -1214,6 +1214,28 @@
   }
   function listaTags(txt) { return String(txt || '').split(',').map(function (t) { return t.replace(/^#/, '').trim(); }).filter(Boolean); }
 
+  // ---------- quem fala (10/12): vozes separadas pelo áudio do curto ----------
+  function lerFalantes(c) { try { var f = JSON.parse(c.falantes || 'null'); return f && Array.isArray(f.vozes) ? f : null; } catch (e) { return null; } }
+  function blocoQuemFala(c) {
+    var f = lerFalantes(c), triagem = c.estado === 'triagem';
+    if (!f) {
+      return '<div class="quem"><b class="pub-tit">QUEM FALA</b><p class="leg-msg">' +
+        (c.falantes_em ? 'Não deu para separar as vozes deste corte.' : c.falantes === '{}' ? 'Na fila: o PC manda o áudio e o Gemini separa as vozes.' : 'Ainda não separado. O PC separa as vozes dos curtos novos depois do roteiro (agente 3.7.0).') + '</p>' +
+        (triagem && c.falantes !== '{}' ? '<button type="button" class="mini" id="qf-separar">🎙 Separar as vozes</button>' : '') + '</div>';
+    }
+    var nomeDe = {}; f.vozes.forEach(function (v) { nomeDe[v.id] = v.id === 'jogo' ? 'Jogo/NPC' : v.nome || 'Voz ' + v.id.replace(/^v/, ''); });
+    return '<div class="quem"><b class="pub-tit">QUEM FALA <small>separado pelo áudio · corrija se errar e refaça os textos</small></b>' +
+      '<div class="qf-vozes">' + f.vozes.filter(function (v) { return v.id !== 'jogo'; }).map(function (v) {
+        return '<div class="qf-voz"><label class="qf-cr" title="Esta é a voz do criador"><input type="radio" name="qf-criador" value="' + esc(v.id) + '"' + (v.criador ? ' checked' : '') + '> criador</label>' +
+          '<input class="qf-nome" data-voz="' + esc(v.id) + '" maxlength="40" value="' + esc(v.nome || '') + '" placeholder="Voz ' + esc(v.id.replace(/^v/, '')) + ' (sem nome = &quot;o amigo&quot;)">' +
+          (v.como ? '<small>' + esc(v.como) + '</small>' : '') + '</div>';
+      }).join('') + '</div>' +
+      '<details class="qf-linhas"><summary>Ver as falas marcadas (' + (f.linhas || []).length + ')</summary>' +
+        (f.linhas || []).map(function (l) { return '<p><span>' + tc(l.s) + '</span> <b>' + esc(nomeDe[l.voz] || 'Outra pessoa') + ':</b> ' + esc(l.t) + '</p>'; }).join('') + '</details>' +
+      '<div class="fora-acoes"><button type="button" class="mini" id="qf-salvar">Salvar nomes e refazer textos</button>' +
+      (triagem ? '<button type="button" class="mini" id="qf-separar">🎙 Separar de novo</button>' : '') + '</div></div>';
+  }
+
   // ---------- textos de publicação no padrão do canal (19/11) ----------
   function lerLista(x) { if (Array.isArray(x)) return x; try { var a = JSON.parse(x || 'null'); return Array.isArray(a) ? a : null; } catch (e) { return null; } }
   function blocoTextosIA(c) {
@@ -1274,6 +1296,7 @@
       '<label class="campo"><span>Título</span><input name="titulo" maxlength="150" value="' + esc(c.titulo) + '" placeholder="Título de alto clique"><small class="tit-cont" id="tit-cont"></small></label>' +
       // 19/11: padrão do canal - 3 opções de título da IA, o porquê, thumbnail e "Refazer textos"
       (novo ? '' : '<div id="textos-ia">' + blocoTextosIA(c) + '</div>') +
+      (novo || c.tipo !== 'curto' ? '' : '<div id="quem-fala">' + blocoQuemFala(c) + '</div>') +
       '<label class="campo"><span>Gancho (primeiros segundos)</span><input name="gancho" maxlength="300" value="' + esc(c.gancho || '') + '" placeholder="A frase que segura quem está rolando o feed"></label>' +
       // 15/11: onde o gancho é dito (tempo do vídeo original); abaixo, o tempo dentro do arquivo do corte.
       '<div class="dupla"><label class="campo"><span>Gancho começa</span><input class="tc-campo" name="g_inicio" inputmode="numeric" placeholder="00:00:00" value="' + (c.gancho_inicio_s == null ? '' : tc(c.gancho_inicio_s)) + '">' + ajustes('g_inicio', true, 1) + '</label>' +
@@ -1409,6 +1432,26 @@
         }
         ligarTextos();
         ligarCaixaIA(box, c);
+        // 10/12: quem fala - salvar os nomes das vozes e refazer os textos com eles; separar de novo
+        var qfS = box.querySelector('#qf-salvar');
+        if (qfS) qfS.onclick = function () {
+          var nomes = {}; box.querySelectorAll('.qf-nome').forEach(function (i) { nomes[i.dataset.voz] = i.value.trim(); });
+          var cr = box.querySelector('input[name=qf-criador]:checked');
+          qfS.disabled = true;
+          api('/cortes/' + c.id, { metodo: 'PATCH', corpo: { falantes_nomes: nomes, falantes_criador: cr ? cr.value : undefined } }).then(function () {
+            var f = lerFalantes(c); if (f) { f.vozes.forEach(function (v) { if (nomes[v.id] !== undefined) v.nome = nomes[v.id]; v.criador = cr ? v.id === cr.value : v.criador; }); c.falantes = JSON.stringify(f); }
+            aviso('Nomes salvos. Refazendo os textos com quem disse o quê…');
+            var bt = box.querySelector('#c-textos'); if (bt) bt.click();
+          }).catch(function (e) { aviso(e.message, true); }).then(function () { qfS.disabled = false; });
+        };
+        var qfN = box.querySelector('#qf-separar');
+        if (qfN) qfN.onclick = function () {
+          qfN.disabled = true;
+          api('/cortes/' + c.id + '/vozes', { metodo: 'POST' }).then(function () {
+            c.falantes = '{}'; c.falantes_em = null; box.querySelector('#quem-fala').innerHTML = blocoQuemFala(c);
+            aviso(estado.pc.online ? 'O PC já vai mandar o áudio deste curto para separar as vozes.' : 'Na fila: quando o PC ligar, ele separa as vozes.');
+          }).catch(function (e) { qfN.disabled = false; aviso(e.message, true); });
+        };
         box.querySelectorAll('[data-pub]').forEach(function (b) {
           b.onclick = function () {
             var tg = listaTags(f.tags.value), q = b.dataset.pub;

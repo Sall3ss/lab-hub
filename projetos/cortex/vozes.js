@@ -1,0 +1,81 @@
+// projetos/cortex/vozes.js - quem fala em cada curto (10/12/2026, pedido do dono).
+// Nas lives do Coringa com os amigos, muitos títulos diziam "Coringa disse..." quando quem falou foi
+// outra pessoa: a transcrição não diz quem fala. O PC (agente 3.7.0) manda o áudio do curto (mp3
+// mono leve) na tarefa de fotos; o Gemini ouve e separa as vozes (o criador e as outras, com nome só
+// quando dá para saber). As falas marcadas ficam no corte (cortex_cortes.falantes) e os textos são
+// refeitos sabendo quem disse o quê - só se o dono ainda não mexeu no título.
+// Autoria: Claude (Opus 5.5), Lab Hub, 10/12/2026.
+import { db } from '../../lib/db.js';
+import { perguntar, perfilDoVideo, refazerTextos } from './roteiro.js';
+
+const SISTEMA = `Você ouve o áudio de um corte de live de um streamer brasileiro e diz QUEM fala cada
+trecho. Responda só com o JSON pedido.`;
+
+const ESQUEMA = {
+  type: 'OBJECT',
+  properties: {
+    vozes: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+      id: { type: 'STRING', description: 'v1, v2, v3...' },
+      nome: { type: 'STRING', description: 'nome da pessoa só se houver evidência; senão vazio' },
+      criador: { type: 'BOOLEAN', description: 'true só para a voz do criador da live' },
+      como: { type: 'STRING', description: 'como você reconheceu (voz principal, chamado pelo nome, voz feminina e só a Tainá está na lista...)' },
+    }, required: ['id', 'nome', 'criador', 'como'] } },
+    linhas: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+      s: { type: 'NUMBER', description: 'segundos desde o começo DESTE áudio' },
+      voz: { type: 'STRING' },
+      texto: { type: 'STRING' },
+    }, required: ['s', 'voz', 'texto'] } },
+  },
+  required: ['vozes', 'linhas'],
+};
+
+const lista = (x) => { try { const a = JSON.parse(x || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+
+export async function separarVozes(env, corte, audio, tipo) {
+  const video = await db(env).first('SELECT id, usuario_id, titulo, canal, plataforma, contexto, quadro, participantes FROM cortex_videos WHERE id = ?', corte.video_id);
+  const perfil = await perfilDoVideo(env, corte.usuario_id, video && video.canal);
+  const criador = perfil ? perfil.nome : (video && video.canal) || 'o streamer';
+  const apelidos = perfil ? lista(perfil.nomes_busca).slice(0, 6).join(', ') : '';
+  const linhas = await db(env).all('SELECT inicio_s, texto FROM cortex_transcricao WHERE video_id = ? AND fim_s > ? AND inicio_s < ? ORDER BY inicio_s',
+    corte.video_id, corte.inicio_s, corte.fim_s);
+  const pedido = `Criador da live: ${criador}${apelidos ? ` (também chamado de: ${apelidos})` : ''}.
+${video && video.participantes ? `Participantes informados pelo dono: ${video.participantes}.\n` : ''}${video && video.contexto ? `Contexto da live: ${video.contexto}\n` : ''}${perfil && perfil.publico ? `Sobre o criador e quem aparece com ele: ${perfil.publico}\n` : ''}
+Separe as vozes deste áudio (${Math.round(corte.fim_s - corte.inicio_s)} s):
+- O CRIADOR costuma ser a voz mais alta e mais próxima do microfone, a que fala mais, e os outros o
+  chamam pelo nome ou apelido. Marque criador=true SÓ para essa voz (no máximo uma).
+- As outras: amigos na call (costumam soar mais baixos ou comprimidos), pessoas no mesmo lugar,
+  convidados. Personagem/NPC do jogo (fala de jogo, muitas vezes em inglês) é a voz "jogo".
+- NOME de uma voz só com evidência: alguém a chama pelo nome no áudio, ela fala de si, ou ela é a
+  única que combina com um participante informado (ex.: única voz feminina e só uma mulher na lista:
+  "Tainá (provável)"). Sem evidência, deixe o nome vazio. Nunca chute.
+- "linhas": cada fala, na ordem, com o segundo em que começa DENTRO deste áudio, a voz e o texto.
+${linhas.length ? `\nTranscrição de apoio (pode ter erros e não diz quem fala; use para a grafia):\n${linhas.map((l) => `[+${Math.max(0, Math.round(l.inicio_s - corte.inicio_s))}s] ${l.texto}`).join('\n').slice(0, 8000)}` : ''}`;
+  const { dados } = await perguntar(env, pedido, ESQUEMA, { sistema: SISTEMA, imagens: [{ tipo, base64: b64(audio) }] });
+  const vozes = (Array.isArray(dados.vozes) ? dados.vozes : []).slice(0, 8).map((v) => ({
+    id: String(v.id || '').slice(0, 10) || 'v?', nome: String(v.nome || '').replace(/\s+/g, ' ').trim().slice(0, 40),
+    criador: !!v.criador, como: String(v.como || '').slice(0, 160) }));
+  // no máximo um criador; o criador leva o nome do perfil quando a IA não deu nome
+  let achou = false;
+  for (const v of vozes) { if (v.criador && !achou) { achou = true; if (!v.nome) v.nome = criador; } else v.criador = false; }
+  const fal = (Array.isArray(dados.linhas) ? dados.linhas : []).slice(0, 200).map((l) => ({
+    s: Math.round((corte.inicio_s + Math.max(0, Number(l.s) || 0)) * 10) / 10, voz: String(l.voz || '').slice(0, 10), t: String(l.texto || '').replace(/\s+/g, ' ').trim().slice(0, 300) }))
+    .filter((l) => l.t);
+  if (!fal.length) throw new Error('o Gemini não separou nenhuma fala');
+  const json = JSON.stringify({ vozes, linhas: fal });
+  const agora = new Date().toISOString();
+  await db(env).run('UPDATE cortex_cortes SET falantes = ?, falantes_em = ? WHERE id = ?', json, agora, corte.id);
+  // Textos refeitos com as falas marcadas, só se o título ainda é uma opção da IA (o dono não mexeu)
+  let refeito = false;
+  if (lista(corte.titulos).includes(corte.titulo)) {
+    try {
+      const tx = await refazerTextos(env, { ...corte, falantes: json }, video);
+      await db(env).run(`UPDATE cortex_cortes SET titulo = COALESCE(?, titulo), titulos = ?, titulo_porque = ?, descricao = COALESCE(?, descricao),
+                          hashtags = ?, tags = ?, thumb = ?, duvida = ?, motivo = COALESCE(?, motivo), atualizado_em = ? WHERE id = ? AND titulo = ?`,
+        tx.titulo, tx.titulos ? JSON.stringify(tx.titulos) : null, tx.titulo_porque, tx.descricao,
+        tx.hashtags && tx.hashtags.length ? JSON.stringify(tx.hashtags) : null, JSON.stringify(tx.tags || []), tx.thumb, tx.duvida, tx.motivo, agora, corte.id, corte.titulo);
+      refeito = true;
+    } catch { /* limite do Gemini ou outra falha: as falas ficam; o dono refaz os textos na gaveta */ }
+  }
+  return { vozes: vozes.map((v) => (v.criador ? '★' : '') + (v.nome || v.id)), linhas: fal.length, refeito };
+}

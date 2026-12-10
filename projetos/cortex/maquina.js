@@ -28,13 +28,14 @@
 
 import { db } from '../../lib/db.js';
 import { passoRoteiro } from './roteiro.js';
+import { separarVozes } from './vozes.js';
 import { receberFoto, receberExtras, MAX_FOTO } from './cena.js';
 import { arquivos, temDeposito } from '../../lib/arquivos.js';
 import { textosYoutube, configYoutube, modeloDoTipo, pcDoArquivo } from './youtube.js';
 import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from './correcoes.js';
 import { colarNaFala, separarPartes } from './fala.js';
 
-export const AGENTE_VERSAO = '3.6.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
+export const AGENTE_VERSAO = '3.7.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
 // 22/11 (dono: "bem devagar da Entrada até o Roteiro IA"): a fila do PC era por ordem de
 // chegada, então um vídeo novo esperava TODOS os downloads aprovados antes (cada curto hoje é
 // download + legenda + vertical + logo), e o roteiro voltava para o fim da fila depois do texto.
@@ -51,6 +52,7 @@ const VERSAO_VERTICAL = [2, 0, 0];      // 19/11: curto com layout vertical 9:16
 const VERSAO_FICHA = [1, 9, 0];         // 18/11: ficha .txt de corte "sem baixar"; o agente velho BAIXARIA o video
 const VERSAO_QUADROS = [2, 1, 0];
 const VERSAO_LEGENDA = [2, 4, 0];      // 19/11: legenda do curto revisada no painel antes de baixar      // 19/11: foto de cada curto (cena + previa do vertical)
+const VERSAO_VOZES = [3, 7, 0];        // 10/12: quem fala em cada curto (áudio -> Gemini)
 const VERSAO_ABERTURA = [3, 4, 0];     // 04/12: abertura automática dos longos
 const VERSAO_INTEIRO = [3, 2, 0];      // 27/11: layout "Horizontal inteiro" (vídeo todo no meio do vertical)
 const VERSAO_FALA = [3, 1, 0];          // 27/11: o PC ouve o começo e o fim do curto (corte colado na fala)
@@ -278,7 +280,14 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
         await db(env).run("UPDATE cortex_cortes SET youtube_estado = 'enviando', youtube_erro = NULL WHERE id = ?", corte.id);
       }
       // pasta: a escolhida no painel vale ja neste download (sem esperar o proximo "oi").
-      return json({ tarefa: { id: t.id, tipo: t.tipo, tentativa: t.tentativas + 1, prazo, video, corte, cortes, falas, envio, pasta: ag.pasta || null } });
+      // 10/12 (3.7.0): curtos da IA na Triagem ainda sem "quem fala": o PC manda o áudio de cada um
+      let vozes;
+      if (t.tipo === 'quadros' && versaoMin(ag.versao, VERSAO_VOZES)) {
+        vozes = await db(env).all(
+          `SELECT id, inicio_s, fim_s FROM cortex_cortes WHERE video_id = ? AND tipo = 'curto' AND estado = 'triagem'
+              AND falantes_em IS NULL AND (origem = 'ia' OR falantes IS NOT NULL) ORDER BY inicio_s LIMIT 60`, t.video_id);
+      }
+      return json({ tarefa: { id: t.id, tipo: t.tipo, tentativa: t.tentativas + 1, prazo, video, corte, cortes, falas, vozes, envio, pasta: ag.pasta || null } });
     }
     return json({ tarefa: null });
   }
@@ -545,6 +554,28 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
   // (parte B) do curto, juntos com 1 s de silêncio no meio; o Whisper dá o tempo de cada palavra e
   // o curto estica até o início/fim da frase (fala.js). Só mexe se o tempo ainda é o que o PC
   // recebeu, sem legenda e na Triagem: ajuste do dono nunca é desfeito.
+  // 10/12 (3.7.0): áudio de UM curto (mp3 mono leve) -> Gemini separa as vozes -> textos refeitos.
+  if (acao === 'vozes') {
+    if (tarefa.tipo !== 'quadros') return json({ erro: 'tarefa não é de fotos' }, 400);
+    const url = new URL(request.url);
+    const q = (k) => Number(url.searchParams.get(k));
+    const corte = await db(env).first(
+      "SELECT * FROM cortex_cortes WHERE id = ? AND video_id = ? AND usuario_id = ? AND tipo = 'curto'", q('corte'), tarefa.video_id, ag.usuario_id);
+    if (!corte) return json({ erro: 'corte não existe mais', pular: true }, 404);
+    if (corte.falantes_em || corte.estado !== 'triagem' || corte.inicio_s !== q('ini') || corte.fim_s !== q('fim')) return json({ ok: true, motivo: 'o corte mudou no painel' });
+    const audio = new Uint8Array(await request.arrayBuffer());
+    if (audio.length < 1000 || audio.length > 6 * 1024 * 1024) return json({ erro: 'áudio do curto vazio ou grande demais', pular: true }, 400);
+    try {
+      const r = await separarVozes(env, corte, audio, request.headers.get('content-type') || 'audio/mpeg');
+      await db(env).run('UPDATE cortex_tarefas SET pega_ate = ?, atualizada_em = ? WHERE id = ?',
+        new Date(agora.getTime() + PRAZO_MIN.quadros * 60000).toISOString(), iso, tarefa.id);
+      return json({ ok: true, ...r });
+    } catch (e) {
+      if (e.esperar_s) return json({ erro: e.message, esperar_s: e.esperar_s }, 429);
+      return json({ erro: String(e.message || e).slice(0, 200), pular: true }, 502);
+    }
+  }
+
   if (acao === 'fala') {
     if (tarefa.tipo !== 'quadros') return json({ erro: 'tarefa não é de fotos' }, 400);
     const url = new URL(request.url);

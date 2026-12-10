@@ -47,7 +47,8 @@ const ESQUEMA = {
 export function pedirFotos(usuarioId, videoId, agora) {
   return [`INSERT INTO cortex_tarefas (usuario_id, tipo, video_id, criada_em, atualizada_em)
            SELECT ?, 'quadros', ?, ?, ?
-            WHERE EXISTS (SELECT 1 FROM cortex_cortes WHERE video_id = ? AND tipo = 'curto' AND estado = 'triagem' AND quadro_em IS NULL)
+            WHERE EXISTS (SELECT 1 FROM cortex_cortes WHERE video_id = ? AND tipo = 'curto' AND estado = 'triagem'
+                            AND (quadro_em IS NULL OR (falantes_em IS NULL AND (origem = 'ia' OR falantes IS NOT NULL))))   -- 10/12: ou ainda sem "quem fala"
               AND NOT EXISTS (SELECT 1 FROM cortex_tarefas WHERE video_id = ? AND tipo = 'quadros' AND estado = 'pendente')`,
     [usuarioId, videoId, agora, agora, videoId, videoId]];
 }

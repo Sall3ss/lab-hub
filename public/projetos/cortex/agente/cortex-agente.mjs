@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const VERSAO = '3.6.0';
+const VERSAO = '3.7.0';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ARQ_CONFIG = join(AQUI, 'config.json');
 const ARQ_LOG = join(AQUI, 'agente.log');
@@ -1578,6 +1578,7 @@ async function tarefaRoteiro(cfg, t) {
 async function tarefaQuadros(cfg, t, pasta) {
   const v = t.video, lista = t.cortes || [];
   if (t.falas && t.falas.length) await colarCortes(cfg, t, pasta);   // 3.1.0: antes da foto
+  if (t.vozes && t.vozes.length) await vozesCortes(cfg, t, pasta);    // 3.7.0: quem fala (depois de colar)
   if (!lista.length) { log('Fotos: nenhum curto esperando foto.'); return; }
   log(`Fotos dos curtos (${lista.length}): ${v.titulo || v.url}`);
   const alvo = v.fonte_m3u8 || v.url;
@@ -1698,7 +1699,11 @@ async function colarCortes(cfg, t, pasta) {
       try {
         const r = await painel(cfg, `/tarefas/${t.id}/fala?corte=${c.id}&ini=${c.inicio_s}&fim=${c.fim_s}&a=${a0}&la=${la}&b=${b0}`,
           { bruto: readFileSync(arq), tipo: 'audio/ogg', prazo: 120000 });
-        if (r.mudou) { ajustados++; log(`Fala ${i + 1}/${lista.length}: ${tc(c.inicio_s)}-${tc(c.fim_s)} -> ${tc(r.inicio_s)}-${tc(r.fim_s)}.`); }
+        if (r.mudou) {
+          ajustados++; log(`Fala ${i + 1}/${lista.length}: ${tc(c.inicio_s)}-${tc(c.fim_s)} -> ${tc(r.inicio_s)}-${tc(r.fim_s)}.`);
+          // 3.7.0: o "quem fala" usa o tempo novo
+          for (const x of t.vozes || []) if (x.id === c.id) { x.inicio_s = r.inicio_s; x.fim_s = r.fim_s; }
+        }
         break;
       } catch (e) {
         if (e instanceof ErroPainel && e.dados.perdida) throw e;
@@ -1710,6 +1715,48 @@ async function colarCortes(cfg, t, pasta) {
     try { unlinkSync(arq); } catch { /* */ }
   }
   log(`Fala: ${ajustados} de ${lista.length} curto(s) ajustado(s) para não cortar no meio da frase.`);
+}
+// 3.7.0 (10/12): quem fala. Para cada curto novo, o áudio do trecho inteiro (mp3 mono 32k, ~0,25 MB
+// por minuto) vai ao painel, que pede ao Gemini para separar as vozes (o criador e os outros) e refaz
+// os textos sabendo quem disse o quê. Falhar aqui não atrapalha as fotos nem o resto.
+async function vozesCortes(cfg, t, pasta) {
+  const v = t.video, lista = t.vozes;
+  log(`Quem fala: separando as vozes de ${lista.length} curto(s)…`);
+  let endereco;
+  try {
+    endereco = ultimaLinha(await rodarYt(['-g', '--no-playlist', '--no-warnings', '-f', 'ba/b[height<=480]/b', v.fonte_m3u8 || v.url])).trim();
+  } catch (e) { if (parando) throw e; log(`Quem fala: sem o endereço do áudio (${e.message}).`); return; }
+  if (!/^https?:\/\//.test(endereco)) return;
+  let feitos = 0;
+  for (let i = 0; i < lista.length && !parando; i++) {
+    const c = lista[i], arq = join(pasta, `vozes-${c.id}.mp3`);
+    const relogio = setTimeout(() => matarFilhos(), 180000);
+    try {
+      await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(c.inicio_s), '-t', String(c.fim_s - c.inicio_s), '-i', endereco,
+        '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '32k', arq]);
+    } catch (e) {
+      if (parando) throw e;
+      log(`Quem fala ${i + 1}/${lista.length}: o áudio não saiu (${e.message}).`); continue;
+    } finally { clearTimeout(relogio); }
+    for (let tent = 0; tent < 6; tent++) {
+      try {
+        const r = await painel(cfg, `/tarefas/${t.id}/vozes?corte=${c.id}&ini=${c.inicio_s}&fim=${c.fim_s}`, { bruto: readFileSync(arq), tipo: 'audio/mpeg', prazo: 180000 });
+        if (r.vozes) { feitos++; log(`Quem fala ${i + 1}/${lista.length}: ${r.vozes.join(', ')}${r.refeito ? ' · textos refeitos' : ''}.`); }
+        break;
+      } catch (e) {
+        if (e instanceof ErroPainel && e.dados.perdida) throw e;
+        if (e instanceof ErroPainel && e.dados.esperar_s && tent < 5) {
+          const sEsp = Math.min(Math.max(Number(e.dados.esperar_s) || 60, 20), 900);
+          log(`Limite do Gemini grátis: quem fala ${i + 1} tenta de novo em ${sEsp} s.`);
+          await painel(cfg, `/tarefas/${t.id}/prorrogar`, { corpo: { progresso: `quem fala ${i + 1}/${lista.length} · limite do Gemini, retoma em ${minutos(sEsp)}` } }).catch(() => {});
+          await dorme(sEsp * 1000); continue;
+        }
+        log(`Quem fala ${i + 1}/${lista.length}: ${e.message}.`); break;
+      }
+    }
+    try { unlinkSync(arq); } catch { /* */ }
+  }
+  log(`Quem fala: ${feitos} de ${lista.length} curto(s) separados.`);
 }
 const NOMES_CENA = { fullcam: 'Full cam', jogo_webcam: 'Jogo com webcam', jogo: 'Só o jogo' };
 

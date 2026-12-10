@@ -238,6 +238,14 @@ Regras dos cortes:
   "mano", "para", "não acredito", "eu tô chorando", a fala que fica sem sentido de tanto rir, e os
   picos de volume/chat logo depois da punchline. Prefira um corte de 70-90 s com a graça inteira a
   um de 40 s que corta a reação; mas não estique com conversa morta depois que a reação acabou.
+- QUEM FALA (10/12, pedido do dono: títulos diziam "Coringa disse..." e quem falou foi um amigo):
+  a transcrição NÃO diz quem fala. Nas lives há o criador e outras pessoas (amigos na call,
+  convidados, gente no jogo). NUNCA atribua uma fala, uma piada ou uma reação ao criador (nem a
+  ninguém) sem evidência: a fala marcada com o nome da pessoa (quando vier "QUEM FALA" no pedido),
+  alguém chamando a pessoa pelo nome logo antes, ou a pessoa falando de si. Sem evidência, escreva
+  sem atribuir ("a resposta que ninguém esperava", "o pedido na call") ou com "o amigo", "alguém na
+  call". Quando o pedido trouxer as falas marcadas por voz, siga as marcas: fala de outra pessoa
+  nunca vira "o Coringa disse".
 - Tempos no formato HH:MM:SS, contados desde o começo do vídeo.
 - Personalidade principal: o dono do canal, salvo se o contexto/transcrição mostrar outra.
 
@@ -700,10 +708,20 @@ ${ctx.falas}`;
 // depois + mapa da live + outros cortes. Tudo da transcrição que o painel já tem.
 async function contextoDoCorte(env, corte, video) {
   if (!env.GEMINI_API_KEY) throw new ErroRoteiro('Falta a chave GEMINI_API_KEY no Cloudflare (a mesma da Jean).', { definitivo: true });
-  let fala = '';
+  let fala = '', quem = '';
+  // 10/12: falas separadas por voz (quem fala), quando o PC já mandou o áudio do curto
+  try {
+    const f = corte.falantes ? JSON.parse(corte.falantes) : null;
+    if (f && Array.isArray(f.linhas) && f.linhas.length) {
+      const nome = {}; (f.vozes || []).forEach((v) => { nome[v.id] = v.id === 'jogo' ? 'JOGO/NPC' : v.nome ? v.nome.toUpperCase() + (v.criador ? ' (criador)' : '') : 'OUTRA PESSOA ' + v.id.toUpperCase(); });
+      fala = f.linhas.map((l) => `[${hms(l.s)}] ${nome[l.voz] || (l.voz === 'jogo' ? 'JOGO/NPC' : 'OUTRA PESSOA')}: ${l.t}`).join('\n');
+      quem = `\nQUEM FALA (separado pelo áudio; siga estas marcas): ${(f.vozes || []).map((v) => v.id + ' = ' + (nome[v.id] || v.id)).join('; ')}. ` +
+        'Fala marcada como de outra pessoa NUNCA é atribuída ao criador; "OUTRA PESSOA" sem nome = "o amigo", "alguém na call".';
+    }
+  } catch { fala = ''; }
   try {
     const ps = corte.legenda ? JSON.parse(corte.legenda) : null;
-    if (Array.isArray(ps) && ps.length) {
+    if (!fala && Array.isArray(ps) && ps.length) {
       // legenda do corte (palavra a palavra): frases com o tempo do vídeo original
       let linha = [], ini = null; const out = [];
       for (const w of ps) {
@@ -734,7 +752,7 @@ async function contextoDoCorte(env, corte, video) {
   const antesTx = ao.filter((l) => l.fim_s <= corte.inicio_s).map(ln).join('\n').slice(-12000);
   const depoisTx = ao.filter((l) => l.inicio_s >= corte.fim_s).map(ln).join('\n').slice(0, 6000);
   return {
-    topo: `${cabecalho(video)}${mapa}${usados}
+    topo: `${cabecalho(video)}${quem}${mapa}${usados}
 
 Corte ${corte.tipo === 'longo' ? 'LONGO (vídeo horizontal no YouTube)' : 'CURTO (Short vertical)'} de ${hms(corte.inicio_s)} a ${hms(corte.fim_s)}.`,
     falas: `${antesTx ? `Contexto: fala ANTES do corte (não está no vídeo publicado):\n${antesTx}\n\n` : ''}Fala DO CORTE (é isto que o público vai ver; cada linha começa com o tempo):

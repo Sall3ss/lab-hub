@@ -931,3 +931,21 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   - Testado: regras puras; pedido real montado (quadro, participantes, perfil completo; e o caso
     sem perfil); resposta de IA simulada limpa (#viral removida); hashtags salvas indo para o texto do
     YouTube; telas no PC e celular. Ainda não rodou com o Gemini de verdade.
+- 10/12 (dono: "muitos cortes vêm com 'Coringa disse isso' e não foi o Coringa"). A transcrição não
+  diz quem fala. Agente **3.7.0**, migration **0033**:
+  - Regra no SISTEMA ("QUEM FALA"): nunca atribuir fala/piada/reação ao criador (nem a ninguém) sem
+    evidência; sem evidência, escrever sem atribuir ou "o amigo"/"alguém na call"; seguir as marcas.
+  - Na tarefa de fotos, depois de colar na fala, o PC manda o áudio de cada curto novo (mp3 mono 32k,
+    ~0,25 MB/min; `/maquina/tarefas/:id/vozes`). `vozes.js`: o Gemini ouve e devolve as vozes
+    (criador = voz principal/mais perto do microfone/chamado pelo nome; nome das outras só com
+    evidência; NPC = "jogo") e as falas marcadas com o segundo. Fica em `cortex_cortes.falantes`.
+    Se o título ainda é uma opção da IA (o dono não mexeu), os textos são refeitos na hora com as
+    falas marcadas (`contextoDoCorte` usa "[tempo] NOME: fala" e o bloco QUEM FALA).
+  - Gaveta do curto: "QUEM FALA" com o nome de cada voz (editável), qual é o criador, as falas
+    marcadas, "Salvar nomes e refazer textos" e "🎙 Separar de novo" (`POST /cortes/:id/vozes`;
+    `falantes = '{}'` marca o pedido, vale também para corte manual). Curtos antigos na Triagem
+    entram na próxima tarefa de fotos do vídeo.
+  - Custo: +1 chamada de áudio ao Gemini por curto (e +1 de texto quando refaz).
+  - Testado: agente 3.7.0 real (ffmpeg real, áudio de 16 s = 64 KB), Gemini de mentira; vozes e
+    falas gravadas, pedido de textos com as marcas, título refeito sozinho; gaveta no PC e celular,
+    renomear voz e refazer.
