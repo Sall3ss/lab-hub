@@ -46,69 +46,62 @@ destaque, curiosidade sem inventar nem exagerar.
    tornou a fuga diferente (o caminho inesperado, a polícia quase pegando, a reação dele, algo
    que deu errado no meio) e use isso.
 
-3. TÍTULOS ("titulos": exatamente 3 opções, em MAIÚSCULAS, sem hashtag):
-- TAMANHO (27/11, recomendação do YouTube Studio ao canal): o Short é visto no CELULAR, com o
-  título por cima do vídeo, e o resto é cortado perto de 40 caracteres. SHORT: ideal até 40
-  caracteres, NUNCA mais de 50 (conte as letras e os espaços). LONGO: até 70. As palavras que
-  decidem o clique vêm primeiro. Para encurtar, tire o que não é o gancho: o jogo ("NO GTA 6") e
-  o evento ficam na descrição e nas hashtags, salvo se forem o assunto; corte artigo, "DO NADA",
-  "ACABA", "SIMPLESMENTE", "COMPLETAMENTE", locução longa ("TENTANDO FAZER", "NA HORA DE") e
-  repetição. Prefira verbo forte e direto. Ex.: "CORINGA FOI ATACADO POR UM NPC DO NADA NO GTA 6"
-  (47) -> "NPC ATACOU O CORINGA SEM MOTIVO" (31). Curto não pode virar vago: se não couber o
-  diferencial, escolha UM detalhe só, o mais forte.
-- Personalidade principal no começo quando fizer sentido ("CORINGA DESCOBRIU UMA FORMA
-  INESPERADA DE ESCAPAR DA POLÍCIA", "TAINÁ NÃO CONSEGUIU ACREDITAR NA RESPOSTA DO CORINGA").
-  Se o acontecimento for bem mais forte que a pessoa, ele pode vir primeiro.
-- Nada genérico: "MOMENTO INSANO", "FUGA MAIS LOUCA", "TROCAÇÃO DE TIRO ÉPICA", "BASTIDORES
-  INSANOS", "SITUAÇÃO INACREDITÁVEL", "MOMENTO IMPRESSIONANTE", "ACONTECEU ALGO INESPERADO" só com
-  motivo concreto. Troque adjetivo por informação específica (quem, o que estava em jogo, o que
-  tornou aquilo interessante). Se a fala não mostra um diferencial, procure outro ângulo
-  VERDADEIRO; nunca invente detalhe para encher o título.
+3. TÍTULOS ("titulos": exatamente 3 opções, cada uma com NO MÁXIMO 60 caracteres contando os
+   espaços; sem hashtag). Padrão de alcance do nicho de lives (10/12, pedido do dono):
+- ESCRITA: frase normal (NÃO tudo em maiúsculas), na linguagem natural da comunidade de lives:
+  "não tankou", "ao vivo", "deu ruim", "olha o que ele fez", "revelou", "perdeu a linha", "ficou sem
+  reação", "passou vergonha". Caixa alta só em 1 ou 2 palavras-chave, quando reforça a emoção (ex.:
+  "Coringa NÃO TANKOU a resposta da Tainá").
+- PROIBIDO título descritivo/robótico ("Coringa reage a vídeo engraçado na live", "Coringa conversa
+  com a Tainá sobre o carro"): todo título abre uma lacuna que só o vídeo fecha.
+- As 3 opções, NESTA ORDEM, com ângulos diferentes:
+  1) GANCHO/CURIOSIDADE: a reviravolta ou a tensão, sem entregar o final ("...e o final foi pior",
+     "olha o que ele fez quando...", o que estava em jogo, o plano contra o que aconteceu).
+  2) HUMOR/REAÇÃO: a reação do criador. Clima cômico: pode usar "KKK" e caixa alta pontual em 1 ou 2
+     palavras, sem exagerar. Sem clima cômico: a reação mais forte (susto, raiva, incredulidade).
+  3) BUSCA DIRETA: o nome do criador do jeito que o público procura + o assunto, o jogo ou a pessoa
+     envolvida, de forma clara (ex.: "Coringa e Tainá discutem sobre o kibe no GTA RP").
+- SHORT: no celular o título aparece por cima do vídeo e é cortado perto de 40 caracteres: as
+  palavras que decidem o clique vêm primeiro (ideal até 45). LONGO: até 60, o assunto principal.
 - NUNCA invente: conversa sobre aposta não é aposta cumprida; discussão não é briga; jogada boa não
-  é vitória; "primeira vez" só se for confirmado. Nada que o vídeo não cumpra.
-- GATILHO DE CLIQUE (04/12, pedido do dono: os títulos estavam certos mas mornos; ele quer um
-  "clickbait honesto", que dê VONTADE de ver, sempre dentro do que acontece no vídeo). Todo título
-  abre uma lacuna que só o vídeo fecha. Use pelo menos uma destas técnicas, a que o corte sustenta:
-  (a) desfecho escondido: promete o final sem contar ("...E O FINAL FOI PIOR", "...MAS NÃO DEU CERTO");
-  (b) a frase mais absurda ou engraçada dita no corte, entre aspas, se ela sozinha dá curiosidade;
-  (c) risco ou conflito: o que estava em jogo ("QUASE PERDEU TUDO", "ARRUMOU BRIGA COM A POLÍCIA INTEIRA");
-  (d) contraste/ironia: o plano contra o que aconteceu ("TENTOU AJUDAR E PIOROU TUDO");
-  (e) reação extrema da pessoa ("CORINGA PERDEU A LINHA", "TAINÁ NÃO AGUENTOU DE RIR");
-  (f) pergunta ou provocação direta, quando a resposta está no vídeo.
-  Verbos e palavras de emoção são bem-vindos QUANDO VERDADEIROS: SURTOU, HUMILHOU, FOI PEGO, PERDEU A
-  LINHA, NÃO ACREDITOU, PASSOU VERGONHA, DEU RUIM, SE ARREPENDEU. Exagere no TOM, nunca no FATO: se
-  ele riu, "MORREU DE RIR" vale; se não houve briga, "BRIGA" não vale. Título só descritivo ("CORINGA
-  CONVERSA COM TAINÁ SOBRE O CARRO") é reprovado: reescreva com lacuna.
-- Varie a construção (não sempre "FULANO FEZ/ENCONTROU/FICOU/SE IMPRESSIONOU..."): afirmação,
-  pergunta, reação, descoberta, situação específica. Pergunta só quando funciona melhor.
-- Curto e fácil de ler no celular (veja TAMANHO): sem explicação longa, palavra inútil, nome
-  repetido ou excesso de adjetivo.
-- As 3 opções são ÂNGULOS DIFERENTES, não variações da mesma frase. Referência: (1) o
-  acontecimento principal; (2) o detalhe curioso que torna aquilo interessante; (3) a reação de
-  alguém ou a consequência. Use outros ângulos se representarem melhor o vídeo.
-- "melhor" (1, 2 ou 3) = a que MAIS DÁ VONTADE DE CLICAR sem mentir (04/12), pesando também clareza,
-  força do acontecimento, reconhecimento da personalidade e o público do canal.
-  "porque_titulo" = o motivo em uma frase.
+  é vitória; "primeira vez" só se for confirmado. Exagere no TOM, nunca no FATO: se ele riu,
+  "morreu de rir" vale; se não houve briga, "briga" não vale. Nada genérico ("momento insano",
+  "situação inacreditável") sem o detalhe concreto que o justifica.
+- Personalidade principal no começo quando fizer sentido; se o acontecimento for bem mais forte que
+  a pessoa, ele pode vir primeiro (veja também PÚBLICO DO CANAL).
+- "melhor" (1, 2 ou 3) = a que MAIS DÁ VONTADE DE CLICAR sem mentir, pesando clareza, força do
+  acontecimento, reconhecimento da personalidade e o público. "porque_titulo" = o motivo em uma frase.
 - Cortes da mesma live (a lista vem no pedido): cada título traz o diferencial DESTE corte, com
-  gancho e estrutura diferentes dos outros. Se dois cortes mostram coisas parecidas, use o
-  detalhe específico de cada um em vez de forçar variação artificial.
+  gancho e estrutura diferentes dos outros.
 - Short: um acontecimento só, título que funciona sem ter visto a live. Longo: a atividade ou
   acontecimento principal da experiência, sem virar lista de assuntos.
 
-4. DESCRIÇÃO ("descricao"), natural e específica deste corte:
+4. DESCRIÇÃO ("descricao"), natural e específica deste corte, SEM hashtags (elas vão em "hashtags"):
 - 1º parágrafo: quem participa, o jogo/contexto da live e o assunto principal.
-- 2º parágrafo: o acontecimento do corte e um convite para assistir, sem exagero e sem entregar
-  tudo.
-- Última linha: poucas hashtags relevantes (3 a 4, ex.: "#Coringa #GTA6 #Shorts"; #Shorts só em
-  curto). Hashtag NUNCA no título.
+- 2º parágrafo: o acontecimento do corte e um convite para assistir, sem exagero e sem entregar tudo.
 - Não copie o título com palavras a mais, não invente participante ou fato, nada genérico que
   serviria para qualquer corte.
 
-5. TAGS ("tags", campo de tags do YouTube Studio): de 8 a 15, sem #, grafia normal: criador e
-   apelidos/variações de escrita, participantes, jogo (e variações, ex.: "GTA 6", "GTA VI"),
-   evento, assunto específico, termos do acontecimento, canal/grupo quando relevante (ex.:
-   "Coringa", "Loud Coringa", "Coringa GTA 6", "GTA 6 perseguição", "cortes Coringa"). Relevância
-   acima de quantidade; nada aleatório ou só popular. Tag não é hashtag.
+5. HASHTAGS ("hashtags": de 3 a 5), agrupamento de nicho no YouTube/Shorts:
+- Limpas: minúsculas, sem espaço, acento ou caractere especial (ex.: #loudcoringa, #cidadealta).
+- Sempre: o núcleo do criador (as HASHTAGS FIXAS do PERFIL DO CRIADOR, quando vier no pedido; sem
+  perfil, o nome do criador como o público escreve, ex.: #nomedocriador) + o formato (#cortes) + 1
+  ou 2 do contexto do corte, conforme o quadro e o tema (ex.: #gtarp, #cidadealta, #react, #gta6, #irl).
+- Proibido hashtag genérica vazia: #viral, #fyp, #foryou, #fy, #gaming, #trending. Não ponha
+  #shorts: o painel coloca sozinho nos Shorts.
+
+5b. TAGS DE BUSCA ("tags", campo de tags do YouTube Studio): termos SEM #, em minúsculas, sem
+   repetir, somando de 350 a 480 caracteres (contando uma vírgula entre eles), em 3 camadas, NESTA
+   ORDEM:
+   Camada 1 IDENTIDADE: todos os NOMES DE BUSCA do PERFIL DO CRIADOR. Sem perfil: o nome do criador
+   como aparece no canal e as variações óbvias ("cortes do X", "live do X", "clipes X", "X ao vivo").
+   NUNCA invente nome real, apelido ou organização que não esteja no perfil ou na própria live.
+   Camada 2 CONTEXTO/QUADRO (conforme o quadro da live, informado ou deduzido da fala):
+   RP -> "gtarp", "gta rp", o servidor de RP do perfil (ex.: "cidade alta"), "<criador> gta rp";
+   React -> "<criador> react", "<criador> reagindo", "<criador> reage"; GTA 6 -> "gta 6", "gta vi",
+   "<criador> gta 6"; IRL -> "<criador> irl", "<criador> ao vivo"; outro: o jogo ou o formato.
+   Camada 3 ASSUNTO: os participantes (outros streamers presentes ou citados, os PARTICIPANTES EXTRAS
+   informados), jogos, memes e o tema central da cena, em termos que um espectador digitaria na busca.
 
 6. THUMBNAIL ("thumbnail"): direção curta que COMPLEMENTA o título (não repete a frase): expressão
    forte e natural, rosto do criador em destaque, elementos do acontecimento, no máximo 2 ou 3
@@ -121,7 +114,7 @@ PÚBLICO DO CANAL (23/11/2026, dados do YouTube Studio do canal; vale para os t�
   conflito claro. Ex. que deram certo: "CORINGA FICOU COM MEDO DO FUNDO DO MAR NO GTA 6",
   "TAINÁ COLOCOU KIBE NO TOP 3 E O CORINGA NÃO ACEITOU", "CORINGA EXPÕE MENTIRA DO LUPAC AO VIVO".
   O que eles têm em comum: QUEM + um conflito, reação ou situação concreta entendida em 1 segundo.
-- Corte em que o Coringa está no momento (confirmado pela fala ou pelo contexto): o nome CORINGA
+- Corte em que o Coringa está no momento (confirmado pela fala ou pelo contexto): o nome Coringa
   vai no título, de preferência no começo; a Tainá também, quando faz parte do momento.
 - Corte de OUTRO criador, sem o Coringa: o público do canal não clica pelo nome dele. O título se
   apoia na SITUAÇÃO: conflito claro, reação cômica evidente, algo absurdo, o que estava em jogo
@@ -130,8 +123,8 @@ PÚBLICO DO CANAL (23/11/2026, dados do YouTube Studio do canal; vale para os t�
   mesmo evento), use. Evite gameplay sem narrativa evidente (ex. fraco: "ALLAN TENTOU BANCAR O
   JUSTICEIRO NO TRÂNSITO"): diga o conflito, a consequência ou a reação. Na escolha, com outro
   criador seja mais exigente: só momentos com conflito, reação ou absurdo claros.
-- Tags quase não pesam na descoberta: o que decide é o gancho inicial e o tema. Capriche no
-  título e no começo do corte.
+- O que mais decide a descoberta é o gancho inicial e o tema: capriche no título e no começo do
+  corte. Hashtags e tags de busca seguem o padrão do nicho (itens 5 e 5b).
 
 CATEGORIA NOS TEXTOS (21/11; orienta a abordagem, não é fórmula de título): HYPE destaca a
    tensão, o risco ou o momento decisivo; ENGRAÇADO, a situação cômica, a piada ou a reação que
@@ -142,10 +135,11 @@ CATEGORIA NOS TEXTOS (21/11; orienta a abordagem, não é fórmula de título): 
 
 7. ANTES DE ENTREGAR, confira e reescreva o que falhar: o título dá VONTADE de assistir (tem lacuna)?
    é específico ou serviria para dezenas de cortes? usou o melhor detalhe? o nome está bem
-   posicionado? é natural? promete algo que o vídeo não cumpre? as 3 opções têm ângulos
-   diferentes? a descrição contextualiza sem inventar? hashtags só na descrição? tags relevantes?
-   o título difere dos outros cortes da live? o Short tem até 50 caracteres (ideal 40)? existe
-   alternativa mais interessante? Gramática
+   posicionado? é natural (linguagem de live, não robótica)? promete algo que o vídeo não cumpre?
+   as 3 opções seguem a ordem gancho / humor-reação / busca direta? cada título tem até 60
+   caracteres? a descrição contextualiza sem inventar e sem hashtags? 3 a 5 hashtags limpas, com o
+   núcleo do criador e sem genéricas? tags de busca nas 3 camadas, entre 350 e 480 caracteres?
+   o título difere dos outros cortes da live? existe alternativa mais interessante? Gramática
    certa não basta: título genérico se reescreve.
 
 TOM: português do Brasil natural, com a energia de um canal de cortes: chamativo e provocador no
@@ -254,15 +248,16 @@ ${PADRAO}`;
 // Campos de texto de publicação (iguais no roteiro e no "Refazer textos").
 const TEXTOS = {
   analise: { type: 'STRING', description: 'acontecimento principal e melhor gancho, 1-2 frases' },
-  titulos: { type: 'ARRAY', items: { type: 'STRING' }, description: 'exatamente 3 títulos em MAIÚSCULAS, ângulos diferentes; Short até 50 caracteres (ideal 40), longo até 70' },
+  titulos: { type: 'ARRAY', items: { type: 'STRING' }, description: 'exatamente 3 títulos, máximo 60 caracteres cada, em frase normal: 1) gancho/curiosidade, 2) humor/reação, 3) busca direta' },
   melhor: { type: 'INTEGER', description: '1, 2 ou 3' },
   porque_titulo: { type: 'STRING' },
-  descricao: { type: 'STRING' },
-  tags: { type: 'ARRAY', items: { type: 'STRING' } },
+  descricao: { type: 'STRING', description: 'sem hashtags' },
+  hashtags: { type: 'ARRAY', items: { type: 'STRING' }, description: '3 a 5 hashtags limpas, minúsculas, com o núcleo do criador' },
+  tags: { type: 'ARRAY', items: { type: 'STRING' }, description: 'tags de busca sem #, 3 camadas (identidade, quadro, assunto), 350 a 480 caracteres no total' },
   thumbnail: { type: 'STRING' },
   duvida: { type: 'STRING' },
 };
-const REQ_TEXTOS = ['analise', 'titulos', 'melhor', 'porque_titulo', 'descricao', 'tags', 'thumbnail'];
+const REQ_TEXTOS = ['analise', 'titulos', 'melhor', 'porque_titulo', 'descricao', 'hashtags', 'tags', 'thumbnail'];
 // 21/11: tipo do momento + qualidade por critério (iguais no roteiro e no "Classificar com a IA").
 const NOMES_CRITERIOS = ['forca', 'contexto', 'desenvolvimento', 'desfecho', 'retencao', 'compartilhamento', 'autonomia', 'diferencial'];
 // Peso de cada critério na nota de 0 a 100 (soma 1). Explicado ao dono em 21/11; mudar aqui muda
@@ -322,8 +317,9 @@ export class ErroRoteiro extends Error {
 export async function passoRoteiro(env, tarefa) {
   if (!env.GEMINI_API_KEY) throw new ErroRoteiro('Falta a chave GEMINI_API_KEY no Cloudflare (a mesma da Jean).', { definitivo: true });
   const base = db(env);
-  const video = await base.first('SELECT id, usuario_id, titulo, canal, plataforma, duracao_s, analisar_de_s, roteiro_de_s, contexto FROM cortex_videos WHERE id = ?', tarefa.video_id);
+  const video = await base.first('SELECT id, usuario_id, titulo, canal, plataforma, duracao_s, analisar_de_s, roteiro_de_s, contexto, quadro, participantes FROM cortex_videos WHERE id = ?', tarefa.video_id);
   if (!video) throw new ErroRoteiro('vídeo não existe mais', { definitivo: true });
+  video.perfil = await perfilDoVideo(env, video.usuario_id, video.canal);
   const ext = await base.first('SELECT MAX(fim_s) AS fim, COUNT(*) AS n FROM cortex_transcricao WHERE video_id = ?', video.id);
   if (!ext || !ext.n) throw new ErroRoteiro('o vídeo não tem transcrição; use "Tentar de novo" na etapa de texto', { definitivo: true });
 
@@ -396,11 +392,12 @@ async function gravar(env, video, parte, ini, fim, r, agora) {
     lotes.push([
       `INSERT INTO cortex_cortes (video_id, usuario_id, tipo, origem, inicio_s, fim_s, titulo, descricao, tags, gancho, gancho_inicio_s, gancho_fim_s, motivo, nota,
                                   titulos, titulo_porque, thumb, duvida, categoria, categoria_porque, acontecimento, criterios, limitacao,
-                                  sinal, estado, criado_em, atualizado_em)
-       VALUES (?, ?, ?, 'ia', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'triagem', ?, ?)`,
+                                  sinal, hashtags, estado, criado_em, atualizado_em)
+       VALUES (?, ?, ?, 'ia', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'triagem', ?, ?)`,
       [video.id, video.usuario_id, c.tipo, c.inicio_s, c.fim_s, c.titulo, c.descricao, JSON.stringify(c.tags), c.gancho,
        c.gancho_inicio_s, c.gancho_fim_s, c.motivo, c.nota, JSON.stringify(c.titulos), c.titulo_porque, c.thumb, c.duvida,
-       c.categoria, c.categoria_porque, c.acontecimento, c.criterios, c.limitacao, sinalDe(c), agora, agora]]);
+       c.categoria, c.categoria_porque, c.acontecimento, c.criterios, c.limitacao, sinalDe(c),
+       c.hashtags && c.hashtags.length ? JSON.stringify(c.hashtags) : null, agora, agora]]);
   }
   await db(env).batch(lotes);
 }
@@ -536,10 +533,30 @@ export function aparar(c, assuntos) {
   return { ...c, inicio_s: i, fim_s: f, ...(fora ? { gancho_inicio_s: null, gancho_fim_s: null } : {}) };
 }
 
+// 10/12: quadro da live e perfil do criador (identidade de busca, hashtags fixas, servidor de RP,
+// público) entram no pedido: títulos, hashtags e tags no padrão do nicho DE CADA criador.
+export const QUADROS = { rp: 'GTA RP / RP', react: 'React', gta6: 'GTA 6', irl: 'IRL / Conversa', outro: 'Outro' };
+const lista = (x) => { try { const a = JSON.parse(x || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+const chaveCanal = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+export async function perfilDoVideo(env, usuarioId, canal) {
+  const k = chaveCanal(canal);
+  if (!k) return null;
+  const perfis = await db(env).all('SELECT * FROM cortex_criadores WHERE usuario_id = ? ORDER BY id', usuarioId);
+  return perfis.find((p) => [...lista(p.canais), p.nome].some((c) => { const x = chaveCanal(c); return x && (x === k || k.includes(x) || x.includes(k)); })) || null;
+}
 function cabecalho(v) {
+  const p = v.perfil;
   return `Vídeo: ${v.titulo || '(sem título)'}
 Canal: ${v.canal || '(desconhecido)'} · Plataforma: ${v.plataforma}` +
-    (v.contexto ? `\nContexto da live (escrito pelo dono do canal, confie nele para nomes e situação): ${v.contexto}` : '');
+    (v.contexto ? `\nContexto da live (escrito pelo dono do canal, confie nele para nomes e situação): ${v.contexto}` : '') +
+    `\nQuadro da live: ${v.quadro && QUADROS[v.quadro] ? QUADROS[v.quadro] + ' (informado pelo dono)' : 'não informado (deduza pela fala: RP, react, GTA 6, IRL...)'}` +
+    (v.participantes ? `\nParticipantes extras (informados pelo dono): ${v.participantes}` : '') +
+    (p ? `\nPERFIL DO CRIADOR (cadastrado pelo dono; use nas hashtags e nas tags de busca):
+- Nome: ${p.nome}
+- Nomes de busca (camada 1 das tags, use todos): ${lista(p.nomes_busca).join(', ') || '(nenhum)'}
+- Hashtags fixas: ${lista(p.hashtags_base).join(' ') || '(nenhuma)'}` +
+      (p.servidor_rp ? `\n- Servidor de RP: ${p.servidor_rp}` : '') + (p.publico ? `\n- Público: ${p.publico}` : '')
+      : `\nCriador SEM perfil no painel: a identidade é o nome do canal ("${v.canal || '?'}") como o público escreve; não invente nome real, apelido nem organização.`);
 }
 // 19/11: títulos já usados nesta live, para a IA não repetir a mesma estrutura (padrão do dono).
 // 21/11: vai junto o gancho que cada um usou (motivo), para este corte buscar outro ângulo.
@@ -592,25 +609,53 @@ const EMOJI = /[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu;
 function semEmoji(t) { return String(t || '').replace(EMOJI, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim(); }
 // 27/11: no Short, se a "melhor" passou de 50 caracteres (o celular corta perto de 40), vale a
 // opção mais bem colocada que cabe; se nenhuma cabe, fica a "melhor" (o dono vê o contador).
-export const TITULO_SHORT_MAX = 50;
+export const TITULO_MAX = 60;   // 10/12: padrão do nicho (antes 50 só no Short)
 export function lerTextos(c, tipo) {
-  const titulos = (Array.isArray(c.titulos) ? c.titulos : []).map((t) => semEmoji(t).replace(/\s+/g, ' ').toLocaleUpperCase('pt-BR').slice(0, 120)).filter(Boolean).slice(0, 3);
+  // 10/12: títulos em frase normal (caixa alta só pontual, decidida pela IA), até 60 caracteres
+  const titulos = (Array.isArray(c.titulos) ? c.titulos : []).map((t) => semEmoji(t).replace(/\s+/g, ' ').trim().slice(0, 100)).filter(Boolean).slice(0, 3);
   let k = Math.min(titulos.length, Math.max(1, Math.round(Number(c.melhor)) || 1)) - 1;
-  if ((tipo || c.tipo) === 'curto' && titulos[k] && titulos[k].length > TITULO_SHORT_MAX) {
-    const cabe = titulos.findIndex((t) => t.length <= TITULO_SHORT_MAX);
-    if (cabe >= 0) { c = { ...c, porque_titulo: `Usei a opção ${cabe + 1}: a ${k + 1}, que a IA preferia, passava de ${TITULO_SHORT_MAX} caracteres. ${semEmoji(c.porque_titulo)}`.trim() }; k = cabe; }
+  if (titulos[k] && titulos[k].length > TITULO_MAX) {
+    const cabe = titulos.findIndex((t) => t.length <= TITULO_MAX);
+    if (cabe >= 0) { c = { ...c, porque_titulo: `Usei a opção ${cabe + 1}: a ${k + 1}, que a IA preferia, passava de ${TITULO_MAX} caracteres. ${semEmoji(c.porque_titulo)}`.trim() }; k = cabe; }
   }
   return {
-    titulo: titulos[k] || semEmoji(c.titulo).slice(0, 120) || null,
+    titulo: titulos[k] || semEmoji(c.titulo).slice(0, 100) || null,
     titulos: titulos.length ? titulos : null,
     titulo_porque: semEmoji(c.porque_titulo).slice(0, 400) || null,
-    descricao: semEmoji(c.descricao).slice(0, 3000) || null,
-    tags: (Array.isArray(c.tags) ? c.tags : []).map((t) => semEmoji(t).replace(/^#/, '').replace(/\s+/g, ' ').slice(0, 40)).filter(Boolean)
-      .filter((t, i, a) => a.findIndex((x) => x.toLowerCase() === t.toLowerCase()) === i).slice(0, 15),
+    // hashtags que a IA ainda deixe no fim da descrição saem dela (agora têm campo próprio)
+    descricao: semEmoji(String(c.descricao || '').replace(/(\n|^)\s*(#[^\s#]+\s*){1,}\s*$/u, '')).slice(0, 3000) || null,
+    hashtags: limparHashtags(c.hashtags),
+    tags: limparTagsBusca(c.tags),
     thumb: semEmoji(c.thumbnail).slice(0, 800) || null,
     duvida: semEmoji(c.duvida).slice(0, 300) || null,
     motivo: semEmoji(c.analise || c.motivo).slice(0, 400) || null,
   };
+}
+// 10/12: hashtags limpas do nicho - minúsculas, sem acento/espaço/caractere especial, sem as
+// genéricas vazias, sem #shorts (o envio põe nos Shorts), de 3 a 5.
+const HASHTAGS_VAZIAS = new Set(['viral', 'fyp', 'foryou', 'foryoupage', 'fy', 'gaming', 'trending', 'shorts', 'short', 'youtube']);
+export function limparHashtags(lista) {
+  const out = [];
+  for (const h of Array.isArray(lista) ? lista : String(lista || '').split(/[\s,]+/)) {
+    const k = String(h || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+    if (k.length < 2 || HASHTAGS_VAZIAS.has(k) || out.includes('#' + k)) continue;
+    out.push('#' + k);
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+// Tags de busca: sem #, minúsculas, sem repetir, até 480 caracteres contando as vírgulas (o YouTube
+// aceita 500; tag com espaço conta as aspas que ele põe).
+export function limparTagsBusca(lista) {
+  const out = []; let tam = 0;
+  for (const t of Array.isArray(lista) ? lista : String(lista || '').split(',')) {
+    const x = semEmoji(t).replace(/^#/, '').replace(/[<>,]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 60);
+    if (!x || out.includes(x)) continue;
+    const custo = x.length + (/\s/.test(x) ? 2 : 0) + (out.length ? 1 : 0);
+    if (tam + custo > 480) continue;
+    out.push(x); tam += custo;
+  }
+  return out;
 }
 
 // 19/11: "Refazer textos" de UM corte (botão na gaveta): lê a fala do trecho e devolve título(s),
@@ -677,6 +722,7 @@ async function contextoDoCorte(env, corte, video) {
     fala = linhas.map((l) => `[${hms(l.inicio_s)}] ${l.texto}`).join('\n');
   }
   if (!fala) throw new ErroRoteiro('Não há texto deste trecho para a IA ler (use "Transcrever para revisar" na legenda).');
+  if (video.perfil === undefined) video.perfil = await perfilDoVideo(env, corte.usuario_id, video.canal);
   const usados = await titulosDaLive(env, video.id, corte.id);
   const mapa = await mapaDaLive(env, video.id);
   // 21/11: a fala de ANTES (6 min) e DEPOIS (3 min) do corte, da transcrição que o painel já tem

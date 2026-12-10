@@ -522,3 +522,9 @@ button, input, textarea { font: inherit; color: inherit; }
 .yt-alerta { border: 1px solid var(--perigo, #ff5a5a); background: rgb(255 90 90 / .08); border-radius: 8px; padding: .6rem .7rem; font-size: .82rem; display: flex; flex-direction: column; gap: .3rem; }
 .yt-alerta b { color: var(--perigo, #ff5a5a); } .yt-alerta ul { margin: 0; padding-left: 1.1rem; } .yt-alerta small { color: var(--suave); }
 button.voltar { background: none; font: inherit; cursor: pointer; }   /* 09/12: "Sair" de quem usa só o Cortex */
+
+/* 10/12: perfis de criador */
+.crds { display: flex; flex-direction: column; gap: .5rem; }
+.crd { border: 1px solid var(--fio-2); border-radius: 8px; padding: .55rem .65rem; display: flex; flex-direction: column; gap: .25rem; }
+.crd-cab { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; } .crd-cab span, .crd-det { color: var(--suave); font-size: .78rem; }
+.campo > select, .anim-item select { width: 100%; background: #08090b; color: var(--texto); border: 1px solid var(--fio); border-radius: 6px; padding: .55rem .6rem; font: inherit; }   /* 10/12: quadro da live e animação */

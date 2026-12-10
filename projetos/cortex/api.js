@@ -44,7 +44,8 @@
 import { db } from '../../lib/db.js';
 import { auditar } from '../../lib/audit.js';
 import { hashChave, AGENTE_VERSAO } from './maquina.js';
-import { refazerTextos, classificarCorte } from './roteiro.js';
+import { refazerTextos, classificarCorte, limparHashtags, QUADROS } from './roteiro.js';
+import { rotasCriadores } from './criadores.js';
 import { pedirFotos, apagarFotos } from './cena.js';
 import { arquivos, temDeposito, chaveDe } from '../../lib/arquivos.js';
 import { rotasYoutube } from './youtube.js';
@@ -219,6 +220,8 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
 
   if (rota === 'layouts') return await rotasLayouts({ request, env, data, u, id, metodo, json, agora });
 
+  if (rota === 'criadores') return await rotasCriadores({ request, env, data, u, id, metodo, json, agora });
+
   if (rota === 'youtube') return await rotasYoutube({ request, env, data, u, id, metodo, json, agora });
 
   if (rota === 'agentes') return await rotasAgentes({ request, env, data, u, id, metodo, json, agora });
@@ -321,8 +324,11 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
         await apagarFotos(env, 'video_id = ?', [video.id]);
         await db(env).run('UPDATE cortex_cortes SET quadro_chave = NULL, quadro_em = NULL WHERE video_id = ?', video.id);
       }
-      await db(env).run('UPDATE cortex_videos SET titulo = ?, arquivado = ?, layout_id = ?, contexto = ?, atualizado_em = ? WHERE id = ?',
-        titulo, arquivado, layoutId, contexto, agora, video.id);
+      // 10/12: quadro da live e participantes extras (vão para a IA nos títulos, hashtags e tags)
+      const quadro = corpo.quadro !== undefined ? (QUADROS[corpo.quadro] ? corpo.quadro : null) : video.quadro;
+      const participantes = corpo.participantes !== undefined ? String(corpo.participantes || '').replace(/\s+/g, ' ').trim().slice(0, 300) || null : video.participantes;
+      await db(env).run('UPDATE cortex_videos SET titulo = ?, arquivado = ?, layout_id = ?, contexto = ?, quadro = ?, participantes = ?, atualizado_em = ? WHERE id = ?',
+        titulo, arquivado, layoutId, contexto, quadro, participantes, agora, video.id);
       // Reaberto: as fotos tinham saido ao concluir; o PC tira de novo as dos curtos na Triagem.
       if (!arquivado && video.arquivado) await db(env).batch([pedirFotos(u.id, video.id, agora)]);
       await auditar(env, { quem: u.email, acao: 'editar', entidade: 'cortex_videos', entidade_id: video.id,
@@ -397,7 +403,7 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
   if (rota === 'cortes' && id && partes[2] === 'textos' && metodo === 'POST') {
     const c = await db(env).first('SELECT * FROM cortex_cortes WHERE id = ? AND usuario_id = ?', Number(id), u.id);
     if (!c) return json({ erro: 'corte não encontrado' }, 404);
-    const v = await db(env).first('SELECT id, titulo, canal, plataforma, contexto FROM cortex_videos WHERE id = ?', c.video_id);
+    const v = await db(env).first('SELECT id, titulo, canal, plataforma, contexto, quadro, participantes FROM cortex_videos WHERE id = ?', c.video_id);
     try {
       const tx = await refazerTextos(env, c, v);
       await auditar(env, { quem: u.email, acao: 'refazer-textos', entidade: 'cortex_cortes', entidade_id: c.id, ip: data.ip });
@@ -413,7 +419,7 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
   if (rota === 'cortes' && id && partes[2] === 'classificar' && metodo === 'POST') {
     const c = await db(env).first('SELECT * FROM cortex_cortes WHERE id = ? AND usuario_id = ?', Number(id), u.id);
     if (!c) return json({ erro: 'corte não encontrado' }, 404);
-    const v = await db(env).first('SELECT id, titulo, canal, plataforma, contexto FROM cortex_videos WHERE id = ?', c.video_id);
+    const v = await db(env).first('SELECT id, titulo, canal, plataforma, contexto, quadro, participantes FROM cortex_videos WHERE id = ?', c.video_id);
     let cl;
     try {
       cl = await classificarCorte(env, c, v);
@@ -521,6 +527,11 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
           [ts.length ? JSON.stringify(ts) : null, corpo.titulo_porque ? String(corpo.titulo_porque).slice(0, 400) : null,
            corpo.thumb ? String(corpo.thumb).slice(0, 800) : null, corpo.duvida ? String(corpo.duvida).slice(0, 300) : null, corte.id]]);
         if (corpo.motivo) extras.push(['UPDATE cortex_cortes SET motivo = ? WHERE id = ?', [String(corpo.motivo).slice(0, 400), corte.id]]);
+      }
+      // 10/12: hashtags do corte (campo próprio, limpas como as da IA)
+      if (corpo.hashtags !== undefined) {
+        const hs = limparHashtags(corpo.hashtags);
+        extras.push(['UPDATE cortex_cortes SET hashtags = ? WHERE id = ?', [hs.length ? JSON.stringify(hs) : null, corte.id]]);
       }
       // 04/12: abertura automática do longo (liga/desliga e a linha de contexto do cartão)
       if (corpo.abertura !== undefined) extras.push(['UPDATE cortex_cortes SET abertura = ? WHERE id = ?', [corpo.abertura ? 1 : 0, corte.id]]);

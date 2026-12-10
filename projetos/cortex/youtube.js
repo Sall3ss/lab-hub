@@ -38,9 +38,10 @@ export function separarHashtags(desc) {
 // Hashtags do Short: as da descrição da IA (ou, sem elas, as tags), sem repetir, até 5, e o
 // #Shorts sempre presente (é Short; ajuda o YouTube a classificar).
 // 04/12: longo não leva #Shorts (curto = true mantém o comportamento dos Shorts).
-export function hashtagsDoCorte(desc, tags, curto = true) {
+export function hashtagsDoCorte(desc, tags, curto = true, proprias) {
+  // 10/12: as hashtags do próprio corte (campo separado, padrão do nicho) mandam
   const daDesc = separarHashtags(desc).tags;
-  const fonte = daDesc.length ? daDesc : (tags || []).map(hashtag);
+  const fonte = proprias && proprias.length ? proprias : daDesc.length ? daDesc : (tags || []).map(hashtag);
   const vistas = new Set(), out = [];
   for (const h of fonte) {
     const k = h.toLowerCase();
@@ -76,6 +77,7 @@ function cortarBytes(s, max) {
 }
 
 // Título, descrição (pelo modelo do dono) e tags exatamente como vão para o YouTube.
+function listaJson(x) { if (Array.isArray(x)) return x; try { const a = JSON.parse(x || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } }
 export function textosYoutube(corte, video, modelo) {
   let tags = corte.tags;
   if (typeof tags === 'string') { try { tags = JSON.parse(tags); } catch { tags = []; } }
@@ -84,7 +86,7 @@ export function textosYoutube(corte, video, modelo) {
   if (titulo.length > 100) titulo = titulo.slice(0, 100).replace(/\s+\S*$/, '').trim();
   const valores = {
     descricao: separarHashtags(corte.descricao).corpo,
-    hashtags: hashtagsDoCorte(corte.descricao, tags, corte.tipo !== 'longo'),
+    hashtags: hashtagsDoCorte(corte.descricao, tags, corte.tipo !== 'longo', listaJson(corte.hashtags)),
     titulo,
     criador: (video && video.canal) || '',
     link_live: (video && video.url) || '',
@@ -228,7 +230,7 @@ export async function rotasYoutube({ request, env, data, u, id, metodo, json, ag
   if (id === 'previa') {
     const cid = Number(corpo.corte_id) || 0;
     const corte = await db(env).first(
-      `SELECT c.id, c.tipo, c.titulo, c.descricao, c.tags, c.video_id FROM cortex_cortes c
+      `SELECT c.id, c.tipo, c.titulo, c.descricao, c.tags, c.hashtags, c.video_id FROM cortex_cortes c
         WHERE c.usuario_id = ? AND (? <> 0 OR c.tipo = ?) AND (? = 0 OR c.id = ?)
         ORDER BY (c.estado = 'edicao') DESC, c.atualizado_em DESC LIMIT 1`, u.id, cid, corpo.tipo === 'longo' ? 'longo' : 'curto', cid, cid);
     if (!corte) return json({ erro: corpo.tipo === 'longo' ? 'Nenhum longo para mostrar a prévia ainda.' : 'Nenhum curto para mostrar a prévia ainda.' }, 404);

@@ -201,7 +201,7 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
       let corte = null;
       if (t.corte_id) {
         corte = await db(env).first(
-          `SELECT id, tipo, inicio_s, fim_s, titulo, descricao, tags, gancho, gancho_inicio_s, gancho_fim_s, baixar_fora, arquivo_local, layout_id, legenda, legenda_editada, titulos, titulo_porque, thumb,
+          `SELECT id, tipo, inicio_s, fim_s, titulo, descricao, tags, hashtags, gancho, gancho_inicio_s, gancho_fim_s, baixar_fora, arquivo_local, layout_id, legenda, legenda_editada, titulos, titulo_porque, thumb,
                   abertura, abertura_contexto, sinal
              FROM cortex_cortes WHERE id = ?`, t.corte_id);
         if (corte) {
@@ -233,6 +233,10 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
           try { corte.legenda = corte.legenda ? JSON.parse(corte.legenda) : null; } catch { corte.legenda = null; }
           try { corte.titulos = corte.titulos ? JSON.parse(corte.titulos) : null; } catch { corte.titulos = null; }   // 19/11: vão para a ficha .txt
           try { corte.tags = JSON.parse(corte.tags || '[]'); } catch { corte.tags = []; }
+          // 10/12: hashtags têm campo próprio; vão também na última linha da descrição da ficha .txt
+          // (o agente já lê as hashtags do fim da descrição) e o envio ao YouTube usa a lista.
+          try { corte.hashtags = JSON.parse(corte.hashtags || '[]'); } catch { corte.hashtags = []; }
+          if (corte.hashtags.length && t.tipo !== 'enviar_youtube') corte.descricao = (corte.descricao || '').trim() + '\n\n' + corte.hashtags.join(' ');
           // numero do corte dentro do video (01, 02...) para o nome do arquivo seguir a ordem do tempo
           const n = await db(env).first(
             "SELECT COUNT(*) AS n FROM cortex_cortes WHERE video_id = ? AND tipo = ? AND estado <> 'descartado' AND inicio_s < ?",

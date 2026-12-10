@@ -915,6 +915,11 @@
         // 19/11: contexto da live - a IA usa nos títulos/descrições e o Whisper acerta os nomes
         '<label class="campo"><span>Contexto da live (quem participa, o que está rolando)</span><textarea name="contexto" maxlength="1500" rows="3" placeholder="Ex.: Coringa e Tainá Costa numa live IRL com amigos provando os drinks do casamento. Convidados: Fulano, Ciclano.">' + esc(v.contexto || '') + '</textarea>' +
           '<small class="dica-layout">A IA usa nos títulos, descrições e tags, e a legenda passa a escrever esses nomes certo. Vale para os próximos textos e legendas (use "Refazer textos" no corte para aplicar já).</small></label>' +
+        // 10/12: quadro da live e participantes extras (títulos, hashtags e tags no padrão do nicho)
+        '<div class="dupla"><label class="campo"><span>Quadro da live</span><select name="quadro"><option value="">Não informado (a IA deduz)</option>' +
+          Object.keys(QUADROS_TXT).map(function (k) { return '<option value="' + k + '"' + (v.quadro === k ? ' selected' : '') + '>' + QUADROS_TXT[k] + '</option>'; }).join('') + '</select></label>' +
+        '<label class="campo"><span>Participantes extras</span><input name="participantes" data-mask="upper" maxlength="300" value="' + esc(v.participantes || '') + '" placeholder="TAINÁ, LUPAC"></label></div>' +
+        '<small class="dica-layout">' + (perfilDoCanal(v.canal) ? 'Perfil do criador: <b>' + esc(perfilDoCanal(v.canal).nome) + '</b> (hashtags e tags de busca no padrão dele).' : 'Sem perfil de criador para "' + esc(v.canal || '?') + '": a IA usa o nome do canal. Cadastre em <b>Criadores</b> para tags melhores.') + '</small>' +
         '<p class="msg-form" id="msg-video"></p><div class="acoes"><button class="btn btn-cor" type="submit">Salvar</button>' +
         '<button class="btn" type="button" id="v-marcar">+ Marcar corte</button></div></form>' +
         // 27/11: correções de nomes do canal (a transcrição erra sempre os mesmos)
@@ -937,7 +942,7 @@
           box.querySelector('#f-video').onsubmit = function (ev) {
             ev.preventDefault();
             var titulo = this.titulo.value.trim(), lay = this.layout.value === '' ? null : Number(this.layout.value);
-            api('/videos/' + v.id, { metodo: 'PATCH', corpo: { titulo: titulo, layout_id: lay, contexto: this.contexto.value } }).then(function () { aviso('Salvo.'); fecharGaveta(); carregar(); })
+            api('/videos/' + v.id, { metodo: 'PATCH', corpo: { titulo: titulo, layout_id: lay, contexto: this.contexto.value, quadro: this.quadro.value || null, participantes: this.participantes.value } }).then(function () { aviso('Salvo.'); fecharGaveta(); carregar(); })
               .catch(function (e) { $('msg-video').textContent = e.message; });
           };
           box.querySelector('#v-marcar').onclick = function () { formCorte(null); };
@@ -1198,6 +1203,15 @@
     (tags || []).some(function (t) { var c = t.length + (/\s/.test(t) ? 2 : 0) + (out.length ? 1 : 0); if (n + c > 500) return true; out.push(t); n += c; return false; });
     return out.join(', ');
   }
+  // 10/12: hashtags limpas como no servidor (minúsculas, sem acento/espaço, sem genéricas, até 5)
+  function limparHs(txt) {
+    var vazias = { viral: 1, fyp: 1, foryou: 1, foryoupage: 1, fy: 1, gaming: 1, trending: 1, shorts: 1, short: 1, youtube: 1 }, out = [];
+    String(txt || '').split(/[\s,]+/).forEach(function (h) {
+      var k = h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+      if (k.length > 1 && !vazias[k] && out.indexOf('#' + k) < 0 && out.length < 5) out.push('#' + k);
+    });
+    return out;
+  }
   function listaTags(txt) { return String(txt || '').split(',').map(function (t) { return t.replace(/^#/, '').trim(); }).filter(Boolean); }
 
   // ---------- textos de publicação no padrão do canal (19/11) ----------
@@ -1275,11 +1289,14 @@
       '<div class="campo abertura" id="campo-assinatura"' + (c.tipo === 'longo' ? ' hidden' : '') + '><span>Assinatura do canal (Short)</span>' +
         '<label class="ab-liga"><input type="checkbox" name="assinatura"' + (c.abertura === 0 ? '' : ' checked') + '> Logo da abertura + título por cima dos primeiros 2,5 s (se estiver ligada em ▲ YouTube). Vale para o próximo download (ou "Baixar de novo").</label></div>' +
       '<label class="campo"><span>Descrição</span><textarea name="descricao" maxlength="5000">' + esc(c.descricao || '') + '</textarea></label>' +
-      '<label class="campo"><span>Tags (separadas por vírgula)</span><input name="tags" value="' + esc((c.tags || []).join(', ')) + '" placeholder="gta 6, trailer, rockstar"></label>' +
+      // 10/12: hashtags em campo próprio (linha única pronta para colar) e tags de busca com contador
+      '<label class="campo"><span>Hashtags <small>3 a 5, vão na descrição do YouTube</small></span><input name="hashtags" value="' + esc(lerLista(c.hashtags) ? lerLista(c.hashtags).join(' ') : '') + '" placeholder="#loudcoringa #loud #cortes #gtarp" autocapitalize="off"></label>' +
+      '<label class="campo"><span>Tags de busca (separadas por vírgula)</span><input name="tags" value="' + esc((c.tags || []).join(', ')) + '" placeholder="loud coringa, coringa, cortes do coringa, gta rp"><small class="tit-cont" id="tags-cont"></small></label>' +
       // 19/11: pronto para colar no YouTube (o que está nos campos agora, mesmo antes de salvar)
       (novo ? '' : '<div class="pub"><b class="pub-tit">PARA PUBLICAR · COPIE E COLE</b>' +
         '<div class="pub-linha"><span>Título</span><button type="button" class="mini" data-pub="titulo">Copiar</button></div>' +
-        '<div class="pub-linha"><span>Descrição <small>com as hashtags (poucas, sem repetir)</small></span><button type="button" class="mini" data-pub="descricao">Copiar</button></div>' +
+        '<div class="pub-linha"><span>Descrição <small>com as hashtags no fim</small></span><button type="button" class="mini" data-pub="descricao">Copiar</button></div>' +
+        '<div class="pub-linha"><span>Hashtags <small>linha única</small></span><button type="button" class="mini" data-pub="hashtags">Copiar</button></div>' +
         '<div class="pub-linha"><span>Tags <small>campo "Tags" do YouTube Studio</small></span><button type="button" class="mini" data-pub="tags">Copiar</button></div></div>') +
       '<p class="msg-form" id="msg-corte"></p>' +
       '<div class="acoes"><button class="btn btn-cor" type="submit">Salvar</button><button class="btn btn-fino" type="button" id="c-cancelar">Cancelar</button>' +
@@ -1383,6 +1400,8 @@
               if (r.titulo) f.titulo.value = r.titulo;
               if (r.descricao) f.descricao.value = r.descricao;
               if (r.tags && r.tags.length) f.tags.value = r.tags.join(', ');
+              if (r.hashtags && r.hashtags.length) f.hashtags.value = r.hashtags.join(' ');
+              contarTags();
               areaT.innerHTML = blocoTextosIA(cTextos); ligarTextos();
               aviso('Textos novos no formulário. Confira e aperte Salvar.');
             }).catch(function (e) { bt.disabled = false; bt.textContent = '✨ Refazer textos com a IA'; aviso(e.message, true); });
@@ -1393,7 +1412,9 @@
         box.querySelectorAll('[data-pub]').forEach(function (b) {
           b.onclick = function () {
             var tg = listaTags(f.tags.value), q = b.dataset.pub;
-            copiar(b, q === 'titulo' ? f.titulo.value.trim() : q === 'tags' ? tagsStudio(tg) : descricaoPronta(f.descricao.value, tg));
+            var hs = limparHs(f.hashtags.value);
+            copiar(b, q === 'titulo' ? f.titulo.value.trim() : q === 'tags' ? tagsStudio(tg) : q === 'hashtags' ? hs.join(' ')
+              : hs.length ? (f.descricao.value.trim() + '\n\n' + hs.join(' ')).trim() : descricaoPronta(f.descricao.value, tg));
           };
         });
         // 19/11: foto do corte com o recorte do layout escolhido por cima + prévia do vertical
@@ -1427,11 +1448,20 @@
         // cima do vídeo e é cortado perto de 40 caracteres. Contador ao vivo: até 40 ideal, até 50 ok.
         function contarTit() {
           var el = box.querySelector('#tit-cont'); if (!el) return;
-          var n = f.titulo.value.trim().length, lim = tipo === 'curto' ? [40, 50] : [60, 70];
-          el.textContent = n ? n + ' caracteres · ' + (tipo === 'curto' ? 'Short: ideal até 40, máximo 50 (o celular corta o resto)' : 'longo: até 70') : '';
+          var n = f.titulo.value.trim().length, lim = tipo === 'curto' ? [45, 60] : [60, 60];
+          el.textContent = n ? n + ' caracteres · ' + (tipo === 'curto' ? 'Short: máximo 60 (o celular corta perto de 40: o que decide o clique vem primeiro)' : 'longo: máximo 60') : '';
           el.className = 'tit-cont' + (n > lim[1] ? ' alto' : n > lim[0] ? ' medio' : '');
         }
         f.titulo.addEventListener('input', contarTit);
+        // 10/12: tags de busca - o YouTube aceita 500 caracteres (tag com espaço conta as aspas); ideal 350-480
+        function contarTags() {
+          var el = box.querySelector('#tags-cont'); if (!el) return;
+          var n = listaTags(f.tags.value).reduce(function (s, t, i) { return s + t.length + (/\s/.test(t) ? 2 : 0) + (i ? 1 : 0); }, 0);
+          el.textContent = n ? n + '/500 caracteres · ideal entre 350 e 480' + (n > 500 ? ' · passou do limite do YouTube' : '') : '';
+          el.className = 'tit-cont' + (n > 500 ? ' alto' : n < 350 || n > 480 ? ' medio' : '');
+        }
+        f.tags.addEventListener('input', contarTags);
+        contarTags();
         box.addEventListener('click', function (ev) { if (ev.target.closest('[data-tit]')) setTimeout(contarTit, 0); });
         contarTit();
         // máscara de timecode: só dígitos e ":", e completa os ":" ao sair do campo
@@ -1503,7 +1533,7 @@
               if (ini == null || fim == null) { msg.textContent = 'Preencha início e fim no formato 00:00:00.'; return; }
               var tg = tempoGancho(); if (tg.erro) { msg.textContent = tg.erro; return; }
               extra = Object.assign({ tipo: tipo, inicio_s: ini, fim_s: fim, titulo: f.titulo.value.trim(), gancho: f.gancho.value.trim(),
-                descricao: f.descricao.value.trim(), tags: f.tags.value, layout_id: layoutEscolhido() }, tg, camposAbertura(), extrasIA || {});
+                descricao: f.descricao.value.trim(), tags: f.tags.value, hashtags: f.hashtags.value, layout_id: layoutEscolhido() }, tg, camposAbertura(), extrasIA || {});
             }
             (leg && b.dataset.ir === 'download' ? leg.salvarSePreciso() : Promise.resolve(true)).then(function (seguir) {
               if (seguir) return mudarEstado(c.id, b.dataset.ir, b, extra).then(function (ok) { if (ok) fecharGaveta(); });
@@ -1525,7 +1555,7 @@
           if (ini == null || fim == null) { msg.textContent = 'Preencha início e fim no formato 00:00:00.'; return; }
           var tg = tempoGancho(); if (tg.erro) { msg.textContent = tg.erro; return; }
           var corpo = Object.assign({ tipo: tipo, inicio_s: ini, fim_s: fim, titulo: f.titulo.value.trim(), gancho: f.gancho.value.trim(),
-            descricao: f.descricao.value.trim(), tags: f.tags.value, layout_id: layoutEscolhido() }, tg, novo ? {} : camposAbertura(), novo ? {} : extrasIA || {});
+            descricao: f.descricao.value.trim(), tags: f.tags.value, hashtags: f.hashtags.value, layout_id: layoutEscolhido() }, tg, novo ? {} : camposAbertura(), novo ? {} : extrasIA || {});
           if (novo) corpo.video_id = v.id;
           var btn = f.querySelector('[type=submit]'); btn.disabled = true; msg.textContent = '';
           api(novo ? '/cortes' : '/cortes/' + c.id, { metodo: novo ? 'POST' : 'PATCH', corpo: corpo }).then(function () {
@@ -1923,6 +1953,69 @@
     }).catch(function (e) { aviso(e.message, true); });
   }
   $('btn-youtube').addEventListener('click', abrirYoutube);
+
+  // ---------- Criadores (10/12/2026, pedido do dono) ----------
+  // Perfil de cada criador cujas lives entram no Cortex: a IA usa nos títulos, hashtags e tags de
+  // busca (identidade, hashtags fixas, servidor de RP, público). Casa com a live pelo canal.
+  var QUADROS_TXT = { rp: 'GTA RP / RP', react: 'React', gta6: 'GTA 6', irl: 'IRL / Conversa', outro: 'Outro' };
+  var CRIADORES = [];   // fora de `estado`: o quadro troca o objeto inteiro a cada atualização
+  function chaveCanal(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, ''); }
+  function perfilDoCanal(canal) {
+    var k = chaveCanal(canal); if (!k) return null;
+    return CRIADORES.find(function (p) {
+      return (p.canais || []).concat([p.nome]).some(function (c) { var x = chaveCanal(c); return x && (x === k || k.indexOf(x) >= 0 || x.indexOf(k) >= 0); });
+    }) || null;
+  }
+  function carregarCriadores() { return api('/criadores').then(function (j) { CRIADORES = j.criadores || []; }).catch(function () { /* segue sem */ }); }
+  carregarCriadores();
+  function abrirCriadores(editar) {
+    var p = editar || null;
+    var lista = CRIADORES.map(function (c) {
+      return '<div class="crd"><div class="crd-cab"><b>' + esc(c.nome) + '</b><span>canal: ' + esc((c.canais || []).join(', ')) + '</span></div>' +
+        '<div class="crd-det">' + esc((c.hashtags_base || []).join(' ')) + (c.servidor_rp ? ' · RP: ' + esc(c.servidor_rp) : '') + '</div>' +
+        '<div class="fora-acoes"><button type="button" class="btn btn-fino" data-crd-ed="' + c.id + '">Editar</button>' +
+        '<button type="button" class="btn btn-fino btn-perigo" data-crd-ex="' + c.id + '">Excluir</button></div></div>';
+    }).join('') || '<p class="col-vazia">Nenhum criador cadastrado. Sem perfil, a IA usa o nome do canal da live.</p>';
+    var v = p || { nome: '', canais: [], nomes_busca: [], hashtags_base: [], servidor_rp: '', publico: '' };
+    abrirGaveta('Criadores',
+      '<p style="margin:0;color:var(--metal);font-size:.84rem">Cada criador cujas lives você corta. A IA usa o perfil para os títulos, as hashtags e as tags de busca no padrão do público <b>dele</b>. A live casa com o perfil pelo canal.</p>' +
+      '<div class="crds">' + lista + '</div>' +
+      '<form class="bloco" id="f-crd" novalidate><b class="pub-tit">' + (p ? 'EDITAR ' + esc(p.nome).toUpperCase() : 'NOVO CRIADOR') + '</b>' +
+      '<div class="dupla"><label class="campo"><span>Nome do criador</span><input name="nome" maxlength="80" value="' + esc(v.nome) + '" placeholder="LOUD Coringa"></label>' +
+      '<label class="campo"><span>Canal nas lives <small>(separe por vírgula)</small></span><input name="canais" maxlength="300" autocapitalize="off" value="' + esc((v.canais || []).join(', ')) + '" placeholder="coringa, loud_coringa"></label></div>' +
+      '<label class="campo"><span>Nomes de busca <small>(camada 1 das tags: nome, apelidos, nome real, organização, "cortes do ...")</small></span><textarea name="nomes_busca" rows="3" autocapitalize="off" placeholder="loud coringa, coringa, victor augusto, loud, cortes do coringa">' + esc((v.nomes_busca || []).join(', ')) + '</textarea></label>' +
+      '<div class="dupla"><label class="campo"><span>Hashtags fixas</span><input name="hashtags_base" autocapitalize="off" value="' + esc((v.hashtags_base || []).join(' ')) + '" placeholder="#loudcoringa #loud #cortes"></label>' +
+      '<label class="campo"><span>Servidor de RP <small>(se joga RP)</small></span><input name="servidor_rp" data-mask="upper" maxlength="60" value="' + esc(v.servidor_rp || '') + '" placeholder="CIDADE ALTA"></label></div>' +
+      '<label class="campo"><span>Público <small>(o que ele gosta, gírias, quadros fortes, quem aparece junto)</small></span><textarea name="publico" rows="3" maxlength="1000">' + esc(v.publico || '') + '</textarea></label>' +
+      '<p class="msg-form" id="crd-msg"></p><div class="acoes"><button class="btn btn-cor" type="submit">' + (p ? 'Salvar' : 'Cadastrar') + '</button>' +
+      (p ? '<button class="btn btn-fino" type="button" id="crd-novo">Cancelar edição</button>' : '<button class="btn btn-fino" type="button" id="crd-fechar">Fechar</button>') + '</div></form>',
+      function (box) {
+        if (window.Campos) Campos.aplicar(box);
+        var f = box.querySelector('#f-crd'), msg = box.querySelector('#crd-msg');
+        box.querySelectorAll('[data-crd-ed]').forEach(function (b) { b.onclick = function () { abrirCriadores(CRIADORES.find(function (c) { return c.id === Number(b.dataset.crdEd); })); }; });
+        box.querySelectorAll('[data-crd-ex]').forEach(function (b) {
+          b.onclick = function () {
+            var c = CRIADORES.find(function (x) { return x.id === Number(b.dataset.crdEx); });
+            confirmar('Excluir o perfil de ' + c.nome + '? As lives dele passam a usar só o nome do canal (os cortes já feitos não mudam).', 'Excluir').then(function (sim) {
+              if (!sim) return;
+              api('/criadores/' + c.id, { metodo: 'DELETE' }).then(carregarCriadores).then(function () { aviso('Perfil excluído.'); abrirCriadores(); }).catch(function (e) { aviso(e.message, true); });
+            });
+          };
+        });
+        var bn = box.querySelector('#crd-novo'); if (bn) bn.onclick = function () { abrirCriadores(); };
+        var bf = box.querySelector('#crd-fechar'); if (bf) bf.onclick = fecharGaveta;
+        f.onsubmit = function (ev) {
+          ev.preventDefault();
+          if (window.Campos && !Campos.tudoValido(f)) return;
+          var corpo = { nome: f.nome.value, canais: f.canais.value, nomes_busca: f.nomes_busca.value, hashtags_base: f.hashtags_base.value.split(/[\s,]+/), servidor_rp: f.servidor_rp.value, publico: f.publico.value };
+          var b = f.querySelector('[type=submit]'); b.disabled = true; msg.textContent = '';
+          api(p ? '/criadores/' + p.id : '/criadores', { metodo: p ? 'PATCH' : 'POST', corpo: corpo }).then(carregarCriadores).then(function () {
+            aviso(p ? 'Perfil salvo.' : 'Criador cadastrado.'); abrirCriadores();
+          }).catch(function (e) { b.disabled = false; msg.textContent = e.message; msg.className = 'msg-form erro'; });
+        };
+      });
+  }
+  $('btn-criadores').addEventListener('click', function () { abrirCriadores(); });
 
   // ---------- PCs (agente que roda em casa e no trabalho) ----------
   var PAINEL = location.origin;

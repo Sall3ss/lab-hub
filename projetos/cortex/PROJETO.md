@@ -910,3 +910,24 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   4) perfil do canal por usuário (o padrão editorial ainda cita NoClipz/Coringa); 5) instalador do
   agente em um comando + YouTube pelo app do Google do dono (cota do app dividida).
   - Usuário sem linha em `cortex_youtube` (novo) começa SEM animação (as peças têm a logo NoClipz).
+- 10/12 (pedido do dono: títulos, hashtags e tags no padrão real de alcance/SEO do nicho do LOUD
+  Coringa e, para OUTRO criador, a mesma ideia dentro do público dele). Migration **0032**.
+  - **Perfis de criador** (`cortex_criadores`, `projetos/cortex/criadores.js`, tela "☰ Criadores"):
+    nome, canais (como aparecem nas lives; casa com `cortex_videos.canal` sem acento/maiúscula),
+    nomes de busca (camada 1), hashtags fixas, servidor de RP, público. O LOUD Coringa já nasce
+    cadastrado para quem tem lives dele, com as camadas do dono. Criador sem perfil: a IA usa o nome
+    do canal e NÃO inventa nome real/apelido/organização.
+  - Live: **Quadro** (GTA RP / React / GTA 6 / IRL / Outro; vazio = a IA deduz) e **Participantes
+    extras** na gaveta do vídeo; vão no cabeçalho do pedido junto com o perfil.
+  - Padrão editorial (PADRAO): 3 títulos de até 60 caracteres em FRASE NORMAL (caixa alta pontual),
+    na ordem gancho/curiosidade, humor/reação (KKK com moderação), busca direta (nome + assunto);
+    proibido título robótico. Descrição sem hashtags. Hashtags 3 a 5 (núcleo do criador + #cortes +
+    1-2 de contexto; sem #viral/#fyp/#gaming/#shorts). Tags de busca em 3 camadas, 350-480 caracteres.
+  - Código: `lerTextos` não força mais maiúsculas, escolhe opção de até 60 (`TITULO_MAX`),
+    `limparHashtags`, `limparTagsBusca` (480); `cortex_cortes.hashtags` separado; o envio ao YouTube
+    usa as hashtags do corte ({{hashtags}}, + #Shorts no Short); a ficha .txt recebe a linha de
+    hashtags no fim da descrição. Gaveta do corte: campo Hashtags (linha única, copiar) e contador
+    de tags (x/500, ideal 350-480); contador de título agora 60.
+  - Testado: regras puras; pedido real montado (quadro, participantes, perfil completo; e o caso
+    sem perfil); resposta de IA simulada limpa (#viral removida); hashtags salvas indo para o texto do
+    YouTube; telas no PC e celular. Ainda não rodou com o Gemini de verdade.
