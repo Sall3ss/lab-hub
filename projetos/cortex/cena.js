@@ -127,9 +127,10 @@ async function layoutDaCena(env, usuarioId, corte, cena) {
 // Sem deposito ligado nao ha o que apagar.
 export async function apagarFotos(env, where, params) {
   if (!temDeposito(env)) return 0;
-  const linhas = await db(env).all(`SELECT quadro_chave FROM cortex_cortes WHERE quadro_chave IS NOT NULL AND ${where}`, ...params);
+  // 11/12: e o áudio do curto guardado para o Elenco (voz_chave), que segue o mesmo ciclo da foto
+  const linhas = await db(env).all(`SELECT quadro_chave, voz_chave FROM cortex_cortes WHERE (quadro_chave IS NOT NULL OR voz_chave IS NOT NULL) AND ${where}`, ...params);
   const dep = arquivos(env);
-  for (const l of linhas) await dep.apagar(l.quadro_chave);
+  for (const l of linhas) { await dep.apagar(l.quadro_chave); await dep.apagar(l.voz_chave); }
   return linhas.length;
 }
 

@@ -7,6 +7,8 @@
 // Autoria: Claude (Opus 5.5), Lab Hub, 27/11/2026.
 
 import { db } from '../../lib/db.js';
+import { perfilDoVideo } from './roteiro.js';
+import { elencoDoVideo, errosDoElenco } from './elenco.js';
 
 export const normCanal = (c) => String(c || '').trim().toLowerCase().slice(0, 120) || null;
 
@@ -16,7 +18,17 @@ export async function correcoesDoCanal(env, usuarioId, canal) {
   const l = await db(env).all(
     'SELECT errado, certo, canal FROM cortex_correcoes WHERE usuario_id = ? AND (canal IS NULL OR canal = ?) ORDER BY canal IS NULL, LENGTH(errado) DESC',
     usuarioId, c || '');
-  return l.map((x) => ({ errado: x.errado, certo: x.certo }));
+  const out = l.map((x) => ({ errado: x.errado, certo: x.certo }));
+  // 11/12: o Elenco do criador desta live - os erros viram correções (as do dono vencem num
+  // conflito) e os nomes vão para o Whisper mesmo sem erro cadastrado.
+  try {
+    const elenco = await elencoDoVideo(env, usuarioId, await perfilDoVideo(env, usuarioId, canal), '');
+    const ja = new Set(out.map((x) => x.errado.toLowerCase()));
+    for (const e of errosDoElenco(elenco)) if (!ja.has(e.errado)) { out.push(e); ja.add(e.errado); }
+    out.sort((a, b) => b.errado.length - a.errado.length);
+    out.nomes = elenco.map((p) => p.nome);
+  } catch { /* sem Elenco segue só com as correções do dono */ }
+  return out;
 }
 
 const escapar = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -51,4 +63,4 @@ export function corrigirPalavras(palavras, lista) {
 }
 
 // Os nomes certos entram na lista curta que vai como "prompt" do Whisper.
-export const nomesCertos = (lista) => [...new Set((lista || []).map((c) => c.certo))].join(', ');
+export const nomesCertos = (lista) => [...new Set([...(lista || []).map((c) => c.certo), ...((lista && lista.nomes) || [])])].join(', ');

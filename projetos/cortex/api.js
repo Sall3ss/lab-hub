@@ -31,6 +31,8 @@
 //   POST   /layouts  PATCH/DELETE /layouts/:id    o editor de layout (tela "Layouts")
 //   GET    /correcoes?canal=       correções de nomes do canal + as de todos os canais (27/11)
 //   POST   /correcoes              { canal (null = todos), errado, certo }   DELETE /correcoes/:id
+//   GET    /cortes/:id/voz         o áudio leve do curto (R2), para ouvir cada voz e tirar a amostra do Elenco (11/12)
+//   /elenco/...                    Elenco: quem aparece nas lives, apelidos, erros e amostras de voz (11/12, elenco.js)
 //   GET    /agentes                lista os PCs conectados
 //   POST   /agentes                { nome } -> gera a chave do PC (mostrada UMA vez)
 //   PATCH  /agentes/:id            { baixa_cortes?, pasta? }  pasta dos cortes desse PC (18/11)
@@ -47,6 +49,7 @@ import { auditar } from '../../lib/audit.js';
 import { hashChave, AGENTE_VERSAO } from './maquina.js';
 import { refazerTextos, classificarCorte, alinharLongo, limparHashtags, QUADROS } from './roteiro.js';
 import { rotasCriadores } from './criadores.js';
+import { rotasElenco } from './elenco.js';
 import { pedirFotos, apagarFotos } from './cena.js';
 import { arquivos, temDeposito, chaveDe } from '../../lib/arquivos.js';
 import { rotasYoutube } from './youtube.js';
@@ -83,7 +86,7 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
            FROM cortex_videos v WHERE v.usuario_id = ? AND v.arquivado = 0
           ORDER BY v.atualizado_em DESC LIMIT 300`, u.id),
       db(env).all(
-        `SELECT c.id, c.video_id, c.tipo, c.origem, c.inicio_s, c.fim_s, c.titulo, c.gancho, c.gancho_inicio_s, c.historia_s, c.nota, c.categoria, c.estado,
+        `SELECT c.id, c.video_id, c.tipo, c.origem, c.inicio_s, c.fim_s, c.titulo, c.gancho, c.gancho_inicio_s, c.historia_s, c.voz_chave IS NOT NULL AS tem_voz, c.nota, c.categoria, c.estado,
                 c.erro, c.qualidade, c.baixar_fora, c.cena, c.cena_conf, c.cena_auto, c.quadro_em, c.troca_cena, c.layout_id, c.legenda IS NOT NULL AS tem_legenda, c.legenda_editada, v.layout_id AS video_layout_id,
                 c.arquivo_local IS NOT NULL AS tem_arquivo, c.youtube_id, c.youtube_estado, c.youtube_erro, c.youtube_privacidade, c.youtube_publicar_em,
                 (SELECT t.progresso FROM cortex_tarefas t WHERE t.corte_id = c.id AND t.tipo = 'enviar_youtube' AND t.estado = 'pega' ORDER BY t.id DESC LIMIT 1) AS youtube_progresso,
@@ -165,6 +168,15 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
     return new Response(obj.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=86400' } });
   }
 
+  // 11/12: o áudio do curto (o mesmo que o Gemini ouviu para separar as vozes), para a gaveta
+  if (rota === 'cortes' && id && partes[2] === 'voz' && metodo === 'GET') {
+    const c = await db(env).first('SELECT voz_chave FROM cortex_cortes WHERE id = ? AND usuario_id = ?', Number(id), u.id);
+    if (!c || !c.voz_chave || !temDeposito(env)) return json({ erro: 'O áudio deste curto não está guardado. Use "Separar de novo".' }, 404);
+    const obj = await arquivos(env).ler(c.voz_chave);
+    if (!obj) return json({ erro: 'O áudio deste curto não está guardado. Use "Separar de novo".' }, 404);
+    return new Response(obj.body, { headers: { 'content-type': 'audio/mpeg', 'cache-control': 'private, max-age=600' } });
+  }
+
   // 10/12: separar as vozes de novo (ex.: o corte mudou de tempo) - o PC refaz na tarefa de fotos
   if (rota === 'cortes' && id && partes[2] === 'vozes' && metodo === 'POST') {
     const c = await db(env).first('SELECT id, video_id, tipo, estado FROM cortex_cortes WHERE id = ? AND usuario_id = ?', Number(id), u.id);
@@ -233,6 +245,7 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
   if (rota === 'layouts') return await rotasLayouts({ request, env, data, u, id, metodo, json, agora });
 
   if (rota === 'criadores') return await rotasCriadores({ request, env, data, u, id, metodo, json, agora });
+  if (rota === 'elenco') return await rotasElenco({ request, env, data, u, id, partes, metodo, json, agora });
 
   if (rota === 'youtube') return await rotasYoutube({ request, env, data, u, id, metodo, json, agora });
 
@@ -334,7 +347,7 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
         if (fila.n) return json({ erro: `Tem ${fila.n} corte(s) na fila do PC. Espere baixar ou cancele antes de concluir.` }, 409);
         // 19/11: concluido nao precisa mais das fotos (reabrindo, "Tirar foto de novo" refaz).
         await apagarFotos(env, 'video_id = ?', [video.id]);
-        await db(env).run('UPDATE cortex_cortes SET quadro_chave = NULL, quadro_em = NULL WHERE video_id = ?', video.id);
+        await db(env).run('UPDATE cortex_cortes SET quadro_chave = NULL, quadro_em = NULL, voz_chave = NULL WHERE video_id = ?', video.id);
       }
       // 10/12: quadro da live e participantes extras (vão para a IA nos títulos, hashtags e tags)
       const quadro = corpo.quadro !== undefined ? (QUADROS[corpo.quadro] ? corpo.quadro : null) : video.quadro;

@@ -16,6 +16,7 @@
 
 import { db } from '../../lib/db.js';
 import { pedirFotos } from './cena.js';
+import { elencoDoVideo, textoElenco } from './elenco.js';
 
 const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
 const TRECHO_S = 45 * 60;          // tamanho alvo do trecho lido por chamada
@@ -335,6 +336,7 @@ export async function passoRoteiro(env, tarefa) {
   const video = await base.first('SELECT id, usuario_id, titulo, canal, plataforma, duracao_s, analisar_de_s, roteiro_de_s, contexto, quadro, participantes FROM cortex_videos WHERE id = ?', tarefa.video_id);
   if (!video) throw new ErroRoteiro('vídeo não existe mais', { definitivo: true });
   video.perfil = await perfilDoVideo(env, video.usuario_id, video.canal);
+  video.elenco = await elencoDoVideo(env, video.usuario_id, video.perfil, video.participantes);   // 11/12
   const ext = await base.first('SELECT MAX(fim_s) AS fim, COUNT(*) AS n FROM cortex_transcricao WHERE video_id = ?', video.id);
   if (!ext || !ext.n) throw new ErroRoteiro('o vídeo não tem transcrição; use "Tentar de novo" na etapa de texto', { definitivo: true });
 
@@ -718,7 +720,8 @@ Canal: ${v.canal || '(desconhecido)'} · Plataforma: ${v.plataforma}` +
 - Nomes de busca (camada 1 das tags, use todos): ${lista(p.nomes_busca).join(', ') || '(nenhum)'}
 - Hashtags fixas: ${lista(p.hashtags_base).join(' ') || '(nenhuma)'}` +
       (p.servidor_rp ? `\n- Servidor de RP: ${p.servidor_rp}` : '') + (p.publico ? `\n- Público: ${p.publico}` : '')
-      : `\nCriador SEM perfil no painel: a identidade é o nome do canal ("${v.canal || '?'}") como o público escreve; não invente nome real, apelido nem organização.`);
+      : `\nCriador SEM perfil no painel: a identidade é o nome do canal ("${v.canal || '?'}") como o público escreve; não invente nome real, apelido nem organização.`) +
+    textoElenco(v.elenco);   // 11/12: quem aparece com o criador (nome certo, apelidos, quem é)
 }
 // 19/11: títulos já usados nesta live, para a IA não repetir a mesma estrutura (padrão do dono).
 // 21/11: vai junto o gancho que cada um usou (motivo), para este corte buscar outro ângulo.
@@ -903,6 +906,7 @@ async function contextoDoCorte(env, corte, video) {
   }
   if (!fala) throw new ErroRoteiro('Não há texto deste trecho para a IA ler (use "Transcrever para revisar" na legenda).');
   if (video.perfil === undefined) video.perfil = await perfilDoVideo(env, corte.usuario_id, video.canal);
+  if (video.elenco === undefined) video.elenco = await elencoDoVideo(env, corte.usuario_id, video.perfil, video.participantes);   // 11/12
   const usados = await titulosDaLive(env, video.id, corte.id);
   const mapa = await mapaDaLive(env, video.id);
   // 21/11: a fala de ANTES (6 min) e DEPOIS (3 min) do corte, da transcrição que o painel já tem
@@ -1013,6 +1017,8 @@ export async function perguntar(env, pedido, esquema, opc = {}) {
           ...(opc.imagem ? [{ inlineData: { mimeType: opc.imagem.tipo, data: opc.imagem.base64 } }] : []),
           // 29/11: várias imagens numa pergunta só (fotos do começo e do fim do curto)
           ...(opc.imagens || []).map((im) => ({ inlineData: { mimeType: im.tipo, data: im.base64 } })),
+          // 11/12: partes rotuladas (texto + mídia intercalados), ex.: amostras de voz do Elenco
+          ...(opc.partes || []).map((x) => (x.base64 ? { inlineData: { mimeType: x.tipo, data: x.base64 } } : { text: String(x.texto || '') })),
           { text: pedido + (c === 2 ? '\n\nResponda SÓ com o JSON, no formato: ' + JSON.stringify(esquema) : '') }] }],
         generationConfig: configs[c],
       };

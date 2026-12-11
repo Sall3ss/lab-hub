@@ -1234,12 +1234,16 @@
         (triagem && c.falantes !== '{}' ? '<button type="button" class="mini" id="qf-separar">🎙 Separar as vozes</button>' : '') + '</div>';
     }
     var nomeDe = {}; f.vozes.forEach(function (v) { nomeDe[v.id] = v.id === 'jogo' ? 'Jogo/NPC' : v.nome || 'Voz ' + v.id.replace(/^v/, ''); });
+    var temVoz = !!(c.voz_chave || c.tem_voz);
     return '<div class="quem"><b class="pub-tit">QUEM FALA <small>separado pelo áudio · corrija se errar e refaça os textos</small></b>' +
       '<div class="qf-vozes">' + f.vozes.filter(function (v) { return v.id !== 'jogo'; }).map(function (v) {
         return '<div class="qf-voz"><label class="qf-cr" title="Esta é a voz do criador"><input type="radio" name="qf-criador" value="' + esc(v.id) + '"' + (v.criador ? ' checked' : '') + '> criador</label>' +
           '<input class="qf-nome" data-voz="' + esc(v.id) + '" maxlength="40" value="' + esc(v.nome || '') + '" placeholder="Voz ' + esc(v.id.replace(/^v/, '')) + ' (sem nome = &quot;o amigo&quot;)">' +
-          (v.como ? '<small>' + esc(v.como) + '</small>' : '') + '</div>';
+          (v.como || v.certeza ? '<small>' + esc(v.como || '') + (v.certeza === 'media' ? ' · certeza média' : '') + '</small>' : '') +
+          (temVoz ? '<div class="qf-voz-acoes"><button type="button" class="mini" data-qf-ouvir="' + esc(v.id) + '">▶ Ouvir</button>' +
+            (v.criador ? '' : '<button type="button" class="mini" data-qf-amostra="' + esc(v.id) + '" title="Guarda uns segundos desta voz na ficha da pessoa (Elenco): a IA passa a reconhecer a voz nos próximos curtos">🎤 Amostra no Elenco</button>') + '</div>' : '') + '</div>';
       }).join('') + '</div>' +
+      (temVoz ? '' : '<p class="leg-msg">Para ouvir cada voz e guardar a amostra no Elenco, use "Separar de novo" (o áudio dos curtos separados antes de 11/12 não ficou guardado).</p>') +
       '<details class="qf-linhas"><summary>Ver as falas marcadas (' + (f.linhas || []).length + ')</summary>' +
         (f.linhas || []).map(function (l) { return '<p><span>' + tc(l.s) + '</span> <b>' + esc(nomeDe[l.voz] || 'Outra pessoa') + ':</b> ' + esc(l.t) + '</p>'; }).join('') + '</details>' +
       '<div class="fora-acoes"><button type="button" class="mini" id="qf-salvar">Salvar nomes e refazer textos</button>' +
@@ -1505,6 +1509,14 @@
             var bt = box.querySelector('#c-textos'); if (bt) bt.click();
           }).catch(function (e) { aviso(e.message, true); }).then(function () { qfS.disabled = false; });
         };
+        // 11/12: ouvir cada voz e guardar a amostra no Elenco
+        box.querySelectorAll('[data-qf-ouvir]').forEach(function (b) { b.onclick = function () { ouvirVoz(c, b.dataset.qfOuvir, b); }; });
+        box.querySelectorAll('[data-qf-amostra]').forEach(function (b) {
+          b.onclick = function () {
+            var inp = box.querySelector('.qf-nome[data-voz="' + b.dataset.qfAmostra + '"]');
+            amostraNoElenco(c, b.dataset.qfAmostra, inp ? inp.value.trim() : '', b);
+          };
+        });
         var qfN = box.querySelector('#qf-separar');
         if (qfN) qfN.onclick = function () {
           qfN.disabled = true;
@@ -2208,6 +2220,184 @@
       });
   }
   $('btn-criadores').addEventListener('click', function () { abrirCriadores(); });
+
+  // ---------- Elenco (11/12/2026, pedido do dono) ----------
+  // Cada pessoa que aparece nas lives (amigos na call, RP, IRL): nome certo, apelidos, erros da
+  // transcrição, quem é, personagem e até 2 amostras de voz. A IA usa nos títulos, nas legendas e para
+  // reconhecer a voz no "Quem fala". A amostra sai da gaveta do curto (🎤 Amostra no Elenco).
+  var ELENCO = [], ELENCO_R2 = true;
+  function carregarElenco() { return api('/elenco').then(function (j) { ELENCO = j.elenco || []; ELENCO_R2 = j.deposito !== false; }).catch(function () { /* segue sem */ }); }
+  carregarElenco();
+  function pessoaPorNome(nome) {
+    var k = chaveCanal(nome); if (!k) return null;
+    return ELENCO.find(function (p) { return [p.nome].concat(p.apelidos || []).some(function (n) { return chaveCanal(n) === k; }); }) || null;
+  }
+  function abrirElenco(editar) {
+    var p = editar || null;
+    var nomeCriador = function (id) { var c = CRIADORES.find(function (x) { return x.id === id; }); return c ? c.nome : null; };
+    var lista = ELENCO.map(function (x) {
+      var com = (x.criadores || []).map(nomeCriador).filter(Boolean);
+      return '<div class="crd"><div class="crd-cab"><b>' + esc(x.nome) + '</b><span>' + (com.length ? 'com ' + esc(com.join(', ')) : 'todos os criadores') + '</span></div>' +
+        (x.quem_e || x.personagem ? '<div class="crd-det">' + esc(x.quem_e || '') + (x.personagem ? (x.quem_e ? ' · ' : '') + 'RP: ' + esc(x.personagem) : '') + '</div>' : '') +
+        ((x.apelidos || []).length || (x.erros || []).length ? '<div class="crd-det">' + ((x.apelidos || []).length ? 'chamada de: ' + esc(x.apelidos.join(', ')) : '') +
+          ((x.erros || []).length ? ((x.apelidos || []).length ? ' · ' : '') + 'corrige: ' + esc(x.erros.join(', ')) : '') + '</div>' : '') +
+        '<div class="el-amostras">' + ((x.amostras || []).length ? x.amostras.map(function (a, k) {
+          return '<span class="el-am"><button type="button" class="mini" data-el-ouvir="' + x.id + ':' + k + '">▶ Voz ' + (k + 1) + ' · ' + Math.round(a.s) + ' s</button>' +
+            '<button type="button" class="mini btn-perigo" data-el-am-ex="' + x.id + ':' + k + '" title="Excluir esta amostra" aria-label="Excluir amostra ' + (k + 1) + '">✕</button></span>';
+        }).join('') : '<small>Sem amostra de voz. Tire na gaveta de um curto: QUEM FALA › 🎤 Amostra no Elenco.</small>') + '</div>' +
+        '<div class="fora-acoes"><button type="button" class="btn btn-fino" data-el-ed="' + x.id + '">Editar</button>' +
+        '<button type="button" class="btn btn-fino btn-perigo" data-el-ex="' + x.id + '">Excluir</button></div></div>';
+    }).join('') || '<p class="col-vazia">Ninguém no Elenco ainda. Cadastre aqui ou direto da gaveta de um curto (QUEM FALA › 🎤 Amostra no Elenco).</p>';
+    var v = p || { nome: '', apelidos: [], erros: [], quem_e: '', personagem: '', criadores: [] };
+    var chips = CRIADORES.map(function (c) {
+      return '<label class="el-chip"><input type="checkbox" name="criadores" value="' + c.id + '"' + ((v.criadores || []).indexOf(c.id) >= 0 ? ' checked' : '') + '> ' + esc(c.nome) + '</label>';
+    }).join('');
+    abrirGaveta('Elenco',
+      '<p style="margin:0;color:var(--metal);font-size:.84rem">Quem aparece nas lives. A IA escreve o nome <b>como está aqui</b> nos títulos e legendas, entende os apelidos e, com a amostra de voz, reconhece a pessoa no "Quem fala" mesmo quando ninguém diz o nome.</p>' +
+      (ELENCO_R2 ? '' : '<p class="tit-duvida">⚠ O depósito de arquivos (R2) não está ligado: as fichas valem, mas não dá para guardar amostra de voz.</p>') +
+      '<div class="crds">' + lista + '</div>' +
+      '<form class="bloco" id="f-el" novalidate><b class="pub-tit">' + (p ? 'EDITAR ' + esc(p.nome).toUpperCase() : 'NOVA PESSOA') + '</b>' +
+      '<div class="dupla"><label class="campo"><span>Nome <small>(como sai no título)</small></span><input name="nome" maxlength="40" value="' + esc(v.nome) + '" placeholder="Tainá"></label>' +
+      '<label class="campo"><span>Apelidos <small>(como chamam na live; vírgula)</small></span><input name="apelidos" maxlength="300" autocapitalize="off" value="' + esc((v.apelidos || []).join(', ')) + '" placeholder="tai, tatá"></label></div>' +
+      '<label class="campo"><span>Como a transcrição erra o nome <small>(vira correção automática; vírgula)</small></span><input name="erros" maxlength="300" autocapitalize="off" value="' + esc((v.erros || []).join(', ')) + '" placeholder="tai na, taina"></label>' +
+      '<div class="dupla"><label class="campo"><span>Quem é</span><input name="quem_e" maxlength="160" value="' + esc(v.quem_e || '') + '" placeholder="namorada do Coringa, também é streamer"></label>' +
+      '<label class="campo"><span>Personagem no RP <small>(se tiver)</small></span><input name="personagem" maxlength="60" value="' + esc(v.personagem || '') + '"></label></div>' +
+      (CRIADORES.length ? '<div class="campo"><span>Aparece com <small>(nenhum marcado = todos os criadores)</small></span><div class="el-chips">' + chips + '</div></div>' : '') +
+      '<p class="msg-form" id="el-msg"></p><div class="acoes"><button class="btn btn-cor" type="submit">' + (p ? 'Salvar' : 'Cadastrar') + '</button>' +
+      (p ? '<button class="btn btn-fino" type="button" id="el-novo">Cancelar edição</button>' : '<button class="btn btn-fino" type="button" id="el-fechar">Fechar</button>') + '</div></form>',
+      function (box) {
+        if (window.Campos) Campos.aplicar(box);
+        var f = box.querySelector('#f-el'), msg = box.querySelector('#el-msg');
+        var acha = function (id) { return ELENCO.find(function (x) { return x.id === Number(id); }); };
+        box.querySelectorAll('[data-el-ed]').forEach(function (b) { b.onclick = function () { abrirElenco(acha(b.dataset.elEd)); }; });
+        box.querySelectorAll('[data-el-ex]').forEach(function (b) {
+          b.onclick = function () {
+            var x = acha(b.dataset.elEx);
+            confirmar('Excluir ' + x.nome + ' do Elenco? A ficha e as amostras de voz saem; os cortes já feitos não mudam.', 'Excluir').then(function (sim) {
+              if (!sim) return;
+              api('/elenco/' + x.id, { metodo: 'DELETE' }).then(carregarElenco).then(function () { aviso(x.nome + ' saiu do Elenco.'); abrirElenco(); }).catch(function (e) { aviso(e.message, true); });
+            });
+          };
+        });
+        box.querySelectorAll('[data-el-ouvir]').forEach(function (b) {
+          b.onclick = function () { var q = b.dataset.elOuvir.split(':'); tocar(API + '/elenco/' + q[0] + '/amostra/' + q[1], b); };
+        });
+        box.querySelectorAll('[data-el-am-ex]').forEach(function (b) {
+          b.onclick = function () {
+            var q = b.dataset.elAmEx.split(':'), x = acha(q[0]);
+            confirmar('Excluir a amostra de voz ' + (Number(q[1]) + 1) + ' de ' + x.nome + '?', 'Excluir').then(function (sim) {
+              if (!sim) return;
+              api('/elenco/' + q[0] + '/amostra/' + q[1], { metodo: 'DELETE' }).then(carregarElenco).then(function () { aviso('Amostra excluída.'); abrirElenco(p ? acha(p.id) : null); }).catch(function (e) { aviso(e.message, true); });
+            });
+          };
+        });
+        var bn = box.querySelector('#el-novo'); if (bn) bn.onclick = function () { abrirElenco(); };
+        var bf = box.querySelector('#el-fechar'); if (bf) bf.onclick = fecharGaveta;
+        f.onsubmit = function (ev) {
+          ev.preventDefault();
+          if (window.Campos && !Campos.tudoValido(f)) return;
+          var corpo = { nome: f.nome.value, apelidos: f.apelidos.value.split(','), erros: f.erros.value.split(','), quem_e: f.quem_e.value, personagem: f.personagem.value,
+            criadores: Array.prototype.map.call(f.querySelectorAll('[name=criadores]:checked'), function (i) { return Number(i.value); }) };
+          var b = f.querySelector('[type=submit]'); b.disabled = true; msg.textContent = '';
+          api(p ? '/elenco/' + p.id : '/elenco', { metodo: p ? 'PATCH' : 'POST', corpo: corpo }).then(carregarElenco).then(function () {
+            aviso(p ? 'Ficha salva.' : 'Pessoa cadastrada no Elenco.'); abrirElenco();
+          }).catch(function (e) { b.disabled = false; msg.textContent = e.message; msg.className = 'msg-form erro'; });
+        };
+      });
+  }
+  $('btn-elenco').addEventListener('click', function () { carregarElenco().then(function () { abrirElenco(); }); });
+
+  // Tocar um áudio (um por vez); o mesmo botão para.
+  var tocando = null;
+  function pararAudio() { if (tocando) { tocando.a.pause(); if (tocando.b) tocando.b.textContent = tocando.txt; if (tocando.url) URL.revokeObjectURL(tocando.url); tocando = null; } }
+  function tocar(src, botao, de, ate) {
+    var era = tocando && tocando.b === botao; pararAudio(); if (era) return;
+    var a = new Audio(src), t = { a: a, b: botao, txt: botao.textContent, url: null };
+    tocando = t; botao.textContent = '■ Parar';
+    a.onended = pararAudio; a.onerror = function () { pararAudio(); aviso('Não deu para tocar o áudio.', true); };
+    if (de) a.addEventListener('loadedmetadata', function () { a.currentTime = de; }, { once: true });
+    if (ate) a.ontimeupdate = function () { if (a.currentTime >= ate) pararAudio(); };
+    a.play().catch(function () { pararAudio(); });
+  }
+
+  // Áudio do curto: baixado uma vez por corte (mp3 leve do R2), decodificado a 16 kHz para recortar.
+  var audioCurto = {};
+  function baixarAudioCurto(c) {
+    if (audioCurto[c.id]) return audioCurto[c.id];
+    audioCurto[c.id] = fetch(API + '/cortes/' + c.id + '/voz', { credentials: 'same-origin' }).then(function (r) {
+      if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.erro || 'Áudio do curto indisponível.'); });
+      return r.arrayBuffer();
+    }).then(function (buf) {
+      var Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!Ctx) throw new Error('Este navegador não consegue recortar áudio.');
+      var ctx = new Ctx(1, 16000, 16000);
+      return new Promise(function (ok, erro) { ctx.decodeAudioData(buf.slice(0), ok, function () { erro(new Error('Não deu para ler o áudio do curto.')); }); })
+        .then(function (dec) { return { buf: buf, pcm: dec.getChannelData(0), taxa: dec.sampleRate }; });
+    });
+    audioCurto[c.id].catch(function () { delete audioCurto[c.id]; });
+    return audioCurto[c.id];
+  }
+  // Trechos de uma voz (segundos DENTRO do áudio do curto): da fala até a próxima fala (de qualquer voz).
+  function trechosDaVoz(c, voz) {
+    var f = lerFalantes(c); if (!f) return [];
+    var ls = (f.linhas || []).slice().sort(function (a, b) { return a.s - b.s; }), dur = c.fim_s - c.inicio_s, out = [];
+    ls.forEach(function (l, i) {
+      if (l.voz !== voz) return;
+      var a = Math.max(0, l.s - c.inicio_s), b = Math.min(dur, i + 1 < ls.length ? ls[i + 1].s - c.inicio_s : a + 6, a + 6);
+      if (b - a >= 0.8) out.push([a, b]);
+    });
+    return out;
+  }
+  function ouvirVoz(c, voz, botao) {
+    var tr = trechosDaVoz(c, voz);
+    if (!tr.length) { aviso('Não há fala marcada desta voz.', true); return; }
+    if (tocando && tocando.b === botao) { pararAudio(); return; }
+    botao.disabled = true;
+    baixarAudioCurto(c).then(function (d) {
+      botao.disabled = false;
+      var wav = montarWav(d, tr, 20), url = URL.createObjectURL(wav.blob);
+      tocar(url, botao); if (tocando) tocando.url = url;
+    }).catch(function (e) { botao.disabled = false; aviso(e.message, true); });
+  }
+  // Junta os trechos (até `max` s) com 0,3 s de silêncio entre eles e grava WAV PCM 16 bits mono.
+  function montarWav(d, trechos, max) {
+    var taxa = d.taxa, pausa = Math.round(taxa * 0.3), partes = [], total = 0;
+    for (var i = 0; i < trechos.length && total < max * taxa; i++) {
+      var a = Math.round(trechos[i][0] * taxa), b = Math.min(d.pcm.length, Math.round(trechos[i][1] * taxa), a + Math.round(max * taxa) - total);
+      if (b <= a) continue;
+      if (partes.length) { partes.push(new Float32Array(pausa)); total += pausa; }
+      partes.push(d.pcm.subarray(a, b)); total += b - a;
+    }
+    var dv = new DataView(new ArrayBuffer(44 + total * 2)), o = 44;
+    var txt = function (p, s) { for (var k = 0; k < s.length; k++) dv.setUint8(p + k, s.charCodeAt(k)); };
+    txt(0, 'RIFF'); dv.setUint32(4, 36 + total * 2, true); txt(8, 'WAVE'); txt(12, 'fmt '); dv.setUint32(16, 16, true);
+    dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, taxa, true); dv.setUint32(28, taxa * 2, true);
+    dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); txt(36, 'data'); dv.setUint32(40, total * 2, true);
+    partes.forEach(function (pt) { for (var k = 0; k < pt.length; k++, o += 2) { var x = Math.max(-1, Math.min(1, pt[k])); dv.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7fff, true); } });
+    return { blob: new Blob([dv.buffer], { type: 'audio/wav' }), s: Math.round(total / taxa * 10) / 10 };
+  }
+  function amostraNoElenco(c, voz, nome, botao) {
+    if (!nome) { aviso('Escreva o nome desta voz antes de guardar a amostra.', true); return; }
+    if (!ELENCO_R2) { aviso('O depósito de arquivos (R2) não está ligado: não dá para guardar amostra.', true); return; }
+    var tr = trechosDaVoz(c, voz);
+    var p = pessoaPorNome(nome);
+    var pronto = p ? Promise.resolve(p) : confirmar(nome + ' ainda não está no Elenco. Cadastrar agora (você completa a ficha depois) e guardar esta amostra?', 'Cadastrar e guardar').then(function (sim) {
+      if (!sim) return null;
+      return api('/elenco', { metodo: 'POST', corpo: { nome: nome } }).then(function (j) { return carregarElenco().then(function () { return ELENCO.find(function (x) { return x.id === j.id; }); }); });
+    });
+    botao.disabled = true;
+    pronto.then(function (pessoa) {
+      if (!pessoa) return null;
+      return baixarAudioCurto(c).then(function (d) {
+        var wav = montarWav(d, tr, 15);
+        if (wav.s < 3) throw new Error('Esta voz fala pouco neste curto (' + wav.s + ' s). Guarde a amostra de um curto em que ela fala mais.');
+        return fetch(API + '/elenco/' + pessoa.id + '/amostra?s=' + wav.s + '&corte=' + c.id, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'audio/wav' }, body: wav.blob })
+          .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.erro || 'Não deu para guardar a amostra.'); return j; }); })
+          .then(function () { return carregarElenco(); })
+          .then(function () { aviso('Amostra de ' + wav.s + ' s guardada na ficha de ' + pessoa.nome + '. Os próximos curtos já usam.'); });
+      });
+    }).catch(function (e) { aviso(e.message, true); }).then(function () { botao.disabled = false; });
+  }
 
   // ---------- PCs (agente que roda em casa e no trabalho) ----------
   var PAINEL = location.origin;

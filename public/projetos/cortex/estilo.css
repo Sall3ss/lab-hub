@@ -535,6 +535,12 @@ button.voltar { background: none; font: inherit; cursor: pointer; }   /* 09/12: 
 .qf-vozes { display: flex; flex-direction: column; gap: .45rem; }
 .qf-voz { display: grid; grid-template-columns: auto 1fr; gap: .25rem .5rem; align-items: center; }
 .qf-voz small { grid-column: 2; color: var(--suave); font-size: .72rem; }
+.qf-voz-acoes { grid-column: 2; display: flex; flex-wrap: wrap; gap: .35rem; }
+.el-amostras { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; } .el-amostras small { color: var(--suave); font-size: .74rem; }
+.el-am { display: inline-flex; gap: .15rem; }
+.el-chips { display: flex; flex-wrap: wrap; gap: .35rem .75rem; }
+.el-chip { display: inline-flex; align-items: center; gap: .3rem; font-size: .82rem; text-transform: none; letter-spacing: 0; color: var(--texto); }
+.el-chip input { width: auto; }
 .qf-cr { display: flex; align-items: center; gap: .25rem; font-size: .75rem; color: var(--suave); text-transform: none; letter-spacing: 0; }
 .qf-cr input { width: auto; }
 .qf-nome { background: #08090b; color: var(--texto); border: 1px solid var(--fio); border-radius: 6px; padding: .45rem .55rem; font: inherit; min-width: 0; }

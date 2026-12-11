@@ -29,6 +29,7 @@ Beta.
 | Agente do PC | `public/projetos/cortex/agente/cortex-agente.mjs` (servido pelo site para o PC baixar; roda no Windows do dono, nunca na nuvem) |
 | Envio dos Shorts ao YouTube (24/11) | `projetos/cortex/youtube.js` (fila, modelo da descrição, prévia) + seção YouTube do agente; migration `0023_cortex_youtube.sql` |
 | Sinais da live, corte colado na fala, correções de nomes (27/11) | `projetos/cortex/fala.js`, `projetos/cortex/correcoes.js`, rotas `sinais`/`fala` no `maquina.js`, seção "sinais da live" do agente; migration `0025_cortex_sinais.sql` |
+| Elenco: quem aparece nas lives e amostras de voz (11/12) | `projetos/cortex/elenco.js`, tela ☺ Elenco no `app.js`; migration `0037_cortex_elenco.sql` |
 | Esta ficha | `projetos/cortex/PROJETO.md` |
 
 ## Arquitetura: quem faz o quê
@@ -1029,3 +1030,29 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   conferência) ou "⚠ gancho x título não conferido · pico aos X" (sem). Testado: passo do roteiro com
   banco de cópia (longo de 35 min passa a começar na história; o de 22 min fica e avisa), rota com
   erro tratado (sem transcrição), gaveta no PC e celular, salvar grava `historia_s`.
+- 11/12 (pedido do dono: "uma página com o reconhecimento de cada streamer que aparece, para os
+  títulos e cortes dizerem certo quem é quem"; escolheu o completo, sem custo e sem mexer no resto).
+  Migration **0037**, `projetos/cortex/elenco.js`, tela **☺ Elenco** (topo do quadro). Sem agente novo.
+  - Ficha por pessoa (`cortex_elenco`): nome como sai no título, apelidos, como a transcrição erra o
+    nome, quem é, personagem no RP, com quais criadores aparece (nenhum = todos) e até **2 amostras de
+    voz** (WAV 16 kHz mono no R2, `<dono>/elencoN-<hora>-voz.wav`; a mais nova primeiro; a 3a apaga a
+    mais velha; excluir a ficha apaga as amostras).
+  - O áudio leve do curto que o PC já mandava para separar as vozes agora fica no R2
+    (`cortex_cortes.voz_chave`, `<dono>/<corte>-cortex-voz.mp3`; sai junto com a foto do corte em
+    `apagarFotos`). Na gaveta, QUEM FALA ganhou "▶ Ouvir" (as falas daquela voz) e "🎤 Amostra no
+    Elenco" (o NAVEGADOR recorta até 15 s das falas da voz e envia; pessoa nova é cadastrada com
+    confirmação). Curtos separados antes de 11/12 precisam de "Separar de novo" para ter o áudio.
+    A voz do criador não tem botão de amostra.
+  - Usos: (1) `separarVozes` manda a lista do Elenco e as amostras (a mais nova de até 6 pessoas,
+    rotuladas "AMOSTRA DE VOZ k: Nome") antes do áudio do curto; a IA dá "certeza" e palpite (baixa)
+    não vira nome; apelido devolvido vira o nome da ficha. (2) `cabecalho` do roteiro/títulos ganha o
+    bloco ELENCO (nome certo, apelidos, quem é, RP, "[nesta live]" se citada nos participantes).
+    (3) `correcoesDoCanal` junta os erros das fichas (as correções do dono vencem) e os nomes vão
+    para o Whisper.
+  - `perguntar` aceita `partes` (texto e mídia intercalados) para rotular cada áudio.
+  Custo: Gemini grátis (amostras de ~10 s = poucos tokens a mais por curto), R2 dentro do grátis
+  (~240 KB por curto + ~300 KB por amostra). Testado local: rotas (duplicada, sem nome, não-WAV, 3a
+  amostra apaga a 1a, sem login 401), separação com amostra (pedido rotulado conferido, "tai" -> Tainá,
+  palpite sem nome, título refeito com o Elenco), correções por canal (Coringa corrige, outro canal
+  não), exclusões limpam o R2, tela no PC e celular sem erro (ouvir, amostra de pessoa existente e
+  nova, editar, excluir amostra) e WAV recortado válido (9,3 s). Falta: medir o acerto com vozes reais.

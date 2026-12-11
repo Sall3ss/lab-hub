@@ -30,7 +30,7 @@ import { db } from '../../lib/db.js';
 import { passoRoteiro } from './roteiro.js';
 import { separarVozes, telasDeAviso } from './vozes.js';
 import { receberFoto, receberExtras, MAX_FOTO } from './cena.js';
-import { arquivos, temDeposito } from '../../lib/arquivos.js';
+import { arquivos, chaveDe, temDeposito } from '../../lib/arquivos.js';
 import { textosYoutube, configYoutube, modeloDoTipo, pcDoArquivo, sonsParaPc, LUGARES_SOM } from './youtube.js';
 import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from './correcoes.js';
 import { colarNaFala, separarPartes } from './fala.js';
@@ -606,6 +606,15 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
     if (corte.falantes_em || corte.estado !== 'triagem' || corte.inicio_s !== q('ini') || corte.fim_s !== q('fim')) return json({ ok: true, motivo: 'o corte mudou no painel' });
     const audio = new Uint8Array(await request.arrayBuffer());
     if (audio.length < 1000 || audio.length > 6 * 1024 * 1024) return json({ erro: 'áudio do curto vazio ou grande demais', pular: true }, 400);
+    // 11/12: o áudio fica no R2 (mesma chave a cada "Separar de novo") para o dono ouvir cada voz
+    // na gaveta e tirar a amostra do Elenco. Sai junto com a foto do corte (apagarFotos).
+    if (temDeposito(env)) {
+      try {
+        const chave = chaveDe(ag.usuario_id, corte.id, 'cortex-voz.mp3');
+        await arquivos(env).guardar(chave, audio, { tipo: 'audio/mpeg' });
+        await db(env).run('UPDATE cortex_cortes SET voz_chave = ? WHERE id = ?', chave, corte.id);
+      } catch { /* sem o áudio guardado a separação segue; só não dá para tirar amostra */ }
+    }
     try {
       const r = await separarVozes(env, corte, audio, request.headers.get('content-type') || 'audio/mpeg');
       await db(env).run('UPDATE cortex_tarefas SET pega_ate = ?, atualizada_em = ? WHERE id = ?',
