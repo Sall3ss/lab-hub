@@ -1999,6 +1999,9 @@
         // 11/12: edição dos longos
         '<div class="passo"><h3><i>✂</i>Edição dos longos</h3>' +
           '<label class="ab-liga"><input type="checkbox" id="ed-sem-sinal"' + (cfg.edicao.sem_sinal ? ' checked' : '') + '> <span><b>Tirar o trecho "sem sinal"</b>: quando a live cai e entra a tela de aviso ("SEM SINAL", "Voltamos já", "BRB"...), o PC acha pela imagem e corta do longo sem recodificar. Vale para qualquer criador.</span></label>' +
+          '<label class="ab-liga"><input type="checkbox" id="ed-marca"' + (cfg.edicao.marca ? ' checked' : '') + '> <span><b>Marca d\'água</b>: a logo da abertura entra animada no canto esquerdo, fica ~10 s e sai. O PC refaz só esses trechos.</span></label>' +
+          '<div class="anim-esc"><label class="anim-item"><span>Marca d\'água a cada (minutos)</span><input type="number" id="ed-marca-min" min="2" max="30" value="' + cfg.edicao.marca_cada_min + '"></label></div>' +
+          '<label class="ab-liga"><input type="checkbox" id="ed-like"' + (cfg.edicao.like ? ' checked' : '') + '> <span><b>"Curta e se inscreva"</b>: animação de 4 s no canto de baixo, aos 25% e aos 65% do vídeo, com um "ding".</span></label>' +
           '<small class="dica-layout">Salva com o botão Salvar acima. Vale para os próximos downloads.</small></div>' +
         // 11/12: sons da edição (os do Cortex, gerados por código, ou os enviados pelo dono)
         '<div class="passo"><h3><i>♪</i>Sons da edição</h3>' +
@@ -2050,7 +2053,8 @@
             var btn = f.querySelector('[type=submit]'); btn.disabled = true; msg.textContent = '';
             api('/youtube', { metodo: 'PUT', corpo: { privacidade: priv(), modelo_descricao: ta.value, modelo_descricao_longo: taL.value, assinatura_shorts: box.querySelector('#cfg-assin').checked,
               animacao: { logo: box.querySelector('#anim-logo').value, trans: box.querySelector('#anim-trans').value, titulo: box.querySelector('#anim-titulo').value },
-              edicao: { sons: box.querySelector('#sons-ligados').checked, sem_sinal: box.querySelector('#ed-sem-sinal').checked },
+              edicao: { sons: box.querySelector('#sons-ligados').checked, sem_sinal: box.querySelector('#ed-sem-sinal').checked,
+                marca: box.querySelector('#ed-marca').checked, marca_cada_min: box.querySelector('#ed-marca-min').value, like: box.querySelector('#ed-like').checked },
               agenda: { ligada: box.querySelector('#ag-ligada').checked, longos_h: box.querySelector('#ag-longos').value, shorts_h: box.querySelector('#ag-shorts').value,
                 ini: box.querySelector('#ag-ini').value, fim: box.querySelector('#ag-fim').value } } }).then(function () {
               aviso('Configuração do YouTube salva.'); fecharGaveta();

@@ -35,7 +35,7 @@ import { textosYoutube, configYoutube, modeloDoTipo, pcDoArquivo, sonsParaPc, LU
 import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from './correcoes.js';
 import { colarNaFala, separarPartes } from './fala.js';
 
-export const AGENTE_VERSAO = '3.9.1';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
+export const AGENTE_VERSAO = '3.9.2';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
 // 22/11 (dono: "bem devagar da Entrada até o Roteiro IA"): a fila do PC era por ordem de
 // chegada, então um vídeo novo esperava TODOS os downloads aprovados antes (cada curto hoje é
 // download + legenda + vertical + logo), e o roteiro voltava para o fim da fila depois do texto.
@@ -247,7 +247,11 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
             corte.abertura = null;
           } else corte.abertura = null;
           // 11/12 (3.9.1): longo baixado pelo PC leva as escolhas de edição (corte do "sem sinal" etc.)
-          if (t.tipo === 'baixar_corte' && corte.tipo === 'longo' && !corte.baixar_fora) corte.edicao = (await configYoutube(env, ag.usuario_id)).edicao;
+          if (t.tipo === 'baixar_corte' && corte.tipo === 'longo' && !corte.baixar_fora) {
+            const cy = await configYoutube(env, ag.usuario_id);
+            // 3.9.2: marca d'água e "curta e se inscreva" usam a logo/animação e o som do dono
+            corte.edicao = { ...cy.edicao, animacao: cy.animacao, logo: cy.logo_abertura, sons: sonsParaPc(cy) };
+          }
           delete corte.abertura_contexto; delete corte.sinal;
           // 19/11: legenda revisada no painel (o PC usa em vez de transcrever de novo)
           try { corte.legenda = corte.legenda ? JSON.parse(corte.legenda) : null; } catch { corte.legenda = null; }

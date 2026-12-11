@@ -999,3 +999,16 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
     longos. Curtos: a foto reconhece a cena "aviso" e o cartão mostra "⚠ tela de sem sinal".
     Testado: longo de teste com 40 s de aviso -> 41 s removidos, nenhum quadro de aviso sobrando
     (conferido 4 por segundo), duração 333-42+8,5 = 300 s, gancho no mesmo ponto da live.
+  - **Marca d'água e "curta e se inscreva" nos longos** (agente **3.9.2**; frequência aprovada pelo
+    dono): a logo da abertura (entrada animada Grafite + logo parada) no canto esquerdo, centralizada
+    na altura, ~10 s a cada `marca_cada_min` minutos (padrão 5, de 2 a 30); a animação
+    `animacoes/like-grafite.webm` (feita no HyperFrames, 98 KB, fonte em
+    `_arquivos/Cortex/Identidade NoClipz/animacoes/like/`) no canto de baixo à direita aos 25% e 65%,
+    4 s, com o "ding". Sem recodificar o longo inteiro: o arquivo é reescrito com tempos limpos (o
+    recorte baixado traz uma "lista de edição" no MP4 que a emenda só-vídeo ignorava e atrasava a
+    imagem ~0,5 s), só os pedaços entre quadros-chave com algo por cima são refeitos (só o VÍDEO,
+    com a contagem exata de quadros: o `fps` depois do overlay perdia 1 quadro por pedaço), e o
+    áudio original segue inteiro, com os dings misturados no tempo absoluto. Liga/desliga e minutos
+    em ▲ YouTube › Edição dos longos. Testado com um longo de clarão + bipe a cada 10 s: sincronia
+    0 ms do começo ao fim (antes da correção: 0,5 s e depois +33 ms por pedaço), duração 333 + 8,5 s,
+    logo e like nos tempos certos, ding -7 dB. Telas no PC e celular, salvar conferido.

@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const VERSAO = '3.9.1';
+const VERSAO = '3.9.2';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ARQ_CONFIG = join(AQUI, 'config.json');
 const ARQ_LOG = join(AQUI, 'agente.log');
@@ -1376,6 +1376,132 @@ async function semSinalLongo(cfg, t, caminho, pasta) {
   return { trechos, total };
 }
 
+// ---------------------------------------------------------------- marca d'água e like (3.9.2)
+// Pedido do dono (11/12): a logo do canal como marca d'água no canto esquerdo, centralizada na
+// altura, ~10 s a cada X min (entra com a animação Grafite e fica parada), e a animação "curte o vídeo
+// e se inscreve" no canto de baixo à direita aos 25% e 65% do longo, com o "ding". Recodificar o longo
+// inteiro levou horas no PC (15/11): aqui só os pedaços entre quadros-chave que têm algo por cima são
+// refeitos (no mesmo formato do arquivo) e o resto é emendado sem recodificar.
+async function logoParada(anim) {
+  const arq = anim.replace(/\.webm$/, '-parada.png');
+  if (!existsSync(arq)) await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-c:v', 'libvpx-vp9', '-ss', '1.6', '-i', anim, '-frames:v', '1', arq]);
+  return arq;
+}
+async function marcasLongo(cfg, t, original, ed, pasta) {
+  let caminho = original, f = await formatoDe(caminho);
+  if (!f.v || f.dur < 90) return null;
+  if (f.v.codec_name !== 'h264' || (f.a && f.a.codec_name !== 'aac')) throw new Error('formato que não dá para emendar (precisa H.264/AAC)');
+  const W = f.v.width, H = f.v.height, fps = f.v.r_frame_rate || '30/1', escala = (f.v.time_base || '').split('/')[1] || '90000';
+  // peças: logo animada (ou a logo parada da abertura), animação de like e o "ding"
+  let anim = null, parada = null;
+  if (ed.marca) {
+    if (ed.animacao && ed.animacao.logo && ed.animacao.logo !== 'nenhuma') { anim = await obterAnimacao(cfg, ed.animacao.logo + '-logo'); parada = await logoParada(anim); }
+    else if (ed.logo) parada = await obterLogoAbertura(cfg, ed.logo);
+  }
+  const like = ed.like ? await obterAnimacao(cfg, 'like-grafite') : null;
+  let ding = null;
+  if (like && f.a && ed.sons && ed.sons.like) { try { ding = await obterSom(cfg, 'like', ed.sons.like); } catch (e) { log(`Like: sem o som (${e.message}).`); } }
+  // quando: marca a cada X min (~10 s, longe do começo e do fim); like aos 25% e 65% (4 s), sem encostar na marca
+  const ev = [];
+  const passo = Math.max(2, Number(ed.marca_cada_min) || 5) * 60;
+  if (parada) for (let x = passo; x + 10 < f.dur - 20; x += passo) ev.push({ tipo: 'marca', t: x, d: 10 });
+  if (like) for (const p of [0.25, 0.65]) {
+    let x = Math.round(f.dur * p);
+    while (ev.some((e) => e.tipo === 'marca' && x < e.t + e.d + 2 && x + 4 > e.t - 2)) x += 14;
+    if (x + 4 < f.dur - 10) ev.push({ tipo: 'like', t: x, d: 4 });
+  }
+  if (!ev.length) return null;
+  ev.sort((a, b) => a.t - b.t);
+  await painel(cfg, `/tarefas/${t.id}/prorrogar`, { corpo: { progresso: `marca d'água e like (${ev.length})` } }).catch(() => {});
+  const dir = join(pasta, 'marcas'); rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
+  const q = (x) => "file '" + x.replace(/\\/g, '/').replace(/'/g, "'\\''") + "'";
+  // O recorte baixado costuma começar antes do quadro-chave, com uma "lista de edição" no MP4 que
+  // esconde esse pedaço. A emenda só do vídeo ignora essa lista e a imagem atrasava ~0,5 s da voz:
+  // antes de tudo, o arquivo é reescrito (sem recodificar, áudio e vídeo juntos) com tempos limpos.
+  writeFileSync(join(dir, 'orig.txt'), q(original) + '\n', 'utf8');
+  caminho = join(dir, 'norm.mp4');
+  await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', join(dir, 'orig.txt'), '-map', '0', '-c', 'copy', '-avoid_negative_ts', 'make_zero', caminho]);
+  f = await formatoDe(caminho);
+  const iniV = Number((await rodar('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=start_time', '-of', 'csv=p=0', caminho])).trim()) || 0;
+  // janelas entre quadros-chave
+  const kfs = (await rodar('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-skip_frame', 'nokey', '-show_entries', 'frame=pts_time', '-of', 'csv=p=0', caminho]))
+    .split(/\s+/).map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+  const antes = (x) => kfs.filter((k) => k <= x).pop() ?? 0, depois = (x) => kfs.find((k) => k >= x) ?? f.dur;
+  const jan = [];
+  for (const e of ev) {
+    const a = antes(e.t - 0.2), b = depois(e.t + e.d + 0.2), j = jan[jan.length - 1];
+    if (j && a <= j.b + 3) { j.b = Math.max(j.b, b); j.ev.push(e); } else jan.push({ a, b, ev: [e] });
+  }
+  const lw = Math.round(W * 0.17 / 2) * 2, lx = Math.round(W * 0.025);
+  const kw = Math.round(W * 0.30 / 2) * 2;
+  // Só o VÍDEO é refeito nos pedaços e emendado; o áudio original segue inteiro (emendar áudio em
+  // pedaços atrasava a imagem alguns centésimos a cada pedaço: em 40 min, boca e voz descolavam).
+  const dings = [];
+  for (const [n, j] of jan.entries()) {
+    const ent = ['-ss', String(j.a), '-to', String(j.b), '-i', caminho];
+    const ni = () => ent.filter((x) => x === '-i').length;
+    let fil = `[0:v]setsar=1[b0]`, ult = 'b0', k = 0;
+    for (const e of j.ev) {
+      const t0 = (e.t - j.a).toFixed(2);
+      if (e.tipo === 'marca') {
+        if (anim) {   // entrada animada (1,6 s) e depois a logo parada até o fim, sumindo
+          const i1 = ni(); ent.push('-c:v', 'libvpx-vp9', '-t', '1.6', '-i', anim);
+          fil += `;[${i1}:v]scale=${lw}:-2,format=rgba,colorchannelmixer=aa=0.9,setpts=PTS+${t0}/TB[m${k}];[${ult}][m${k}]overlay=${lx}:(H-h)/2:eof_action=pass:format=auto[b${++k}]`; ult = 'b' + k;
+        }
+        const i2 = ni(), ini2 = anim ? 1.6 : 0, d2 = e.d - ini2;
+        ent.push('-loop', '1', '-t', String(d2), '-i', parada);
+        fil += `;[${i2}:v]scale=${lw}:-2,format=rgba,${anim ? '' : 'fade=t=in:st=0:d=0.4:alpha=1,'}fade=t=out:st=${(d2 - 0.5).toFixed(2)}:d=0.5:alpha=1,colorchannelmixer=aa=0.9,setpts=PTS+${(e.t - j.a + ini2).toFixed(2)}/TB[p${k}];` +
+          `[${ult}][p${k}]overlay=${lx}:(H-h)/2:eof_action=pass:format=auto[b${++k}]`; ult = 'b' + k;
+      } else {
+        const i3 = ni(); ent.push('-c:v', 'libvpx-vp9', '-i', like);
+        fil += `;[${i3}:v]scale=${kw}:-2,format=rgba,setpts=PTS+${t0}/TB[l${k}];[${ult}][l${k}]overlay=W-w-${Math.round(W * 0.03)}:H-h-${Math.round(H * 0.08)}:eof_action=pass:format=auto[b${++k}]`; ult = 'b' + k;
+        if (ding) dings.push(e.t + 1.35);   // o "ding" vai no áudio inteiro, no tempo absoluto
+      }
+    }
+    // o fps depois da sobreposição perdia o último quadro de cada pedaço (a imagem adiantava 1 quadro
+    // por pedaço em relação à voz): completa repetindo o último e corta na contagem exata
+    const [fn1, fd1] = String(fps).split('/').map(Number), quadros = Math.round((j.b - j.a) * fn1 / (fd1 || 1));
+    fil += `;[${ult}]fps=${fps},format=yuv420p,tpad=stop_mode=clone:stop=3[v]`;
+    await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...ent, '-filter_complex', fil, '-map', '[v]', '-an', '-frames:v', String(quadros),
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', ...(PERFIS_X264[f.v.profile] ? ['-profile:v', PERFIS_X264[f.v.profile]] : []),
+      '-pix_fmt', 'yuv420p', '-r', fps, '-video_track_timescale', escala, join(dir, `seg-${n}.mp4`)]);
+  }
+  // emenda: partes originais (sem recodificar) + os pedaços refeitos
+  const linhas = []; let ini = 0;
+  for (const [n, j] of jan.entries()) {
+    if (j.a - ini > 0.05) linhas.push(`${q(caminho)}\ninpoint ${ini.toFixed(3)}\noutpoint ${j.a.toFixed(3)}`);
+    linhas.push(q(join(dir, `seg-${n}.mp4`)));
+    ini = j.b;
+  }
+  if (f.dur - ini > 0.05) linhas.push(`${q(caminho)}\ninpoint ${ini.toFixed(3)}`);
+  writeFileSync(join(dir, 'lista.txt'), linhas.join('\n') + '\n', 'utf8');
+  const novo = original.replace(/\.mp4$/i, '') + '.com-marca.mp4', soVideo = join(dir, 'video.mp4');
+  await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', join(dir, 'lista.txt'), '-map', '0:v', '-c', 'copy', soVideo]);
+  const fv = await formatoDe(soVideo).catch(() => ({ dur: 0 }));
+  if (Math.abs(fv.dur - f.dur) > 0.5) throw new Error(`o vídeo emendado não conferiu (${fv.dur.toFixed(1)} s, esperado ${f.dur.toFixed(1)} s)`);
+  // áudio: o original inteiro (cópia) ou, com "ding", o original + os dings (recodifica só o áudio, rápido)
+  let audioArgs = [];
+  if (f.a && dings.length) {
+    const aud = join(dir, 'audio.m4a'), fmt = `aformat=sample_rates=${f.a.sample_rate}:channel_layouts=${f.a.channel_layout || 'stereo'}`;
+    const ent = ['-i', caminho]; dings.forEach(() => ent.push('-i', ding));
+    const fil = `[0:a]${fmt}[a0];` + dings.map((x, q) => `[${q + 1}:a]${fmt},adelay=delays=${Math.round(x * 1000)}:all=1,volume=0.8[d${q}]`).join(';') +
+      `;[a0]${dings.map((_, q) => `[d${q}]`).join('')}amix=inputs=${dings.length + 1}:normalize=0:duration=first[a]`;
+    await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...ent, '-filter_complex', fil, '-map', '[a]', '-c:a', 'aac', '-b:a', '160k', '-ar', String(f.a.sample_rate), '-ac', String(f.a.channels || 2), aud]);
+    audioArgs = ['-i', aud, '-map', '1:a'];
+  } else if (f.a) audioArgs = ['-i', caminho, '-map', '1:a'];
+  await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...(iniV > 0.001 ? ['-itsoffset', iniV.toFixed(4)] : []), '-i', soVideo, ...audioArgs.slice(0, 2), '-map', '0:v', ...audioArgs.slice(2), '-c', 'copy', '-movflags', '+faststart', novo]);
+  const fn = await formatoDe(novo).catch(() => ({ dur: 0 }));
+  if (!existsSync(novo) || Math.abs(fn.dur - f.dur) > 1) {
+    try { unlinkSync(novo); } catch { /* */ }
+    throw new Error(`a emenda não conferiu (${Math.round(fn.dur)} s, esperado ${Math.round(f.dur)} s)`);
+  }
+  unlinkSync(original); renameSync(novo, original);
+  rmSync(dir, { recursive: true, force: true });
+  const nm = ev.filter((e) => e.tipo === 'marca').length, nl = ev.filter((e) => e.tipo === 'like').length;
+  log(`Marca d'água: ${nm} vez(es)${nl ? `, curta e se inscreva: ${nl}` : ''} (${jan.length} pedaço(s) refeito(s)).`);
+  return (nm ? ` · marca d'água (${nm})` : '') + (nl ? ` · like (${nl})` : '');
+}
+
 // "GTA 6" -> #GTA6, "Loud Coringa" -> #LoudCoringa (sem espaço nem pontuação; acento fica)
 function hashtags(tags) {
   const vistas = new Set();
@@ -1540,6 +1666,11 @@ async function tarefaCorte(cfg, t, pasta) {
           if (c.abertura) c.abertura.sobraFixa = sobra0;
         }
       } catch (e) { if (parando) throw e; extra += ' · sem sinal: não conferido (' + String(e.message).slice(0, 50) + ')'; log(`Sem sinal: ${e.message}; o longo segue inteiro.`); }
+    }
+    // 3.9.2 (11/12): marca d'água de tempos em tempos e "curta e se inscreva" (só os trechos são refeitos)
+    if (c.tipo === 'longo' && c.edicao && (c.edicao.marca || c.edicao.like)) {
+      try { const r = await marcasLongo(cfg, t, caminho, c.edicao, pasta); if (r) extra += r; }
+      catch (e) { if (parando) throw e; extra += ' · marca d\'água FALHOU: ' + String(e.message).slice(0, 60); log(`Marca d'água: ${e.message}; o longo segue sem ela.`); }
     }
     if (c.tipo === 'longo' && c.abertura) {
       try { const r = await gerarAbertura(cfg, t, caminho, c, pasta); extra += ' · com abertura' + (r ? ' (' + r + ')' : ''); log('Abertura gravada no começo do longo.'); }
