@@ -538,6 +538,23 @@ button.voltar { background: none; font: inherit; cursor: pointer; }   /* 09/12: 
 .qf-voz-acoes { grid-column: 2; display: flex; flex-wrap: wrap; gap: .35rem; }
 .el-amostras { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; } .el-amostras small { color: var(--suave); font-size: .74rem; }
 .el-am { display: inline-flex; gap: .15rem; }
+.el-rosto { width: 2rem; height: 2rem; border-radius: 50%; object-fit: cover; flex: none; display: inline-grid; place-items: center; font-weight: 700; color: #fff; font-size: .9rem; border: 1px solid var(--fio-2); }
+.crd-cab .el-rosto { align-self: center; }
+.qf-rostos { grid-column: 2; display: flex; flex-wrap: wrap; gap: .35rem; }
+.el-pessoa { display: inline-flex; align-items: center; gap: .35rem; background: #08090b; color: var(--texto); border: 1px solid var(--fio); border-radius: 999px; padding: .15rem .6rem .15rem .15rem; font: inherit; font-size: .8rem; cursor: pointer; min-height: 2.4rem; }
+.el-pessoa .el-rosto { width: 1.9rem; height: 1.9rem; font-size: .8rem; }
+.el-pessoa.on, .el-pessoa:hover { border-color: var(--cor, #ff6a3d); }
+.el-foto { display: flex; gap: .75rem; align-items: flex-start; flex-wrap: wrap; }
+.el-quadro { width: 140px; height: 140px; border-radius: 50%; border: 1px dashed var(--fio-2); background: #08090b no-repeat; display: grid; place-items: center; overflow: hidden; touch-action: none; flex: none; }
+.el-quadro.mexe { cursor: grab; border-style: solid; }
+.el-quadro .el-rosto { width: 100%; height: 100%; font-size: 3rem; border: 0; }
+.el-vazio { color: var(--suave); font-size: .75rem; }
+.el-foto-ctl { display: flex; flex-direction: column; gap: .4rem; flex: 1; min-width: 160px; }
+.el-foto-ctl small { color: var(--suave); font-size: .74rem; text-transform: none; letter-spacing: 0; }
+.el-arq { align-self: flex-start; cursor: pointer; }
+.el-zoom { display: flex; align-items: center; gap: .4rem; font-size: .78rem; text-transform: none; letter-spacing: 0; color: var(--suave); }
+.sn-falas { font-size: .8rem; color: var(--metal); } .sn-falas q { display: block; margin: .1rem 0; }
+.sn-ok { margin: 0; padding: .5rem .65rem; border: 1px solid var(--fio); border-radius: 8px; font-size: .8rem; color: var(--metal); }
 .el-chips { display: flex; flex-wrap: wrap; gap: .35rem .75rem; }
 .el-chip { display: inline-flex; align-items: center; gap: .3rem; font-size: .82rem; text-transform: none; letter-spacing: 0; color: var(--texto); }
 .el-chip input { width: auto; }

@@ -13,6 +13,10 @@
 //   POST   /elenco/:id/amostra?s=&corte=   corpo = WAV cru (até 1 MB); guarda as 2 mais novas
 //   GET    /elenco/:id/amostra/:k       ouvir a amostra k (0 = mais nova)
 //   DELETE /elenco/:id/amostra/:k
+//   POST/GET/DELETE /elenco/:id/foto     foto do rosto (JPEG 256x256, só para o dono reconhecer; não vai à IA)
+//   GET    /elenco/sem-nome             vozes sem nome nos curtos (com áudio guardado), para o dono dizer quem é
+//   POST   /elenco/sem-nome             { corte_id, voz } -> "não sei quem é": a voz sai da lista
+//   POST   /elenco/:id/voz              { corte_id, voz } -> esta voz do curto é esta pessoa
 // Autoria: Claude (Opus 5.5), Lab Hub, 11/12/2026.
 import { db } from '../../lib/db.js';
 import { auditar } from '../../lib/audit.js';
@@ -20,6 +24,7 @@ import { arquivos, chaveDe, temDeposito } from '../../lib/arquivos.js';
 
 export const AMOSTRAS_MAX = 2;          // por pessoa
 const AMOSTRA_BYTES = 1024 * 1024;      // WAV 16 kHz mono de até ~30 s
+const FOTO_BYTES = 400 * 1024;          // JPEG 256x256 feito no navegador
 const PESSOAS_NO_AUDIO = 6;             // quantas pessoas mandam amostra junto com cada curto
 
 const lista = (x) => { try { const a = JSON.parse(x || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
@@ -87,9 +92,13 @@ function lerFicha(c) {
 
 export async function rotasElenco({ request, env, data, u, id, partes, metodo, json, agora }) {
   const CAMPOS = ['nome', 'apelidos', 'erros', 'quem_e', 'personagem', 'criadores'];
+  if (id === 'sem-nome') return await semNome({ request, env, data, u, metodo, json });
   if (!id && metodo === 'GET') {
     const l = (await db(env).all('SELECT * FROM cortex_elenco WHERE usuario_id = ? ORDER BY nome', u.id)).map(abrir);
-    for (const p of l) p.amostras = p.amostras.map((a) => ({ s: a.s, corte_id: a.corte_id, em: a.em }));   // a chave não sai do servidor
+    for (const p of l) {
+      p.amostras = p.amostras.map((a) => ({ s: a.s, corte_id: a.corte_id, em: a.em }));   // a chave não sai do servidor
+      p.tem_foto = !!p.foto_chave; delete p.foto_chave;
+    }
     return json({ elenco: l, deposito: temDeposito(env) });
   }
   if (!id && metodo === 'POST') {
@@ -142,6 +151,41 @@ export async function rotasElenco({ request, env, data, u, id, partes, metodo, j
     return json({ erro: 'método não permitido' }, 405);
   }
 
+  if (partes[2] === 'foto') {
+    if (!temDeposito(env)) return json({ erro: 'O depósito de arquivos (R2) não está ligado.' }, 503);
+    if (metodo === 'GET') {
+      const obj = atual.foto_chave && await arquivos(env).ler(atual.foto_chave);
+      if (!obj) return json({ erro: 'sem foto' }, 404);
+      return new Response(obj.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=86400' } });
+    }
+    if (metodo === 'POST') {
+      const bytes = new Uint8Array(await request.arrayBuffer());
+      if (bytes.length < 500 || bytes.length > FOTO_BYTES) return json({ erro: 'Foto vazia ou grande demais.' }, 413);
+      if (!(bytes[0] === 0xff && bytes[1] === 0xd8)) return json({ erro: 'A foto precisa ser JPEG.' }, 400);
+      const chave = chaveDe(u.id, `elenco${atual.id}`, 'rosto.jpg');
+      await arquivos(env).guardar(chave, bytes, { tipo: 'image/jpeg' });
+      await db(env).run('UPDATE cortex_elenco SET foto_chave = ?, foto_em = ?, atualizado_em = ? WHERE id = ?', chave, agora, agora, atual.id);
+      await auditar(env, { quem: u.email, acao: atual.foto_chave ? 'trocar-foto' : 'enviar-foto', entidade: 'cortex_elenco', entidade_id: atual.id, depois: { bytes: bytes.length }, ip: data.ip });
+      return json({ ok: true, foto_em: agora });
+    }
+    if (metodo === 'DELETE') {
+      await arquivos(env).apagar(atual.foto_chave);
+      await db(env).run('UPDATE cortex_elenco SET foto_chave = NULL, foto_em = NULL, atualizado_em = ? WHERE id = ?', agora, atual.id);
+      await auditar(env, { quem: u.email, acao: 'excluir-foto', entidade: 'cortex_elenco', entidade_id: atual.id, ip: data.ip });
+      return json({ ok: true });
+    }
+    return json({ erro: 'método não permitido' }, 405);
+  }
+
+  // Esta voz do curto é esta pessoa (lista de vozes sem nome ou gaveta).
+  if (partes[2] === 'voz' && metodo === 'POST') {
+    const corpo = await request.json().catch(() => ({}));
+    const r = await mudarVoz(env, u.id, Number(corpo.corte_id), String(corpo.voz || ''), (v) => ({ ...v, nome: atual.nome, certeza: 'dono', fora: undefined }));
+    if (r.erro) return json({ erro: r.erro }, r.status);
+    await auditar(env, { quem: u.email, acao: 'nomear-voz', entidade: 'cortex_cortes', entidade_id: Number(corpo.corte_id), depois: { voz: corpo.voz, pessoa: atual.nome }, ip: data.ip });
+    return json({ ok: true });
+  }
+
   if (metodo === 'PATCH') {
     const F = lerFicha(await request.json().catch(() => ({})));
     if (F.erro) return json({ erro: F.erro }, 400);
@@ -151,10 +195,53 @@ export async function rotasElenco({ request, env, data, u, id, partes, metodo, j
     return json({ ok: true });
   }
   if (metodo === 'DELETE') {
-    if (temDeposito(env)) for (const a of amostras) await arquivos(env).apagar(a.chave);
+    if (temDeposito(env)) { for (const a of amostras) await arquivos(env).apagar(a.chave); await arquivos(env).apagar(atual.foto_chave); }
     await db(env).run('DELETE FROM cortex_elenco WHERE id = ?', atual.id);
     await auditar(env, { quem: u.email, acao: 'excluir', entidade: 'cortex_elenco', entidade_id: atual.id, antes: { nome: atual.nome, amostras: amostras.length }, ip: data.ip });
     return json({ ok: true });
   }
   return json({ erro: 'método não permitido' }, 405);
+}
+
+// Muda uma voz do "Quem fala" de um curto do dono. `troca` recebe a voz e devolve a nova.
+async function mudarVoz(env, usuarioId, corteId, voz, troca) {
+  const c = corteId && await db(env).first("SELECT id, falantes FROM cortex_cortes WHERE id = ? AND usuario_id = ? AND tipo = 'curto'", corteId, usuarioId);
+  if (!c) return { erro: 'corte não encontrado', status: 404 };
+  let f = null; try { f = JSON.parse(c.falantes || 'null'); } catch { f = null; }
+  if (!f || !Array.isArray(f.vozes) || !f.vozes.some((v) => v.id === voz)) return { erro: 'Esta voz não existe mais no corte (separado de novo?).', status: 409 };
+  f.vozes = f.vozes.map((v) => (v.id === voz ? troca(v) : v));
+  await db(env).run('UPDATE cortex_cortes SET falantes = ? WHERE id = ?', JSON.stringify(f), c.id);
+  return { ok: true };
+}
+
+// Vozes sem nome nos curtos ainda em uso (com o áudio guardado, para ouvir): o que falta o dono
+// dizer quem é. "Não sei quem é" marca a voz (fora) e ela sai da lista, sem nome.
+async function semNome({ request, env, data, u, metodo, json }) {
+  if (metodo === 'POST') {
+    const corpo = await request.json().catch(() => ({}));
+    const r = await mudarVoz(env, u.id, Number(corpo.corte_id), String(corpo.voz || ''), (v) => ({ ...v, fora: true }));
+    if (r.erro) return json({ erro: r.erro }, r.status);
+    await auditar(env, { quem: u.email, acao: 'voz-desconhecida', entidade: 'cortex_cortes', entidade_id: Number(corpo.corte_id), depois: { voz: corpo.voz }, ip: data.ip });
+    return json({ ok: true });
+  }
+  if (metodo !== 'GET') return json({ erro: 'método não permitido' }, 405);
+  const cortes = await db(env).all(
+    `SELECT c.id, c.video_id, c.titulo, c.inicio_s, c.fim_s, c.falantes, c.estado, v.titulo AS video_titulo, v.canal
+       FROM cortex_cortes c JOIN cortex_videos v ON v.id = c.video_id
+      WHERE c.usuario_id = ? AND c.tipo = 'curto' AND c.estado <> 'descartado' AND c.voz_chave IS NOT NULL AND v.arquivado = 0
+        AND c.falantes LIKE '%"nome":""%'
+      ORDER BY c.id DESC LIMIT 60`, u.id);
+  const vozes = [];
+  for (const c of cortes) {
+    let f = null; try { f = JSON.parse(c.falantes || 'null'); } catch { f = null; }
+    if (!f || !Array.isArray(f.vozes)) continue;
+    for (const v of f.vozes) {
+      if (v.nome || v.criador || v.fora || v.id === 'jogo') continue;
+      const ls = (f.linhas || []).filter((l) => l.voz === v.id);
+      if (!ls.length) continue;
+      vozes.push({ corte: { id: c.id, video_id: c.video_id, titulo: c.titulo, inicio_s: c.inicio_s, fim_s: c.fim_s, falantes: c.falantes, estado: c.estado, video_titulo: c.video_titulo, canal: c.canal },
+        voz: v.id, como: v.como || '', falas: ls.length, exemplo: ls.slice(0, 3).map((l) => l.t) });
+    }
+  }
+  return json({ vozes });
 }

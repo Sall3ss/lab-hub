@@ -1056,3 +1056,20 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   palpite sem nome, título refeito com o Elenco), correções por canal (Coringa corrige, outro canal
   não), exclusões limpam o R2, tela no PC e celular sem erro (ouvir, amostra de pessoa existente e
   nova, editar, excluir amostra) e WAV recortado válido (9,3 s). Falta: medir o acerto com vozes reais.
+- 11/12 (pedido do dono: foto do rosto de cada um "para eu conseguir dizer quem é quem" e separar quem
+  tem ficha das vozes que aparecem sem nome). Migration **0038**: `cortex_elenco.foto_chave/foto_em`
+  e fichas iniciais **Gabe Peixe** (Gabe), **Brabox** e **Allan Stag** (Allan, Stag), ligadas ao LOUD
+  Coringa ("quem é" fica para o dono).
+  - Foto do rosto na ficha: o navegador recorta (arrastar + zoom, serve print da live) em JPEG
+    256x256 e só envia ao Salvar; R2 `<dono>/elencoN-rosto.jpg`; sai com a ficha. **A foto NÃO vai para
+    a IA** (rosto é dado biométrico e o Gemini não é feito para reconhecer pessoas; o reconhecimento
+    continua pela voz). Ela é para o DONO tocar no rosto certo.
+  - QUEM FALA na gaveta: os rostos do Elenco embaixo de cada voz (menos a do criador); tocar preenche o
+    nome (grava no "Salvar nomes e refazer textos").
+  - **👤 Vozes sem nome** (botão no Elenco; `GET/POST /elenco/sem-nome`, `POST /elenco/:id/voz`): vozes
+    sem nome dos curtos em andamento com áudio guardado; ouvir, tocar no rosto (grava o nome naquela voz
+    e, marcado por padrão, guarda a amostra de quem tem menos de 2) ou "Não sei quem é" (`fora: true`,
+    sai da lista). Os textos do curto não são refeitos sozinhos: "Abrir o curto" e refazer.
+  Testado local: rotas (não-JPEG recusado, chave da foto não sai na lista, voz que não existe = 409),
+  recorte salvo igual ao quadro, lista com nomear + amostra (PC) e "Não sei" (celular), rostos na
+  gaveta preenchendo o nome, excluir ficha apaga foto e amostras do R2, sem erro no PC e no celular.

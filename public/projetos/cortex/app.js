@@ -1240,6 +1240,9 @@
         return '<div class="qf-voz"><label class="qf-cr" title="Esta é a voz do criador"><input type="radio" name="qf-criador" value="' + esc(v.id) + '"' + (v.criador ? ' checked' : '') + '> criador</label>' +
           '<input class="qf-nome" data-voz="' + esc(v.id) + '" maxlength="40" value="' + esc(v.nome || '') + '" placeholder="Voz ' + esc(v.id.replace(/^v/, '')) + ' (sem nome = &quot;o amigo&quot;)">' +
           (v.como || v.certeza ? '<small>' + esc(v.como || '') + (v.certeza === 'media' ? ' · certeza média' : '') + '</small>' : '') +
+          (!v.criador && ELENCO.length ? '<div class="qf-rostos" aria-label="Quem é esta voz?">' + ELENCO.map(function (p) {
+            return '<button type="button" class="el-pessoa' + (v.nome === p.nome ? ' on' : '') + '" data-qf-pessoa="' + esc(v.id) + '" data-nome="' + esc(p.nome) + '" title="' + esc(p.nome) + '">' + rosto(p) + '<span>' + esc(p.nome) + '</span></button>';
+          }).join('') + '</div>' : '') +
           (temVoz ? '<div class="qf-voz-acoes"><button type="button" class="mini" data-qf-ouvir="' + esc(v.id) + '">▶ Ouvir</button>' +
             (v.criador ? '' : '<button type="button" class="mini" data-qf-amostra="' + esc(v.id) + '" title="Guarda uns segundos desta voz na ficha da pessoa (Elenco): a IA passa a reconhecer a voz nos próximos curtos">🎤 Amostra no Elenco</button>') + '</div>' : '') + '</div>';
       }).join('') + '</div>' +
@@ -1509,6 +1512,14 @@
             var bt = box.querySelector('#c-textos'); if (bt) bt.click();
           }).catch(function (e) { aviso(e.message, true); }).then(function () { qfS.disabled = false; });
         };
+        // 11/12: tocar no rosto preenche o nome da voz (grava no "Salvar nomes")
+        box.querySelectorAll('[data-qf-pessoa]').forEach(function (b) {
+          b.onclick = function () {
+            var inp = box.querySelector('.qf-nome[data-voz="' + b.dataset.qfPessoa + '"]'); if (!inp) return;
+            inp.value = b.dataset.nome;
+            b.parentNode.querySelectorAll('.el-pessoa').forEach(function (x) { x.classList.toggle('on', x === b); });
+          };
+        });
         // 11/12: ouvir cada voz e guardar a amostra no Elenco
         box.querySelectorAll('[data-qf-ouvir]').forEach(function (b) { b.onclick = function () { ouvirVoz(c, b.dataset.qfOuvir, b); }; });
         box.querySelectorAll('[data-qf-amostra]').forEach(function (b) {
@@ -2228,6 +2239,11 @@
   var ELENCO = [], ELENCO_R2 = true;
   function carregarElenco() { return api('/elenco').then(function (j) { ELENCO = j.elenco || []; ELENCO_R2 = j.deposito !== false; }).catch(function () { /* segue sem */ }); }
   carregarElenco();
+  function rosto(p) {
+    if (p.tem_foto) return '<img class="el-rosto" src="' + API + '/elenco/' + p.id + '/foto?v=' + encodeURIComponent(p.foto_em || '') + '" alt="" loading="lazy">';
+    var h = 0; String(p.nome).split('').forEach(function (ch) { h = (h * 31 + ch.charCodeAt(0)) % 360; });
+    return '<span class="el-rosto el-ini" style="background:hsl(' + h + ',45%,32%)" aria-hidden="true">' + esc(String(p.nome).charAt(0).toUpperCase()) + '</span>';
+  }
   function pessoaPorNome(nome) {
     var k = chaveCanal(nome); if (!k) return null;
     return ELENCO.find(function (p) { return [p.nome].concat(p.apelidos || []).some(function (n) { return chaveCanal(n) === k; }); }) || null;
@@ -2237,7 +2253,7 @@
     var nomeCriador = function (id) { var c = CRIADORES.find(function (x) { return x.id === id; }); return c ? c.nome : null; };
     var lista = ELENCO.map(function (x) {
       var com = (x.criadores || []).map(nomeCriador).filter(Boolean);
-      return '<div class="crd"><div class="crd-cab"><b>' + esc(x.nome) + '</b><span>' + (com.length ? 'com ' + esc(com.join(', ')) : 'todos os criadores') + '</span></div>' +
+      return '<div class="crd"><div class="crd-cab">' + rosto(x) + '<b>' + esc(x.nome) + '</b><span>' + (com.length ? 'com ' + esc(com.join(', ')) : 'todos os criadores') + '</span></div>' +
         (x.quem_e || x.personagem ? '<div class="crd-det">' + esc(x.quem_e || '') + (x.personagem ? (x.quem_e ? ' · ' : '') + 'RP: ' + esc(x.personagem) : '') + '</div>' : '') +
         ((x.apelidos || []).length || (x.erros || []).length ? '<div class="crd-det">' + ((x.apelidos || []).length ? 'chamada de: ' + esc(x.apelidos.join(', ')) : '') +
           ((x.erros || []).length ? ((x.apelidos || []).length ? ' · ' : '') + 'corrige: ' + esc(x.erros.join(', ')) : '') + '</div>' : '') +
@@ -2255,6 +2271,7 @@
     abrirGaveta('Elenco',
       '<p style="margin:0;color:var(--metal);font-size:.84rem">Quem aparece nas lives. A IA escreve o nome <b>como está aqui</b> nos títulos e legendas, entende os apelidos e, com a amostra de voz, reconhece a pessoa no "Quem fala" mesmo quando ninguém diz o nome.</p>' +
       (ELENCO_R2 ? '' : '<p class="tit-duvida">⚠ O depósito de arquivos (R2) não está ligado: as fichas valem, mas não dá para guardar amostra de voz.</p>') +
+      '<div class="fora-acoes"><button type="button" class="btn btn-fino" id="el-sem-nome">👤 Vozes sem nome</button></div>' +
       '<div class="crds">' + lista + '</div>' +
       '<form class="bloco" id="f-el" novalidate><b class="pub-tit">' + (p ? 'EDITAR ' + esc(p.nome).toUpperCase() : 'NOVA PESSOA') + '</b>' +
       '<div class="dupla"><label class="campo"><span>Nome <small>(como sai no título)</small></span><input name="nome" maxlength="40" value="' + esc(v.nome) + '" placeholder="Tainá"></label>' +
@@ -2262,6 +2279,12 @@
       '<label class="campo"><span>Como a transcrição erra o nome <small>(vira correção automática; vírgula)</small></span><input name="erros" maxlength="300" autocapitalize="off" value="' + esc((v.erros || []).join(', ')) + '" placeholder="tai na, taina"></label>' +
       '<div class="dupla"><label class="campo"><span>Quem é</span><input name="quem_e" maxlength="160" value="' + esc(v.quem_e || '') + '" placeholder="namorada do Coringa, também é streamer"></label>' +
       '<label class="campo"><span>Personagem no RP <small>(se tiver)</small></span><input name="personagem" maxlength="60" value="' + esc(v.personagem || '') + '"></label></div>' +
+      '<div class="campo"><span>Foto do rosto <small>(só para você reconhecer; não vai para a IA)</small></span>' +
+        '<div class="el-foto"><div class="el-quadro" id="el-quadro">' + (p && p.tem_foto ? rosto(p) : '<span class="el-vazio">sem foto</span>') + '</div>' +
+        '<div class="el-foto-ctl"><label class="btn btn-fino el-arq">Escolher imagem<input type="file" id="el-arq" accept="image/*" hidden></label>' +
+        '<label class="el-zoom" hidden>Zoom <input type="range" id="el-zoom" min="1" max="5" step="0.05" value="1"></label>' +
+        '<small id="el-foto-dica">Pode ser um print da live: depois arraste e dê zoom até o rosto encher o quadro.</small>' +
+        (p && p.tem_foto ? '<button type="button" class="btn btn-fino btn-perigo" id="el-tirar">Remover foto</button>' : '') + '</div></div></div>' +
       (CRIADORES.length ? '<div class="campo"><span>Aparece com <small>(nenhum marcado = todos os criadores)</small></span><div class="el-chips">' + chips + '</div></div>' : '') +
       '<p class="msg-form" id="el-msg"></p><div class="acoes"><button class="btn btn-cor" type="submit">' + (p ? 'Salvar' : 'Cadastrar') + '</button>' +
       (p ? '<button class="btn btn-fino" type="button" id="el-novo">Cancelar edição</button>' : '<button class="btn btn-fino" type="button" id="el-fechar">Fechar</button>') + '</div></form>',
@@ -2291,6 +2314,57 @@
             });
           };
         });
+        box.querySelector('#el-sem-nome').onclick = function () { abrirSemNome(); };
+        // foto: recorte quadrado (arrastar + zoom) feito no navegador; só sobe ao Salvar
+        var foto = { img: null, zoom: 1, x: 0, y: 0, tirar: false };
+        var quadro = box.querySelector('#el-quadro'), zoom = box.querySelector('#el-zoom');
+        var desenhar = function () {
+          var im = foto.img; if (!im) return;
+          var L = quadro.clientWidth, base = L / Math.min(im.width, im.height), e = base * foto.zoom;
+          var w = im.width * e, h = im.height * e;
+          foto.x = Math.min(0, Math.max(L - w, foto.x)); foto.y = Math.min(0, Math.max(L - h, foto.y));
+          quadro.style.backgroundImage = 'url(' + foto.url + ')'; quadro.style.backgroundSize = w + 'px ' + h + 'px';
+          quadro.style.backgroundPosition = foto.x + 'px ' + foto.y + 'px';
+        };
+        box.querySelector('#el-arq').onchange = function () {
+          var arq = this.files && this.files[0]; if (!arq) return;
+          var url = URL.createObjectURL(arq), im = new Image();
+          im.onload = function () {
+            if (foto.url) URL.revokeObjectURL(foto.url);
+            foto.img = im; foto.url = url; foto.zoom = 1; zoom.value = 1; foto.tirar = false;
+            var L = quadro.clientWidth, e = L / Math.min(im.width, im.height);
+            foto.x = (L - im.width * e) / 2; foto.y = (L - im.height * e) / 2;
+            quadro.innerHTML = ''; quadro.classList.add('mexe'); zoom.parentNode.hidden = false; desenhar();
+          };
+          im.onerror = function () { URL.revokeObjectURL(url); aviso('Não deu para abrir esta imagem.', true); };
+          im.src = url;
+        };
+        zoom.oninput = function () {
+          var L = quadro.clientWidth, z0 = foto.zoom, z1 = Number(zoom.value), cx = L / 2;
+          foto.x = cx - (cx - foto.x) * z1 / z0; foto.y = cx - (cx - foto.y) * z1 / z0; foto.zoom = z1; desenhar();
+        };
+        var arr = null;
+        quadro.addEventListener('pointerdown', function (e) { if (!foto.img) return; arr = { x: e.clientX, y: e.clientY }; quadro.setPointerCapture(e.pointerId); });
+        quadro.addEventListener('pointermove', function (e) { if (!arr) return; foto.x += e.clientX - arr.x; foto.y += e.clientY - arr.y; arr = { x: e.clientX, y: e.clientY }; desenhar(); });
+        quadro.addEventListener('pointerup', function () { arr = null; });
+        quadro.addEventListener('pointercancel', function () { arr = null; });
+        var bt = box.querySelector('#el-tirar');
+        if (bt) bt.onclick = function () { foto.tirar = true; foto.img = null; quadro.style.backgroundImage = ''; quadro.classList.remove('mexe'); quadro.innerHTML = '<span class="el-vazio">sem foto (ao salvar)</span>'; bt.hidden = true; };
+        var fotoPronta = function () {
+          if (!foto.img) return Promise.resolve(null);
+          var L = quadro.clientWidth, k = 256 / L, cv = document.createElement('canvas'); cv.width = cv.height = 256;
+          var e = L / Math.min(foto.img.width, foto.img.height) * foto.zoom;
+          cv.getContext('2d').drawImage(foto.img, foto.x * k, foto.y * k, foto.img.width * e * k, foto.img.height * e * k);
+          return new Promise(function (ok) { cv.toBlob(ok, 'image/jpeg', 0.86); });
+        };
+        var salvarFoto = function (pid) {
+          if (foto.tirar) return api('/elenco/' + pid + '/foto', { metodo: 'DELETE' });
+          return fotoPronta().then(function (blob) {
+            if (!blob) return null;
+            return fetch(API + '/elenco/' + pid + '/foto', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'image/jpeg' }, body: blob })
+              .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.erro || 'A ficha foi salva, mas a foto não.'); }); });
+          });
+        };
         var bn = box.querySelector('#el-novo'); if (bn) bn.onclick = function () { abrirElenco(); };
         var bf = box.querySelector('#el-fechar'); if (bf) bf.onclick = fecharGaveta;
         f.onsubmit = function (ev) {
@@ -2299,11 +2373,68 @@
           var corpo = { nome: f.nome.value, apelidos: f.apelidos.value.split(','), erros: f.erros.value.split(','), quem_e: f.quem_e.value, personagem: f.personagem.value,
             criadores: Array.prototype.map.call(f.querySelectorAll('[name=criadores]:checked'), function (i) { return Number(i.value); }) };
           var b = f.querySelector('[type=submit]'); b.disabled = true; msg.textContent = '';
-          api(p ? '/elenco/' + p.id : '/elenco', { metodo: p ? 'PATCH' : 'POST', corpo: corpo }).then(carregarElenco).then(function () {
+          api(p ? '/elenco/' + p.id : '/elenco', { metodo: p ? 'PATCH' : 'POST', corpo: corpo }).then(function (j) { return salvarFoto(p ? p.id : j.id); }).then(carregarElenco).then(function () {
             aviso(p ? 'Ficha salva.' : 'Pessoa cadastrada no Elenco.'); abrirElenco();
           }).catch(function (e) { b.disabled = false; msg.textContent = e.message; msg.className = 'msg-form erro'; });
         };
       });
+  }
+  // Vozes sem nome nos curtos (com o áudio guardado): ouvir e tocar no rosto de quem é.
+  function abrirSemNome() {
+    abrirGaveta('Vozes sem nome', '<p class="carregando">Carregando…</p>', function () {});
+    Promise.all([api('/elenco/sem-nome'), carregarElenco()]).then(function (r) {
+      var itens = r[0].vozes || [];
+      var pessoas = ELENCO.map(function (p) {
+        return '<button type="button" class="el-pessoa" data-sn-p="IDX:' + p.id + '" title="' + esc(p.nome) + '">' + rosto(p) + '<span>' + esc(p.nome) + '</span></button>';
+      }).join('');
+      abrirGaveta('Vozes sem nome',
+        '<p style="margin:0;color:var(--metal);font-size:.84rem">Vozes que a IA separou mas não soube quem é. Ouça e toque no rosto de quem fala. Se não souber, toque em "Não sei quem é" e a voz sai da lista. Para alguém novo, cadastre no <b>Elenco</b> primeiro.</p>' +
+        '<label class="el-chip"><input type="checkbox" id="sn-amostra" checked> guardar a voz como amostra (de quem ainda tem menos de 2)</label>' +
+        '<div class="fora-acoes"><button type="button" class="btn btn-fino" id="sn-elenco">‹ Voltar ao Elenco</button></div>' +
+        (itens.length ? itens.map(function (it, k) {
+          return '<div class="crd sn" data-sn="' + k + '"><div class="crd-cab"><b>' + esc(it.corte.titulo || 'Curto') + '</b><span>' + esc(it.corte.video_titulo || '') + '</span></div>' +
+            '<div class="crd-det">Voz ' + esc(it.voz.replace(/^v/, '')) + ' · ' + it.falas + (it.falas === 1 ? ' fala' : ' falas') + (it.como ? ' · ' + esc(it.como) : '') + '</div>' +
+            '<div class="sn-falas">' + it.exemplo.map(function (t) { return '<q>' + esc(t) + '</q>'; }).join(' ') + '</div>' +
+            '<div class="qf-rostos">' + pessoas.replace(/IDX/g, k) + '</div>' +
+            '<div class="fora-acoes"><button type="button" class="mini" data-sn-ouvir="' + k + '">▶ Ouvir</button>' +
+            '<button type="button" class="mini" data-sn-fora="' + k + '">Não sei quem é</button>' +
+            '<button type="button" class="mini" data-sn-abrir="' + k + '">Abrir o curto</button></div></div>';
+        }).join('') : '<p class="col-vazia">Nenhuma voz sem nome nos curtos em andamento. (Só entram curtos separados a partir de hoje, que têm o áudio guardado.)</p>'),
+        function (box) {
+          box.querySelector('#sn-elenco').onclick = function () { abrirElenco(); };
+          var some = function (k, txt) { var el = box.querySelector('[data-sn="' + k + '"]'); if (el) el.outerHTML = '<p class="sn-ok">' + txt + '</p>'; };
+          box.querySelectorAll('[data-sn-ouvir]').forEach(function (b) { b.onclick = function () { var it = itens[b.dataset.snOuvir]; ouvirVoz(it.corte, it.voz, b); }; });
+          box.querySelectorAll('[data-sn-abrir]').forEach(function (b) {
+            b.onclick = function () {
+              var it = itens[b.dataset.snAbrir]; fecharGaveta(); detalhe = null;   // recarrega: o nome da voz pode ter mudado aqui
+              selecionar(it.corte.video_id).then(function () { var c = detalhe && detalhe.cortes.find(function (x) { return x.id === it.corte.id; }); if (c) formCorte(c); });
+            };
+          });
+          box.querySelectorAll('[data-sn-fora]').forEach(function (b) {
+            b.onclick = function () {
+              var k = b.dataset.snFora, it = itens[k]; b.disabled = true;
+              api('/elenco/sem-nome', { metodo: 'POST', corpo: { corte_id: it.corte.id, voz: it.voz } })
+                .then(function () { some(k, 'Voz ' + esc(it.voz.replace(/^v/, '')) + ' de "' + esc(it.corte.titulo || 'curto') + '" fica sem nome.'); })
+                .catch(function (e) { b.disabled = false; aviso(e.message, true); });
+            };
+          });
+          box.querySelectorAll('[data-sn-p]').forEach(function (b) {
+            b.onclick = function () {
+              var q = b.dataset.snP.split(':'), it = itens[q[0]], p = ELENCO.find(function (x) { return x.id === Number(q[1]); });
+              b.disabled = true;
+              api('/elenco/' + p.id + '/voz', { metodo: 'POST', corpo: { corte_id: it.corte.id, voz: it.voz } }).then(function () {
+                var f = lerFalantes(it.corte); if (f) { f.vozes.forEach(function (v) { if (v.id === it.voz) v.nome = p.nome; }); it.corte.falantes = JSON.stringify(f); }
+                var guarda = box.querySelector('#sn-amostra').checked && (p.amostras || []).length < 2;
+                some(q[0], '✓ ' + esc(p.nome) + ' em "' + esc(it.corte.titulo || 'curto') + '". Para o título usar o nome, abra o curto e toque em "Salvar nomes e refazer textos".');
+                if (guarda) amostraNoElenco(it.corte, it.voz, p.nome, b);
+              }).catch(function (e) { b.disabled = false; aviso(e.message, true); });
+            };
+          });
+        });
+    }).catch(function (e) {
+      abrirGaveta('Vozes sem nome', '<p class="tit-duvida">' + esc(e.message) + '</p><div class="fora-acoes"><button type="button" class="btn btn-fino" id="sn-de-novo">Tentar de novo</button></div>',
+        function (box) { box.querySelector('#sn-de-novo').onclick = abrirSemNome; });
+    });
   }
   $('btn-elenco').addEventListener('click', function () { carregarElenco().then(function () { abrirElenco(); }); });
 
