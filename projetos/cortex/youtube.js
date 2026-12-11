@@ -99,10 +99,14 @@ export function textosYoutube(corte, video, modelo) {
 
 export async function configYoutube(env, usuarioId) {
   const c = await db(env).first(`SELECT privacidade, modelo_descricao, modelo_descricao_longo, abertura_logo_chave, abertura_logo_largura,
-                                        abertura_logo_altura, abertura_logo_em, assinatura_shorts, anim_logo, anim_trans, anim_titulo, atualizado_em FROM cortex_youtube WHERE usuario_id = ?`, usuarioId);
+                                        abertura_logo_altura, abertura_logo_em, assinatura_shorts, anim_logo, anim_trans, anim_titulo,
+                                        agendar, agenda_longos_h, agenda_shorts_h, agenda_ini, agenda_fim, atualizado_em FROM cortex_youtube WHERE usuario_id = ?`, usuarioId);
   return { privacidade: (c && c.privacidade) || 'private', modelo_descricao: (c && c.modelo_descricao) || null,
     modelo_descricao_longo: (c && c.modelo_descricao_longo) || null,
     assinatura_shorts: c ? (c.assinatura_shorts === 0 ? 0 : 1) : 1,     // 04/12: assinatura do canal nos Shorts
+    // 11/12: publicações espaçadas (agendadas pelo YouTube)
+    agenda: { ligada: !!(c && c.agendar), longos_h: (c && c.agenda_longos_h) || 12, shorts_h: (c && c.agenda_shorts_h) || 3,
+      ini: c && c.agenda_ini != null ? c.agenda_ini : 11, fim: c && c.agenda_fim != null ? c.agenda_fim : 22 },
     // 05/12: animação (peças escolhidas separadamente)
     // 09/12: sem linha (usuário novo, ex.: um amigo) = sem animação: as peças têm a logo NoClipz dentro
     animacao: c ? { logo: c.anim_logo || 'nenhuma', trans: c.anim_trans || 'nenhuma', titulo: c.anim_titulo || 'nenhuma' }
@@ -110,6 +114,13 @@ export async function configYoutube(env, usuarioId) {
     // 04/12: logo do cartão de abertura dos longos (outra, não a dos Shorts)
     logo_abertura: c && c.abertura_logo_chave ? { largura: c.abertura_logo_largura, altura: c.abertura_logo_altura, em: c.abertura_logo_em } : null,
     atualizado_em: c ? c.atualizado_em : null };
+}
+// 11/12: próximo horário dentro da janela de publicação (horas de Brasília, UTC-3, sem horário de verão).
+export function proximoHorario(ms, ini, fim) {
+  const BR = 3 * 3600000, d = new Date(ms - BR), h = d.getUTCHours() + d.getUTCMinutes() / 60;
+  if (h < ini) d.setUTCHours(ini, 0, 0, 0);
+  else if (h >= fim) { d.setUTCDate(d.getUTCDate() + 1); d.setUTCHours(ini, 0, 0, 0); }
+  return d.getTime() + BR;
 }
 // 05/12 (pedido do dono): o PC anota no corte tudo que deu errado ("abertura FALHOU", "animação
 // FALHOU", "legenda FALHOU"...). Vídeo com falha NÃO sobe sozinho: o dono vê o alerta antes de ir ao ar.
@@ -211,16 +222,28 @@ export async function rotasYoutube({ request, env, data, u, id, metodo, json, ag
       if (!ANIMACOES.includes(v)) return json({ erro: 'Animação inválida.' }, 400);
       an[k] = v;
     }
+    // 11/12: agenda (horas inteiras; janela em horário de Brasília)
+    const ag = { ...antes.agenda };
+    if (corpo.agenda) {
+      const h = (x, a, b, pad) => { const n = Math.round(Number(x)); return Number.isFinite(n) ? Math.min(b, Math.max(a, n)) : pad; };
+      ag.ligada = !!corpo.agenda.ligada;
+      ag.longos_h = h(corpo.agenda.longos_h, 1, 72, ag.longos_h); ag.shorts_h = h(corpo.agenda.shorts_h, 1, 48, ag.shorts_h);
+      ag.ini = h(corpo.agenda.ini, 0, 23, ag.ini); ag.fim = h(corpo.agenda.fim, 1, 24, ag.fim);
+      if (ag.fim <= ag.ini) return json({ erro: 'O horário de publicação precisa terminar depois de começar.' }, 400);
+    }
     await db(env).run(
-      `INSERT INTO cortex_youtube (usuario_id, privacidade, modelo_descricao, modelo_descricao_longo, assinatura_shorts, anim_logo, anim_trans, anim_titulo, atualizado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO cortex_youtube (usuario_id, privacidade, modelo_descricao, modelo_descricao_longo, assinatura_shorts, anim_logo, anim_trans, anim_titulo,
+                                   agendar, agenda_longos_h, agenda_shorts_h, agenda_ini, agenda_fim, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (usuario_id) DO UPDATE SET privacidade = excluded.privacidade, modelo_descricao = excluded.modelo_descricao,
          modelo_descricao_longo = excluded.modelo_descricao_longo, assinatura_shorts = excluded.assinatura_shorts,
-         anim_logo = excluded.anim_logo, anim_trans = excluded.anim_trans, anim_titulo = excluded.anim_titulo, atualizado_em = excluded.atualizado_em`,
-      u.id, priv, modelo, modeloLongo, assin, an.logo, an.trans, an.titulo, agora);
+         anim_logo = excluded.anim_logo, anim_trans = excluded.anim_trans, anim_titulo = excluded.anim_titulo,
+         agendar = excluded.agendar, agenda_longos_h = excluded.agenda_longos_h, agenda_shorts_h = excluded.agenda_shorts_h,
+         agenda_ini = excluded.agenda_ini, agenda_fim = excluded.agenda_fim, atualizado_em = excluded.atualizado_em`,
+      u.id, priv, modelo, modeloLongo, assin, an.logo, an.trans, an.titulo, ag.ligada ? 1 : 0, ag.longos_h, ag.shorts_h, ag.ini, ag.fim, agora);
     await auditar(env, { quem: u.email, acao: 'config-youtube', entidade: 'cortex_youtube', entidade_id: u.id,
       antes: { privacidade: antes.privacidade, modelo_descricao: antes.modelo_descricao, modelo_descricao_longo: antes.modelo_descricao_longo },
-      depois: { privacidade: priv, modelo_descricao: modelo, modelo_descricao_longo: modeloLongo, assinatura_shorts: assin, animacao: an }, ip: data.ip });
+      depois: { privacidade: priv, modelo_descricao: modelo, modelo_descricao_longo: modeloLongo, assinatura_shorts: assin, animacao: an, agenda: ag }, ip: data.ip });
     return json({ ok: true });
   }
 
@@ -271,18 +294,37 @@ export async function rotasYoutube({ request, env, data, u, id, metodo, json, ag
       if (motivo) ficaram.push({ id: c.id, motivo }); else ok.push({ c, ag });
     }
     for (const n of ids) if (!cortes.some((c) => c.id === n)) ficaram.push({ id: n, motivo: 'corte não encontrado' });
+    // 11/12 (YouTube Studio: vídeos demais no mesmo dia dividem a atenção): agendado = sobe já, como
+    // privado com data marcada, espaçado por tipo e só dentro do horário escolhido.
+    const agendar = corpo.agendar === undefined ? cfg.agenda.ligada : !!corpo.agendar;
+    const quando = {};
+    if (agendar && ok.length) {
+      const ultimo = {};
+      for (const tipo of ['curto', 'longo']) {
+        const r = await db(env).first(`SELECT MAX(COALESCE(youtube_publicar_em, youtube_em)) AS m FROM cortex_cortes
+          WHERE usuario_id = ? AND tipo = ? AND youtube_estado IN ('fila', 'enviando', 'enviado')`, u.id, tipo);
+        ultimo[tipo] = r && r.m ? Date.parse(r.m) : 0;
+      }
+      for (const { c } of ok.slice().sort((a, b) => a.c.id - b.c.id)) {
+        const passo = (c.tipo === 'longo' ? cfg.agenda.longos_h : cfg.agenda.shorts_h) * 3600000;
+        const t = proximoHorario(Math.max(Date.now() + 30 * 60000, ultimo[c.tipo] ? ultimo[c.tipo] + passo : 0), cfg.agenda.ini, cfg.agenda.fim);
+        quando[c.id] = new Date(t).toISOString(); ultimo[c.tipo] = t;
+      }
+    }
     if (ok.length) {
       await db(env).batch(ok.flatMap(({ c, ag }) => [
         [`DELETE FROM cortex_tarefas WHERE corte_id = ? AND tipo = 'enviar_youtube' AND estado IN ('falhou', 'feita')`, [c.id]],
         [`INSERT INTO cortex_tarefas (usuario_id, tipo, video_id, corte_id, agente_alvo, criada_em, atualizada_em)
           VALUES (?, 'enviar_youtube', ?, ?, ?, ?, ?)`, [u.id, c.video_id, c.id, ag.id, agora, agora]],
-        [`UPDATE cortex_cortes SET youtube_estado = 'fila', youtube_privacidade = ?, youtube_erro = NULL WHERE id = ?`, [priv, c.id]],
+        // agendado vai como privado (exigência do YouTube para publishAt) e vira público na hora marcada
+        [`UPDATE cortex_cortes SET youtube_estado = 'fila', youtube_privacidade = ?, youtube_publicar_em = ?, youtube_erro = NULL WHERE id = ?`,
+          [quando[c.id] ? 'private' : priv, quando[c.id] || null, c.id]],
       ]));
       await auditar(env, { quem: u.email, acao: 'enviar-youtube', entidade: 'cortex_cortes', entidade_id: ok.map((x) => x.c.id).join(',').slice(0, 200),
         depois: { privacidade: priv, pcs: [...new Set(ok.map((x) => x.ag.nome))],
           ...(forcar && problemasDoVideo(ok[0].c.qualidade).length ? { enviado_com_problema: problemasDoVideo(ok[0].c.qualidade) } : {}) }, ip: data.ip });
     }
-    return json({ ok: true, na_fila: ok.length, ficaram });
+    return json({ ok: true, na_fila: ok.length, ficaram, agendados: Object.keys(quando).map((k) => ({ id: Number(k), quando: quando[k] })) });
   }
 
   if (id === 'cancelar' || id === 'desvincular') {
@@ -293,7 +335,7 @@ export async function rotasYoutube({ request, env, data, u, id, metodo, json, ag
       if (pega) return json({ erro: 'O PC já está enviando este Short. Espere terminar (depois, se quiser, apague no YouTube Studio).' }, 409);
       await db(env).batch([
         ["DELETE FROM cortex_tarefas WHERE corte_id = ? AND tipo = 'enviar_youtube' AND estado IN ('pendente', 'pega', 'falhou')", [c.id]],
-        ['UPDATE cortex_cortes SET youtube_estado = CASE WHEN youtube_id IS NULL THEN NULL ELSE \'enviado\' END, youtube_erro = NULL WHERE id = ?', [c.id]],
+        ['UPDATE cortex_cortes SET youtube_estado = CASE WHEN youtube_id IS NULL THEN NULL ELSE \'enviado\' END, youtube_publicar_em = CASE WHEN youtube_id IS NULL THEN NULL ELSE youtube_publicar_em END, youtube_erro = NULL WHERE id = ?', [c.id]],
       ]);
       await auditar(env, { quem: u.email, acao: 'cancelar-youtube', entidade: 'cortex_cortes', entidade_id: c.id, antes: { youtube_estado: c.youtube_estado }, ip: data.ip });
       return json({ ok: true });
@@ -306,7 +348,7 @@ export async function rotasYoutube({ request, env, data, u, id, metodo, json, ag
     lista = [...new Set([...lista, c.youtube_id])].slice(-20);
     // 25/11: desvincular é para enviar de novo, então o corte volta de Publicado para a Edição.
     const est = await db(env).first('SELECT estado FROM cortex_cortes WHERE id = ?', c.id);
-    await db(env).run(`UPDATE cortex_cortes SET youtube_id = NULL, youtube_estado = NULL, youtube_erro = NULL, youtube_em = NULL, youtube_antigos = ?,
+    await db(env).run(`UPDATE cortex_cortes SET youtube_id = NULL, youtube_estado = NULL, youtube_erro = NULL, youtube_em = NULL, youtube_publicar_em = NULL, youtube_antigos = ?,
                         estado = CASE WHEN estado = 'publicado' THEN 'edicao' ELSE estado END, atualizado_em = ? WHERE id = ?`,
       JSON.stringify(lista), new Date().toISOString(), c.id);
     await auditar(env, { quem: u.email, acao: 'desvincular-youtube', entidade: 'cortex_cortes', entidade_id: c.id,

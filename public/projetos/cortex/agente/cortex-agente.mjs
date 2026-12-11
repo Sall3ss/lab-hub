@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const VERSAO = '3.7.0';
+const VERSAO = '3.8.0';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ARQ_CONFIG = join(AQUI, 'config.json');
 const ARQ_LOG = join(AQUI, 'agente.log');
@@ -1148,7 +1148,8 @@ async function gerarAbertura(cfg, t, caminho, c, pasta) {
   }
 }
 async function gerarAberturaCom(cfg, t, caminho, c, pasta, an) {
-  const A = c.abertura, CARTAO = 3;
+  // 3.8.0 (11/12, YouTube Studio: média de 14 s num longo): cartão mais curto, o corte começa antes
+  const A = c.abertura, CARTAO = 2.5;
   const f = await formatoDe(caminho);
   if (!f.v) throw new Error('o arquivo não tem vídeo');
   if (f.v.codec_name !== 'h264') throw new Error(`o vídeo veio em ${CODECS[f.v.codec_name] || f.v.codec_name}; a abertura só emenda em H.264`);
@@ -2031,7 +2032,11 @@ async function enviarYoutube(cfg, t) {
       headers: { 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-length': String(tamanho), 'x-upload-content-type': 'video/mp4' },
       body: JSON.stringify({
         snippet: { title: e.titulo, description: e.descricao, tags: e.tags, categoryId: '20', defaultLanguage: 'pt-BR', defaultAudioLanguage: 'pt-BR' },
-        status: { privacyStatus: e.privacidade || 'private', selfDeclaredMadeForKids: false, embeddable: true },
+        // 3.8.0 (11/12): agendado = privado com publishAt (o YouTube publica sozinho na hora marcada);
+        // se o envio atrasou e a hora já passou, publica 15 min depois de subir
+        status: e.publicar_em
+          ? { privacyStatus: 'private', publishAt: new Date(Math.max(Date.parse(e.publicar_em), Date.now() + 15 * 60000)).toISOString(), selfDeclaredMadeForKids: false, embeddable: true }
+          : { privacyStatus: e.privacidade || 'private', selfDeclaredMadeForKids: false, embeddable: true },
       }),
     });
     if (!r.ok) throw await erroDaApi(r);

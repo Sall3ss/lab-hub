@@ -949,3 +949,22 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   - Testado: agente 3.7.0 real (ffmpeg real, áudio de 16 s = 64 KB), Gemini de mentira; vozes e
     falas gravadas, pedido de textos com as marcas, título refeito sozinho; gaveta no PC e celular,
     renomear voz e refazer.
+- 11/12 (recomendação do YouTube Studio trazida pelo dono: 7 longos + 3 Shorts em ~24 h dividiram a
+  atenção; títulos no mesmo molde "CORINGA ... NO JAPÃO"; um longo com CTR 11,8% teve média de 14 s
+  assistidos). Agente **3.8.0**, migration **0034**:
+  - **Agenda espaçada** (desligada por padrão; liga em ▲ YouTube › "Espaçar as publicações"): o
+    envio sobe já como privado com `status.publishAt`; o painel calcula o próximo horário por tipo
+    (longos a cada X h, Shorts a cada Y h, contando também o último já enviado/agendado) dentro da
+    janela (horário de Brasília, padrão 11h-22h; `proximoHorario`). Caixa "Agendar" na gaveta e no
+    envio em lote; cartão "▶ Agendado · vai ao ar dd/mm hh:mm". Se o envio atrasar e a hora passar,
+    o agente marca 15 min depois. Agente < 3.8.0 não pega envio agendado.
+  - Títulos: regra "VARIEDADE NO CANAL" (não repetir estrutura/começo/final dos títulos recentes;
+    nada de final genérico de lugar/evento; o elemento único: atração, valor, objeto, fala, reação;
+    não repetir o texto da thumbnail) + a IA recebe os 25 títulos recentes do MESMO canal em outras
+    lives (roteiro, longos e "Refazer textos").
+  - Longos: "OS PRIMEIROS 30 SEGUNDOS" (entrar já no momento que o título promete; começo morno =
+    começar no primeiro momento forte) e "GANCHO DO LONGO" = o trecho exato que o título promete
+    (ele abre o vídeo antes do cartão). Cartão da abertura de 3 s para 2,5 s.
+  - Testado: horários na janela (madrugada -> 11h, depois das 22h -> dia seguinte), envio de 2
+    longos + 1 Short (2º longo pulou para o dia seguinte), agente 3.8.0 real mandando privado +
+    publishAt ao YouTube de mentira, cartão e configuração no PC e celular.

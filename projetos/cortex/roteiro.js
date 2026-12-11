@@ -73,6 +73,13 @@ destaque, curiosidade sem inventar nem exagerar.
   acontecimento, reconhecimento da personalidade e o público. "porque_titulo" = o motivo em uma frase.
 - Cortes da mesma live (a lista vem no pedido): cada título traz o diferencial DESTE corte, com
   gancho e estrutura diferentes dos outros.
+- VARIEDADE NO CANAL (11/12, recomendação do YouTube Studio ao canal: os títulos recentes repetiam o
+  mesmo molde, "CORINGA ... NO JAPÃO", e no feed ficavam parecidos demais). Olhe os TÍTULOS
+  RECENTES DO CANAL (vêm no pedido): não repita a estrutura, o começo nem o final deles. Nada de
+  final genérico de lugar ou evento ("no Japão", "no desafio do Japão", "no parque mais insano"):
+  troque pelo elemento ÚNICO deste corte - o nome da atração ou do lugar, o valor da conta, o
+  objeto, o que a pessoa disse, a reação específica. O título também não repete o texto da
+  thumbnail.
 - Short: um acontecimento só, título que funciona sem ter visto a live. Longo: a atividade ou
   acontecimento principal da experiência, sem virar lista de assuntos.
 
@@ -103,7 +110,7 @@ destaque, curiosidade sem inventar nem exagerar.
    Camada 3 ASSUNTO: os participantes (outros streamers presentes ou citados, os PARTICIPANTES EXTRAS
    informados), jogos, memes e o tema central da cena, em termos que um espectador digitaria na busca.
 
-6. THUMBNAIL ("thumbnail"): direção curta que COMPLEMENTA o título (não repete a frase): expressão
+6. THUMBNAIL ("thumbnail"): direção curta que COMPLEMENTA o título (o texto da imagem NUNCA repete o título): expressão
    forte e natural, rosto do criador em destaque, elementos do acontecimento, no máximo 2 ou 3
    pontos focais, texto opcional de poucas palavras.
 
@@ -480,7 +487,9 @@ async function escolherLongos(env, video, assuntos, ini, dur) {
   const longosJa = outros.filter((c) => c.tipo === 'longo');
   const linhas = assuntos.map((a) => `[${hms(a.i)} - ${hms(a.f)}] (força ${a.forca}) ${a.a}`).join('\n');
   const picosSom = await picosDe(env, video.id, ini, Math.ceil(dur) + 1, 25);
-  const pedido = `${cabecalho(video)}
+  // 11/12: títulos recentes do canal (outras lives), para o longo não repetir o molde
+  const recentes = (await titulosDaLive(env, video.id, -1)).split('TÍTULOS RECENTES DO CANAL')[1];
+  const pedido = `${cabecalho(video)}${recentes ? '\nTÍTULOS RECENTES DO CANAL' + recentes : ''}
 ${ini > 0 ? `Parte analisada: de ${hms(ini)} a ${hms(dur)} (o começo do vídeo ficou de fora, de propósito).` : `Duração total: ${hms(dur)}.`}
 
 Abaixo está o mapa de assuntos ${ini > 0 ? 'dessa parte' : 'do vídeo inteiro'} (já resumido por trechos).
@@ -493,6 +502,13 @@ RETENÇÃO NO LONGO (o que faz o YouTube recomendar um vídeo horizontal):
 - O primeiro minuto decide se a pessoa fica. O longo COMEÇA num assunto forte (força alta), de
   preferência já no meio da ação ou num conflito; nunca em começo de live, cumprimento, leitura
   de chat, espera, carregamento, fila ou organização.
+- OS PRIMEIROS 30 SEGUNDOS (11/12, YouTube Studio do canal: um longo com boa taxa de clique teve
+  média de só 14 s assistidos - quem clicou saiu logo no começo): depois da abertura, o longo já
+  entra no momento de tensão ou curiosidade que o título promete, ou a poucos segundos dele. Se o
+  começo do assunto é morno, comece mais tarde, no primeiro momento forte (o contexto vem da fala).
+- GANCHO DO LONGO ("gancho_inicio"/"gancho_fim", 5 a 8 s): é o trecho exato que o TÍTULO promete
+  (a reação, a revelação, o susto). Ele abre o vídeo antes do cartão: tem que bater com o título,
+  senão quem clicou sente que não era aquilo e sai.
 - O meio não pode ter "barriga": evite longo com vários minutos seguidos de assuntos fracos
   (força abaixo de 40). Prefira o bloco com mais picos (momentos fortes listados abaixo) e com a
   força média mais alta.
@@ -571,10 +587,18 @@ Canal: ${v.canal || '(desconhecido)'} · Plataforma: ${v.plataforma}` +
 async function titulosDaLive(env, videoId, menos) {
   // 21/11: com a categoria e o acontecimento, para a IA variar o tipo e não repetir o mesmo momento.
   const l = await db(env).all("SELECT inicio_s, fim_s, titulo, motivo, categoria, acontecimento FROM cortex_cortes WHERE video_id = ? AND estado <> 'descartado' AND id <> ? ORDER BY inicio_s LIMIT 40", videoId, menos || 0);
-  return l.length ? '\nOutros cortes desta live (não repita o acontecimento, o gancho nem a estrutura do título):\n' +
+  // 11/12 (YouTube Studio): títulos recentes do MESMO canal em outras lives (ex.: a viagem ao Japão
+  // inteira), para não repetir o molde entre vídeos que aparecem juntos no feed.
+  const r = await db(env).all(
+    `SELECT c.titulo FROM cortex_cortes c JOIN cortex_videos v ON v.id = c.video_id
+      WHERE c.video_id <> ? AND c.estado IN ('edicao', 'publicado') AND v.usuario_id = (SELECT usuario_id FROM cortex_videos WHERE id = ?)
+        AND COALESCE(v.canal, '') = (SELECT COALESCE(canal, '') FROM cortex_videos WHERE id = ?)
+      ORDER BY c.atualizado_em DESC LIMIT 25`, videoId, videoId, videoId);
+  return (l.length ? '\nOutros cortes desta live (não repita o acontecimento, o gancho nem a estrutura do título):\n' +
     l.map((x) => `- [${hms(x.inicio_s)} - ${hms(x.fim_s)}]${x.categoria ? ' ' + x.categoria.toUpperCase() : ''} · ${x.titulo}` +
       (x.acontecimento ? ' · acontecimento: ' + String(x.acontecimento).slice(0, 160) : '') +
-      (x.motivo ? ' · gancho: ' + String(x.motivo).slice(0, 140) : '')).join('\n') : '';
+      (x.motivo ? ' · gancho: ' + String(x.motivo).slice(0, 140) : '')).join('\n') : '') +
+    (r.length ? '\nTÍTULOS RECENTES DO CANAL, de outras lives (NÃO repita a estrutura, o começo nem o final deles):\n' + r.map((x) => '- ' + x.titulo).join('\n') : '');
 }
 // 21/11 (novo padrão editorial): mapa de assuntos da live INTEIRA, que o roteiro já resumiu por
 // trechos (cortex_roteiro_partes). Dá o contexto de antes e depois sem reler a transcrição toda.

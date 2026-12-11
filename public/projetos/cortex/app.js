@@ -1629,6 +1629,7 @@
   function linkYT(c) { return c.tipo === 'longo' ? 'https://youtu.be/' + encodeURIComponent(c.youtube_id) : 'https://youtube.com/shorts/' + encodeURIComponent(c.youtube_id); }
   function linhaYT(c) {
     if (c.tipo !== 'curto' && c.tipo !== 'longo') return '';
+    if (c.youtube_id && c.youtube_publicar_em && Date.parse(c.youtube_publicar_em) > Date.now()) return '<div class="c-yt ok" title="ID ' + esc(c.youtube_id) + '">▶ Agendado · vai ao ar ' + esc(quandoTxt(c.youtube_publicar_em)) + '</div>';
     if (c.youtube_id) return '<div class="c-yt ok" title="ID ' + esc(c.youtube_id) + '">▶ No YouTube · ' + esc((PRIV[c.youtube_privacidade] || 'enviado').toLowerCase()) + '</div>';
     if (c.youtube_estado === 'enviando' && c.youtube_progresso) return '<div class="c-yt">▲ ' + esc(c.youtube_progresso) + '</div>';
     if (filaPerdida(c)) return '<div class="c-yt erro">⚠ O envio perdeu a vez na fila: envie de novo</div>';
@@ -1685,10 +1686,17 @@
   }
   function resultadoEnvio(r) {
     var txt = r.na_fila ? r.na_fila + (r.na_fila === 1 ? ' vídeo foi' : ' vídeos foram') + ' para a fila de envio do PC.' : 'Nenhum vídeo foi para a fila.';
+    if (r.agendados && r.agendados.length) txt += ' Vão ao ar sozinhos: ' + r.agendados.map(function (a) { return quandoTxt(a.quando); }).join(', ') + '.';
     if (r.ficaram && r.ficaram.length) txt += ' ' + r.ficaram.length + ' ficou' + (r.ficaram.length > 1 ? 'aram' : '') + ' de fora: ' + r.ficaram.slice(0, 3).map(function (f) { return f.motivo; }).join('; ') + (r.ficaram.length > 3 ? '…' : '') + '.';
     return txt;
   }
-  function enviarYT(ids, priv, forcar) { return api('/youtube/enviar', { metodo: 'POST', corpo: { ids: ids, privacidade: priv, forcar: !!forcar } }); }
+  function enviarYT(ids, priv, forcar, agendar) { return api('/youtube/enviar', { metodo: 'POST', corpo: { ids: ids, privacidade: priv, forcar: !!forcar, agendar: agendar } }); }
+  // 11/12: agendamento espaçado (o YouTube publica sozinho na hora marcada)
+  function quandoTxt(iso) { var d = new Date(iso); return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+  function caixaAgendar(id, cfg) {
+    return '<label class="ab-liga"><input type="checkbox" id="' + id + '"' + (cfg.agenda && cfg.agenda.ligada ? ' checked' : '') + '> <span><b>Agendar</b>: sobe já como privado e o YouTube publica sozinho, espaçado (longos a cada ' +
+      (cfg.agenda ? cfg.agenda.longos_h : 12) + ' h, Shorts a cada ' + (cfg.agenda ? cfg.agenda.shorts_h : 3) + ' h, das ' + (cfg.agenda ? cfg.agenda.ini : 11) + 'h às ' + (cfg.agenda ? cfg.agenda.fim : 22) + 'h)</span></label>';
+  }
 
   // Botão do cartão: um Short, com a privacidade padrão (confirma antes).
   function enviarUmYT(id, botao) {
@@ -1696,7 +1704,7 @@
     cfgYoutube().then(function (cfg) {
       var ok = cfg.pcs.filter(function (p) { return p.youtube_canal; });
       var c = estado.cortes.find(function (x) { return x.id === id; }) || {}, pcArq = pcDoArquivoCli(c), falta = avisoPcYT(cfg, [c]);
-      return confirmar('Enviar este ' + nomeTipo(c) + ' ao YouTube como ' + PRIV[cfg.privacidade].toUpperCase() + '?' +
+      return confirmar('Enviar este ' + nomeTipo(c) + ' ao YouTube ' + (cfg.agenda && cfg.agenda.ligada ? 'AGENDADO (sobe privado e o YouTube publica sozinho no próximo horário livre)?' : 'como ' + PRIV[cfg.privacidade].toUpperCase() + '?') +
         (!ok.length ? ' Atenção: nenhum PC está conectado ao YouTube ainda; o envio espera na fila (veja ▲ YouTube no topo).'
           : falta || ' Quem envia é o PC ' + (pcArq || 'que tem o arquivo') + ' (canal "' + ok[0].youtube_canal + '").'), 'Enviar').then(function (sim) {
         if (!sim) { botao.disabled = false; return; }
@@ -1720,7 +1728,7 @@
           comProblema.slice(0, 4).map(function (c) { return esc((c.titulo || '').slice(0, 40)) + ' (' + esc(problemasYT(c)[0].replace(/:.*$/, '')) + ')'; }).join(', ') +
           '. Abra o corte para ver o que houve.</p>' : '') +
         (lista.length ? '<div class="campo"><span>Privacidade</span>' + escolhaPriv('lote-priv', cfg.privacidade) +
-          '<small class="dica-layout">Privado: só você vê; revise no YouTube Studio e publique de lá.</small></div>' +
+          '<small class="dica-layout">Privado: só você vê; revise no YouTube Studio e publique de lá.</small></div>' + caixaAgendar('lote-agendar', cfg) +
           '<div class="volta-lista">' + nomes.map(function (n, g) {
             return '<div class="volta-grupo"><label class="volta-cab"><input type="checkbox" data-grupo-todo="' + g + '" checked> <b>' + esc(n) + '</b> <span>' + grupos[n].length + '</span></label>' +
               grupos[n].map(function (c) {
@@ -1753,7 +1761,7 @@
           confirmar('Enviar ' + ids.length + (ids.length === 1 ? ' vídeo' : ' vídeos') + ' ao YouTube como ' + PRIV[p].toUpperCase() + '? O PC envia um por vez (a cota grátis do YouTube é de cerca de 100 envios por dia).', 'Enviar').then(function (sim) {
             if (!sim) return;
             ok.disabled = true;
-            enviarYT(ids, p).then(function (r) { fecharGaveta(); alertaQuadro(resultadoEnvio(r)); carregar(); })
+            enviarYT(ids, p, false, box.querySelector('#lote-agendar') && box.querySelector('#lote-agendar').checked).then(function (r) { fecharGaveta(); alertaQuadro(resultadoEnvio(r)); carregar(); })
               .catch(function (e) { var m = box.querySelector('#lote-msg'); m.textContent = e.message; m.className = 'msg-form erro'; contar(); });
           });
         };
@@ -1769,11 +1777,12 @@
   function ligarBlocoYT(box, c) {
     var el = box.querySelector('#yt-corpo'); if (!el) return;
     var q = estado.cortes.find(function (x) { return x.id === c.id; }) || {};
-    ['youtube_progresso', 'tem_arquivo', 'youtube_alvo', 'youtube_tem_tarefa'].forEach(function (k) { if (q[k] != null) c[k] = q[k]; });
+    ['youtube_progresso', 'tem_arquivo', 'youtube_alvo', 'youtube_tem_tarefa', 'youtube_publicar_em'].forEach(function (k) { if (q[k] != null) c[k] = q[k]; });
     cfgYoutube().then(function (cfg) {
       var h = '';
       if (c.youtube_id) {
-        h = '<p class="leg-msg">▶ Enviado como <b>' + esc((PRIV[c.youtube_privacidade] || '?').toLowerCase()) + '</b>' + (c.youtube_em ? ' em ' + esc(data(c.youtube_em)) : '') + '. Revise e publique pelo YouTube Studio.</p>' +
+        h = '<p class="leg-msg">▶ Enviado como <b>' + esc((PRIV[c.youtube_privacidade] || '?').toLowerCase()) + '</b>' + (c.youtube_em ? ' em ' + esc(data(c.youtube_em)) : '') +
+          (c.youtube_publicar_em ? '. <b>Agendado: vai ao ar sozinho em ' + esc(quandoTxt(c.youtube_publicar_em)) + '</b> (dá para mudar no Studio).' : '. Revise e publique pelo YouTube Studio.') + '</p>' +
           '<div class="fora-acoes"><a class="btn btn-cor" href="https://studio.youtube.com/video/' + encodeURIComponent(c.youtube_id) + '/edit" target="_blank" rel="noopener">Abrir no Studio ↗</a>' +
           '<a class="btn btn-fino" href="' + linkYT(c) + '" target="_blank" rel="noopener">Ver o ' + nomeTipo(c) + ' ↗</a>' +
           '<button type="button" class="btn btn-fino" id="yt-desv" title="Para enviar de novo (ex.: depois de Baixar de novo)">Desvincular</button></div>';
@@ -1785,12 +1794,12 @@
         h = '<div class="yt-alerta"><b>⚠ Este vídeo saiu com problema e não vai ao YouTube automaticamente</b><ul>' +
           problemasYT(c).map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' +
           '<small>O melhor é corrigir e usar <b>Baixar de novo</b>. Se você abriu o arquivo e ele está bom assim, dá para enviar mesmo assim.</small></div>' +
-          '<div class="campo"><span>Privacidade</span>' + escolhaPriv('yt-priv', cfg.privacidade) + '</div>' +
+          '<div class="campo"><span>Privacidade</span>' + escolhaPriv('yt-priv', cfg.privacidade) + '</div>' + caixaAgendar('yt-agendar', cfg) +
           '<div class="fora-acoes"><button type="button" class="btn btn-perigo btn-fino" id="yt-forcar">Conferi o arquivo: enviar mesmo assim</button></div>';
       } else if (podeEnviarYT(c)) {
         h = (c.youtube_estado === 'erro' ? '<p class="leg-msg erro">O último envio falhou: ' + esc(c.youtube_erro || '') + '</p>' : '') +
           (filaPerdida(c) ? '<p class="leg-msg erro">Este vídeo estava marcado "na fila", mas o pedido de envio se perdeu (nenhum PC ia enviá-lo). Envie de novo: o mesmo vídeo não sobe duas vezes.</p>' : '') +
-          '<div class="campo"><span>Privacidade</span>' + escolhaPriv('yt-priv', cfg.privacidade) + '</div>' +
+          '<div class="campo"><span>Privacidade</span>' + escolhaPriv('yt-priv', cfg.privacidade) + '</div>' + caixaAgendar('yt-agendar', cfg) +
           '<div class="fora-acoes"><button type="button" class="btn btn-cor" id="yt-enviar">▲ Enviar ao YouTube</button></div>';
       } else {
         h = '<p class="leg-msg">' + (c.estado === 'publicado' ? 'Marcado como publicado (enviado por fora do Cortex).' : (c.tipo === 'longo' ? 'Para enviar, o PC precisa ter baixado este longo.' : 'Para enviar, o PC precisa ter baixado o vertical deste Short.')) + '</p>';
@@ -1808,10 +1817,11 @@
       var be = el.querySelector('#yt-enviar');
       if (be) be.onclick = function () {
         var p = priv();
-        confirmar('Enviar este ' + nomeTipo(c) + ' ao YouTube como ' + PRIV[p].toUpperCase() + '?', 'Enviar').then(function (sim) {
+        var agd = el.querySelector('#yt-agendar') && el.querySelector('#yt-agendar').checked;
+        confirmar('Enviar este ' + nomeTipo(c) + ' ao YouTube ' + (agd ? 'AGENDADO (o YouTube publica sozinho no próximo horário livre)?' : 'como ' + PRIV[p].toUpperCase() + '?'), 'Enviar').then(function (sim) {
           if (!sim) return;
           be.disabled = true;
-          enviarYT([c.id], p).then(function (r) {
+          enviarYT([c.id], p, false, agd).then(function (r) {
             if (!r.na_fila) { be.disabled = false; falha(new Error(resultadoEnvio(r))); return; }
             aviso(resultadoEnvio(r)); c.youtube_estado = 'fila'; c.youtube_erro = null; carregar(); ligarBlocoYT(box, c);
           }).catch(function (e) { be.disabled = false; falha(e); });
@@ -1823,7 +1833,7 @@
         confirmar('Enviar mesmo com problema (' + problemasYT(c).join('; ') + ')? Só confirme se você abriu o arquivo e ele está bom. Vai como ' + PRIV[p].toUpperCase() + '.', 'Enviar mesmo assim').then(function (sim) {
           if (!sim) return;
           bf.disabled = true;
-          enviarYT([c.id], p, true).then(function (r) {
+          enviarYT([c.id], p, true, el.querySelector('#yt-agendar') && el.querySelector('#yt-agendar').checked).then(function (r) {
             if (!r.na_fila) { bf.disabled = false; falha(new Error(resultadoEnvio(r))); return; }
             aviso(resultadoEnvio(r)); c.youtube_estado = 'fila'; c.youtube_erro = null; carregar(); ligarBlocoYT(box, c);
           }).catch(function (e) { bf.disabled = false; falha(e); });
@@ -1915,6 +1925,14 @@
           selAnim('anim-trans', 'Transição do gancho (longos)', cfg.animacao.trans, 'Sem transição') +
           selAnim('anim-titulo', 'Entrada do título', cfg.animacao.titulo, 'Título simples') + '</div>' +
           '<small class="dica-layout">Grafite (escolhida): carimbo com respingos, faixa preta e letras creme, tinta escorrendo. Recorte: lâmina e faixa roxa. Neon: pisca e acende. Dá para misturar. Vale para os próximos downloads.</small></div>' +
+        // 11/12 (YouTube Studio: vídeos demais no mesmo dia dividem a atenção do público)
+        '<div class="campo agenda-cfg"><span>Espaçar as publicações</span>' +
+          '<label class="ab-liga"><input type="checkbox" id="ag-ligada"' + (cfg.agenda.ligada ? ' checked' : '') + '> <span>Agendar por padrão: o vídeo sobe já como privado e o YouTube publica sozinho no próximo horário livre</span></label>' +
+          '<div class="anim-esc"><label class="anim-item"><span>Longos: um a cada (horas)</span><input type="number" id="ag-longos" min="1" max="72" value="' + cfg.agenda.longos_h + '"></label>' +
+          '<label class="anim-item"><span>Shorts: um a cada (horas)</span><input type="number" id="ag-shorts" min="1" max="48" value="' + cfg.agenda.shorts_h + '"></label>' +
+          '<label class="anim-item"><span>Publicar das (hora)</span><input type="number" id="ag-ini" min="0" max="23" value="' + cfg.agenda.ini + '"></label>' +
+          '<label class="anim-item"><span>até as (hora)</span><input type="number" id="ag-fim" min="1" max="24" value="' + cfg.agenda.fim + '"></label></div>' +
+          '<small class="dica-layout">Horário de Brasília. O Studio recomendou algumas horas ou um dia entre longos da mesma viagem. Dá para mudar a data de cada vídeo no YouTube Studio.</small></div>' +
         '<div class="yt-marcas"><span>Inserir no campo onde está o cursor:</span>' + cfg.marcadores.map(function (k) {
           return '<button type="button" class="mini" data-marca="' + k + '" title="' + esc(MARCA_TXT[k] || '') + '">{{' + k + '}}</button>';
         }).join('') + '</div>' +
@@ -1971,7 +1989,9 @@
             ev.preventDefault();
             var btn = f.querySelector('[type=submit]'); btn.disabled = true; msg.textContent = '';
             api('/youtube', { metodo: 'PUT', corpo: { privacidade: priv(), modelo_descricao: ta.value, modelo_descricao_longo: taL.value, assinatura_shorts: box.querySelector('#cfg-assin').checked,
-              animacao: { logo: box.querySelector('#anim-logo').value, trans: box.querySelector('#anim-trans').value, titulo: box.querySelector('#anim-titulo').value } } }).then(function () {
+              animacao: { logo: box.querySelector('#anim-logo').value, trans: box.querySelector('#anim-trans').value, titulo: box.querySelector('#anim-titulo').value },
+              agenda: { ligada: box.querySelector('#ag-ligada').checked, longos_h: box.querySelector('#ag-longos').value, shorts_h: box.querySelector('#ag-shorts').value,
+                ini: box.querySelector('#ag-ini').value, fim: box.querySelector('#ag-fim').value } } }).then(function () {
               aviso('Configuração do YouTube salva.'); fecharGaveta();
             }).catch(function (e) { btn.disabled = false; msg.textContent = e.message; msg.className = 'msg-form erro'; });
           };

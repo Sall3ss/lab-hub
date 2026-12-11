@@ -540,3 +540,6 @@ button.voltar { background: none; font: inherit; cursor: pointer; }   /* 09/12: 
 .qf-nome { background: #08090b; color: var(--texto); border: 1px solid var(--fio); border-radius: 6px; padding: .45rem .55rem; font: inherit; min-width: 0; }
 .qf-linhas summary { cursor: pointer; font-size: .8rem; color: var(--metal); }
 .qf-linhas p { margin: .25rem 0; font-size: .8rem; line-height: 1.4; } .qf-linhas p span { font: .72rem var(--mono); color: var(--suave); }
+
+/* 11/12: agenda de publicação */
+.anim-item input[type=number] { width: 100%; background: #08090b; color: var(--texto); border: 1px solid var(--fio); border-radius: 6px; padding: .5rem .6rem; font: inherit; }

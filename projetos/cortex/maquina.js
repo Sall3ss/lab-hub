@@ -35,7 +35,7 @@ import { textosYoutube, configYoutube, modeloDoTipo, pcDoArquivo } from './youtu
 import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from './correcoes.js';
 import { colarNaFala, separarPartes } from './fala.js';
 
-export const AGENTE_VERSAO = '3.7.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
+export const AGENTE_VERSAO = '3.8.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
 // 22/11 (dono: "bem devagar da Entrada até o Roteiro IA"): a fila do PC era por ordem de
 // chegada, então um vídeo novo esperava TODOS os downloads aprovados antes (cada curto hoje é
 // download + legenda + vertical + logo), e o roteiro voltava para o fim da fila depois do texto.
@@ -52,6 +52,7 @@ const VERSAO_VERTICAL = [2, 0, 0];      // 19/11: curto com layout vertical 9:16
 const VERSAO_FICHA = [1, 9, 0];         // 18/11: ficha .txt de corte "sem baixar"; o agente velho BAIXARIA o video
 const VERSAO_QUADROS = [2, 1, 0];
 const VERSAO_LEGENDA = [2, 4, 0];      // 19/11: legenda do curto revisada no painel antes de baixar      // 19/11: foto de cada curto (cena + previa do vertical)
+const VERSAO_AGENDA = [3, 8, 0];       // 11/12: envio ao YouTube agendado (publishAt)
 const VERSAO_VOZES = [3, 7, 0];        // 10/12: quem fala em cada curto (áudio -> Gemini)
 const VERSAO_ABERTURA = [3, 4, 0];     // 04/12: abertura automática dos longos
 const VERSAO_INTEIRO = [3, 2, 0];      // 27/11: layout "Horizontal inteiro" (vídeo todo no meio do vertical)
@@ -175,6 +176,10 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
       semTrecho += ` AND NOT (tipo = 'baixar_corte' AND EXISTS (SELECT 1 FROM cortex_cortes c
         WHERE c.id = corte_id AND c.tipo = 'longo' AND c.abertura = 1 AND c.baixar_fora = 0))`;
     }
+    // 11/12: envio agendado só a 3.8.0+ (a velha subiria privado sem data, calada)
+    if (!versaoMin(ag.versao, VERSAO_AGENDA)) {
+      semTrecho += ` AND NOT (tipo = 'enviar_youtube' AND EXISTS (SELECT 1 FROM cortex_cortes c WHERE c.id = corte_id AND c.youtube_publicar_em IS NOT NULL))`;
+    }
     // 27/11: "Horizontal inteiro" só a 3.2.0+ (a velha esticaria o quadro todo para 9:16).
     if (!versaoMin(ag.versao, VERSAO_INTEIRO)) {
       semTrecho += ` AND NOT (tipo = 'baixar_corte' AND EXISTS (SELECT 1 FROM cortex_cortes c JOIN cortex_videos v ON v.id = c.video_id
@@ -271,12 +276,13 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
       // arquivo neste PC e os IDs que o dono desvinculou (o registro local não vale para eles).
       let envio;
       if (t.tipo === 'enviar_youtube' && corte) {
-        const extra = await db(env).first('SELECT youtube_id, youtube_privacidade, youtube_antigos FROM cortex_cortes WHERE id = ?', corte.id);
+        const extra = await db(env).first('SELECT youtube_id, youtube_privacidade, youtube_antigos, youtube_publicar_em FROM cortex_cortes WHERE id = ?', corte.id);
         const cfg = await configYoutube(env, ag.usuario_id);
         const pc = pcDoArquivo(corte.arquivo_local);
         let antigos = []; try { antigos = JSON.parse(extra.youtube_antigos || '[]'); } catch { antigos = []; }
         envio = { ...textosYoutube(corte, video, modeloDoTipo(cfg, corte.tipo)), privacidade: extra.youtube_privacidade || cfg.privacidade,
-          arquivo: pc ? pc.caminho : null, ja_enviado: extra.youtube_id || null, ignorar: antigos };
+          arquivo: pc ? pc.caminho : null, ja_enviado: extra.youtube_id || null, ignorar: antigos,
+          publicar_em: extra.youtube_publicar_em || null };   // 11/12 (3.8.0): sobe privado com data marcada
         await db(env).run("UPDATE cortex_cortes SET youtube_estado = 'enviando', youtube_erro = NULL WHERE id = ?", corte.id);
       }
       // pasta: a escolhida no painel vale ja neste download (sem esperar o proximo "oi").
