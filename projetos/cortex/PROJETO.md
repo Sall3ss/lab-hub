@@ -977,3 +977,13 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   cartão "⚠ o título só chega aos X" (longo com gancho a mais de 60 s) e na gaveta "Começar perto do
   gancho" (só preenche os campos; na Edição, depois "Baixar de novo"). Testado: 3 casos de `perto`,
   cartão e gaveta no PC e celular.
+- 11/12 (pedido do dono: longos com mais "cara do canal" e edição dinâmica; os prontos ficam como
+  estão e ele usa os botões; os próximos já saem com tudo). Migration **0035** (sons, marca d'água,
+  "curta e se inscreva", corte do "sem sinal" - liga/desliga em `cortex_youtube`), agente **3.9.0**:
+  - **Sons da edição**: efeitos gerados por código (sem direitos de terceiros) em
+    `public/projetos/cortex/sons/` - whoosh (transição gancho -> cartão), impacto (logo cai), pop
+    (assinatura dos Shorts), ding (curta e se inscreva). O dono pode trocar cada um pelo seu
+    (`cortex_sons`, R2; ▲ YouTube › Sons da edição: ouvir, usar o meu, voltar ao do Cortex). O agente
+    baixa uma vez (`obterSom`) e mistura com `amix normalize=0` na mesma passada (abertura dos longos
+    e vertical dos Shorts); corte sem áudio não leva som. Medido: whoosh -6 dB na troca (gancho -21),
+    impacto -4,6 dB no cartão (silêncio -91), pop -4 dB no Short.

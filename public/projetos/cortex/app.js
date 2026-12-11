@@ -1902,6 +1902,41 @@
       Object.keys(ANIM_NOMES).map(function (k) { return '<option value="' + k + '"' + (valor === k ? ' selected' : '') + '>' + ANIM_NOMES[k] + '</option>'; }).join('') +
       '<option value="nenhuma"' + (valor === 'nenhuma' ? ' selected' : '') + '>' + nenhuma + '</option></select></label>';
   }
+  // 11/12: biblioteca de sons - um por lugar da edição; ouvir, trocar pelo seu, voltar ao do Cortex
+  var LUGARES_SOM = { transicao: ['Transição do gancho (longos)', 'whoosh'], logo: ['Entrada da logo (longos)', 'impacto'],
+    assinatura: ['Assinatura dos Shorts', 'pop'], like: ['Curta e se inscreva (longos)', 'ding'] };
+  function blocoSons(cfg) {
+    return Object.keys(LUGARES_SOM).map(function (k) {
+      var meu = cfg.sons_meus && cfg.sons_meus[k];
+      var src = meu ? API + '/youtube/som?lugar=' + k + '&v=' + encodeURIComponent(meu.em) : '/projetos/cortex/sons/' + LUGARES_SOM[k][1] + '.ogg';
+      return '<div class="som"><div class="som-cab"><b>' + LUGARES_SOM[k][0] + '</b><span>' + (meu ? 'seu som: ' + esc(meu.nome || '') : 'som do Cortex (' + LUGARES_SOM[k][1] + ')') + '</span></div>' +
+        '<audio controls preload="none" src="' + src + '"></audio>' +
+        '<div class="fora-acoes"><label class="btn btn-fino">' + (meu ? 'Trocar' : 'Usar o meu') + '<input type="file" accept="audio/ogg,audio/mpeg,audio/wav,.ogg,.mp3,.wav" data-som="' + k + '" hidden></label>' +
+        (meu ? '<button type="button" class="btn btn-fino btn-perigo" data-som-exc="' + k + '">Voltar ao do Cortex</button>' : '') + '</div></div>';
+    }).join('');
+  }
+  function ligarSons(box, cfg) {
+    var lista = box.querySelector('#sons-lista'); if (!lista) return;
+    function redesenhar() { cfgYoutube().then(function (c2) { cfg.sons_meus = c2.sons_meus; lista.innerHTML = blocoSons(cfg); ligarSons(box, cfg); }); }
+    lista.querySelectorAll('[data-som]').forEach(function (inp) {
+      inp.onchange = function () {
+        var arq = this.files[0], k = this.dataset.som; this.value = '';
+        if (!arq) return;
+        if (arq.size > 1.5 * 1024 * 1024) { aviso('O som precisa ter até 1,5 MB (efeito curto).', true); return; }
+        fetch(API + '/youtube/som?lugar=' + k + '&nome=' + encodeURIComponent(arq.name), { method: 'PUT', credentials: 'same-origin', body: arq })
+          .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.erro || 'Não consegui enviar o som.'); }); })
+          .then(function () { aviso('Som salvo: vale para as próximas edições.'); redesenhar(); }).catch(function (e) { aviso(e.message, true); });
+      };
+    });
+    lista.querySelectorAll('[data-som-exc]').forEach(function (b) {
+      b.onclick = function () {
+        confirmar('Voltar ao som do Cortex neste lugar? O seu som é apagado.', 'Voltar ao do Cortex').then(function (sim) {
+          if (!sim) return;
+          api('/youtube/som?lugar=' + b.dataset.somExc, { metodo: 'DELETE' }).then(function () { aviso('Voltou ao som do Cortex.'); redesenhar(); }).catch(function (e) { aviso(e.message, true); });
+        });
+      };
+    });
+  }
   function abrirYoutube() {
     cfgYoutube().then(function (cfg) {
       var modelo = cfg.modelo_descricao || cfg.modelo_padrao, modeloLongo = cfg.modelo_descricao_longo || cfg.modelo_padrao;
@@ -1958,6 +1993,11 @@
         '<div class="passo"><h3><i>▶</i>Logo da abertura (longos e assinatura dos Shorts)</h3>' +
         '<p class="dica-layout" style="margin:0 0 .5rem">Longos: o PC grava no começo ~8 s do gancho (sem texto por cima) e um cartão de 3 s com o título sobre o vídeo desfocado, esta logo e uma linha de contexto. Shorts: esta logo e o título nos primeiros 2,5 s (se a assinatura estiver ligada acima). Liga, desliga e o contexto ficam na gaveta de cada corte.</p>' +
         '<div id="ab-logo">' + blocoLogo() + '</div></div>' +
+        // 11/12: sons da edição (os do Cortex, gerados por código, ou os enviados pelo dono)
+        '<div class="passo"><h3><i>♪</i>Sons da edição</h3>' +
+          '<label class="ab-liga"><input type="checkbox" id="sons-ligados"' + (cfg.edicao.sons ? ' checked' : '') + '> <span>Efeitos sonoros na abertura dos longos e na assinatura dos Shorts (salva com o botão Salvar acima)</span></label>' +
+          '<div id="sons-lista">' + blocoSons(cfg) + '</div>' +
+          '<small class="dica-layout">Os sons do Cortex foram gerados por código (sem direitos de terceiros). Se trocar por um de banco gratuito, prefira os com licença de uso comercial. Efeito curto: até 1,5 MB, em OGG, MP3 ou WAV.</small></div>' +
         '<div class="passo"><h3><i>▲</i>PCs e o YouTube</h3>' + (pcs ? '<div class="pcs">' + pcs + '</div>' : '<p>Nenhum PC conectado ao Cortex.</p>') + '</div>' +
         '<details class="passo yt-passos"><summary><h3 style="display:inline"><i>?</i>Conectar um PC ao YouTube (uma vez)</h3></summary>' +
         '<p><b>1. Google Cloud</b> (na sua conta pessoal, em <a href="https://console.cloud.google.com" target="_blank" rel="noopener">console.cloud.google.com</a>): crie um projeto só para isto (ex.: cortex-youtube) e ative a <b>YouTube Data API v3</b>.</p>' +
@@ -1972,6 +2012,7 @@
           var f = box.querySelector('#f-yt'), ta = box.querySelector('#yt-modelo'), taL = box.querySelector('#yt-modelo-longo'), msg = box.querySelector('#cfg-msg');
           var priv = ligarPriv(box.querySelector('#cfg-priv'));
           var ultimo = ta;
+          ligarSons(box, cfg);
           function previa(campo, tipo, alvo) {
             var t = null, el = box.querySelector(alvo);
             return function () {
@@ -2002,6 +2043,7 @@
             var btn = f.querySelector('[type=submit]'); btn.disabled = true; msg.textContent = '';
             api('/youtube', { metodo: 'PUT', corpo: { privacidade: priv(), modelo_descricao: ta.value, modelo_descricao_longo: taL.value, assinatura_shorts: box.querySelector('#cfg-assin').checked,
               animacao: { logo: box.querySelector('#anim-logo').value, trans: box.querySelector('#anim-trans').value, titulo: box.querySelector('#anim-titulo').value },
+              edicao: { sons: box.querySelector('#sons-ligados').checked },
               agenda: { ligada: box.querySelector('#ag-ligada').checked, longos_h: box.querySelector('#ag-longos').value, shorts_h: box.querySelector('#ag-shorts').value,
                 ini: box.querySelector('#ag-ini').value, fim: box.querySelector('#ag-fim').value } } }).then(function () {
               aviso('Configuração do YouTube salva.'); fecharGaveta();

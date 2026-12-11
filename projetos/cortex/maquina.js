@@ -31,11 +31,11 @@ import { passoRoteiro } from './roteiro.js';
 import { separarVozes } from './vozes.js';
 import { receberFoto, receberExtras, MAX_FOTO } from './cena.js';
 import { arquivos, temDeposito } from '../../lib/arquivos.js';
-import { textosYoutube, configYoutube, modeloDoTipo, pcDoArquivo } from './youtube.js';
+import { textosYoutube, configYoutube, modeloDoTipo, pcDoArquivo, sonsParaPc, LUGARES_SOM } from './youtube.js';
 import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from './correcoes.js';
 import { colarNaFala, separarPartes } from './fala.js';
 
-export const AGENTE_VERSAO = '3.8.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
+export const AGENTE_VERSAO = '3.9.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
 // 22/11 (dono: "bem devagar da Entrada até o Roteiro IA"): a fila do PC era por ordem de
 // chegada, então um vídeo novo esperava TODOS os downloads aprovados antes (cada curto hoje é
 // download + legenda + vertical + logo), e o roteiro voltava para o fim da fila depois do texto.
@@ -103,6 +103,17 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
     // "visto" fica 3 min no passado: a tela mostra offline na hora, mas guarda quando saiu.
     await db(env).run('UPDATE cortex_agentes SET visto_em = ? WHERE id = ?', new Date(agora.getTime() - 3 * 60000).toISOString(), ag.id);
     return json({ ok: true });
+  }
+
+  // 11/12: som enviado pelo dono para um lugar da edição (o do Cortex o PC baixa do site público).
+  if (rota === 'som') {
+    const lugar = String(new URL(request.url).searchParams.get('lugar') || '');
+    if (!LUGARES_SOM.includes(lugar)) return json({ erro: 'lugar inválido' }, 400);
+    const m = await db(env).first('SELECT chave, tipo FROM cortex_sons WHERE usuario_id = ? AND lugar = ?', ag.usuario_id, lugar);
+    if (!m || !temDeposito(env)) return json({ erro: 'sem som' }, 404);
+    const obj = await arquivos(env).ler(m.chave);
+    if (!obj) return json({ erro: 'sem som' }, 404);
+    return new Response(obj.body, { headers: { 'content-type': m.tipo } });
   }
 
   // 04/12: a logo do cartão de abertura dos longos (outra, não a dos Shorts).
@@ -232,7 +243,7 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
           } else if (t.tipo === 'baixar_corte' && corte.tipo === 'curto' && corte.layout && corte.abertura && !corte.baixar_fora) {
             // 04/12 (3.5.0): assinatura do canal nos primeiros ~2,5 s do vertical (logo da abertura + título)
             const cy = await configYoutube(env, ag.usuario_id);
-            corte.assinatura = cy.assinatura_shorts ? { titulo: String(corte.titulo || '').trim().slice(0, 80), logo: cy.logo_abertura, animacao: cy.animacao } : null;
+            corte.assinatura = cy.assinatura_shorts ? { titulo: String(corte.titulo || '').trim().slice(0, 80), logo: cy.logo_abertura, animacao: cy.animacao, sons: sonsParaPc(cy) } : null;
             corte.abertura = null;
           } else corte.abertura = null;
           delete corte.abertura_contexto; delete corte.sinal;
@@ -843,5 +854,7 @@ export async function dadosAbertura(env, usuarioId, corte, video) {
     texto_gancho: '',
     contexto: String(corte.abertura_contexto || (video && video.canal) || '').trim().slice(0, 80).toLocaleUpperCase('pt-BR'),
     gancho, logo: cfg.logo_abertura, animacao: cfg.animacao,   // 05/12 (3.6.0): peças animadas escolhidas no painel
+    sons: sonsParaPc(cfg),                                     // 11/12 (3.9.0): efeitos sonoros (null = desligados)
+    edicao: cfg.edicao,                                        // 11/12 (3.9.0): marca d'água, "curta e se inscreva", corte do "sem sinal"
   };
 }

@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const VERSAO = '3.8.0';
+const VERSAO = '3.9.0';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ARQ_CONFIG = join(AQUI, 'config.json');
 const ARQ_LOG = join(AQUI, 'agente.log');
@@ -859,10 +859,21 @@ async function gerarVertical(cfg, t, entrada, saida, L, durS, leg, logo, assin) 
     filtro += `;[${saidaV}]ass=${assin.ass || 'assinatura.ass'}[vas]`;
     saidaV = 'vas';
   }
+  // 3.9.0 (11/12): efeito sonoro da assinatura (pop quando a logo cai) misturado ao áudio do corte
+  let audio = [['-map', '0:a?'], ['-map', '0:a?']];
+  if (assin && assin.som && assin.audio) {
+    const n = entradas.filter((x) => x === '-i').length;
+    entradas.push('-i', assin.som);
+    const ms = Math.round((assin.anim ? 0.25 : 0.05) * 1000);
+    filtro += `;[${n}:a]aformat=sample_rates=${assin.audio.sample_rate}:channel_layouts=${assin.audio.channel_layout || 'stereo'},adelay=delays=${ms}:all=1,volume=0.9[sx];` +
+      `[0:a]aformat=sample_rates=${assin.audio.sample_rate}:channel_layouts=${assin.audio.channel_layout || 'stereo'}[a0];[a0][sx]amix=inputs=2:normalize=0:duration=first,asplit=2[am1][am2]`;
+    audio = [['-map', '[am1]'], ['-map', '[am2]']];
+  }
+  const codV = cod.slice(2);   // cod sem o '-map 0:a?' (o áudio vem de `audio`)
   const args = leg
     ? ['-hide_banner', '-y', ...entradas, '-filter_complex', filtro + `;[${saidaV}]split=2[vsem][vcom];[vcom]ass=legenda.ass[vleg]`,
-      '-map', '[vleg]', ...cod, saida, '-map', '[vsem]', ...cod, leg.saidaSem]
-    : ['-hide_banner', '-y', ...entradas, '-filter_complex', filtro, '-map', `[${saidaV}]`, ...cod, saida];
+      '-map', '[vleg]', ...audio[0], ...codV, saida, '-map', '[vsem]', ...audio[1], ...codV, leg.saidaSem]
+    : ['-hide_banner', '-y', ...entradas, '-filter_complex', filtro + (audio[0][1] === '[am1]' ? ';[am2]anullsink' : ''), '-map', `[${saidaV}]`, ...audio[0], ...codV, saida];
   await rodar('ffmpeg', args, { aoLer: prog.aoLer, cwd: leg ? leg.pasta : assin ? assin.pasta : undefined });
   if (!existsSync(saida)) throw new Error('o ffmpeg terminou mas o vertical não apareceu');
 }
@@ -896,6 +907,27 @@ function eventosTitulo(est, W, H, y, ini, fim, texto) {
   const l = [`Dialogue: 1,${hAss(ini)},${hAss(fim)},Titulo,,0,0,0,,${tag}${texto}`];
   if (e === 'neon') l.unshift(`Dialogue: 0,${hAss(ini)},${hAss(fim)},Brilho,,0,0,0,,{\\pos(${x},${y})\\1a&HFF&\\blur14\\alpha&HFF&\\t(0,300,\\alpha&H40&)${sai}}${texto}`);
   return l;
+}
+// 3.9.0 (11/12): efeito sonoro de um lugar da edição - o enviado pelo dono (pelo painel) ou o do
+// Cortex (arquivo público). Guardado em sons/ ao lado do agente; baixa de novo quando o dono troca.
+async function obterSom(cfg, lugar, info) {
+  if (!info) return null;
+  const dir = join(AQUI, 'sons');
+  const nome = info.meu ? `${lugar}-${String(info.em || '').replace(/[^0-9]/g, '').slice(0, 17)}` : `padrao-${info.padrao}`;
+  const ja = existsSync(dir) ? readdirSync(dir).find((n) => n.startsWith(nome + '.')) : null;
+  if (ja) return join(dir, ja);
+  mkdirSync(dir, { recursive: true });
+  const base = cfg.painel.replace(/\/$/, '');
+  const r = info.meu
+    ? await fetch(base + '/api/p/cortex/maquina/som?lugar=' + lugar, { method: 'POST', headers: { authorization: 'Bearer ' + cfg.chave }, signal: AbortSignal.timeout(60000) })
+    : await fetch(base + `/projetos/cortex/sons/${encodeURIComponent(info.padrao)}.ogg`, { signal: AbortSignal.timeout(60000) });
+  if (!r.ok) throw new Error(`o painel não mandou o som de ${lugar} (${r.status})`);
+  const tipo = r.headers.get('content-type') || '';
+  const ext = /mpeg/.test(tipo) ? 'mp3' : /wav/.test(tipo) ? 'wav' : 'ogg';
+  const arq = join(dir, nome + '.' + ext);
+  writeFileSync(arq, Buffer.from(await r.arrayBuffer()));
+  for (const n of readdirSync(dir)) if (info.meu && n.startsWith(lugar + '-') && join(dir, n) !== arq) { try { unlinkSync(join(dir, n)); } catch { /* */ } }
+  return arq;
 }
 async function obterAnimacao(cfg, nome) {
   const dir = join(AQUI, 'animacoes'), arq = join(dir, `${nome}-v${ANIM_VER}.webm`);
@@ -1183,6 +1215,17 @@ async function gerarAberturaCom(cfg, t, caminho, c, pasta, an) {
   else if (logo) entradas.push('-loop', '1', '-t', String(CARTAO), '-i', logo);
   const iC = g ? 1 : 0, iL = iC + 1, iT = iC + (temLogo ? 2 : 1), partes = [];
   if (animTrans) entradas.push('-c:v', 'libvpx-vp9', '-i', animTrans);
+  // 3.9.0 (11/12): efeitos sonoros - whoosh na troca gancho -> cartão, impacto quando a logo cai
+  const sfx = [];
+  if (A.sons && f.a) {
+    const quer = [];
+    if (g && A.sons.transicao) quer.push(['transicao', Math.max(0, durG - 0.45)]);
+    if (temLogo && A.sons.logo) quer.push(['logo', (g ? durG : 0) + (animLogo ? 0.39 : 0.1)]);
+    for (const [lugar, t] of quer) {
+      try { sfx.push({ arq: await obterSom(cfg, lugar, A.sons[lugar]), t }); } catch (e) { log(`Abertura: sem o som de ${lugar} (${e.message}).`); }
+    }
+    for (const x of sfx) { x.i = entradas.filter((y) => y === '-i').length; entradas.push('-i', x.arq); }
+  }
   let filtro = '';
   if (g) {
     filtro += `[0:v]scale=${W}:${H},setsar=1,fps=${fps}${A.texto_gancho ? ',ass=abertura-gancho.ass' : ''}${animTrans ? '' : `,fade=t=out:st=${(durG - 0.25).toFixed(2)}:d=0.25`},format=yuv420p[gv];`;
@@ -1198,11 +1241,16 @@ async function gerarAberturaCom(cfg, t, caminho, c, pasta, an) {
   filtro += `[${temLogo ? 'fl' : 'fb'}]ass=abertura-cartao.ass${animTrans ? '' : ',fade=t=in:st=0:d=0.25'},fade=t=out:st=${CARTAO - 0.25}:d=0.25,format=yuv420p[cv];`;
   if (f.a) filtro += `[${iC}:a]aformat=sample_rates=${f.a.sample_rate}:channel_layouts=${f.a.channel_layout || 'stereo'},volume=0[ca];`;
   partes.push(f.a ? '[cv][ca]' : '[cv]');
-  filtro += `${partes.join('')}concat=n=${partes.length}:v=1:a=${f.a ? 1 : 0}[${animTrans ? 'vc' : 'v'}]${f.a ? '[a]' : ''}`;
+  filtro += `${partes.join('')}concat=n=${partes.length}:v=1:a=${f.a ? 1 : 0}[${animTrans ? 'vc' : 'v'}]${f.a ? (sfx.length ? '[ac]' : '[a]') : ''}`;
+  if (sfx.length) {
+    const fmt = `aformat=sample_rates=${f.a.sample_rate}:channel_layouts=${f.a.channel_layout || 'stereo'}`;
+    filtro += ';' + sfx.map((x, k) => `[${x.i}:a]${fmt},adelay=delays=${Math.round(x.t * 1000)}:all=1,volume=0.9[sx${k}]`).join(';') +
+      `;[ac]${sfx.map((_, k) => `[sx${k}]`).join('')}amix=inputs=${sfx.length + 1}:normalize=0:duration=first[a]`;
+  }
   // 3.6.0: transição por cima da troca gancho -> cartão (cobre a tela 0,3 s antes e abre depois)
   if (animTrans) filtro += `;[${iT}:v]scale=${W}:${H},format=rgba,setpts=PTS+${(durG - 0.35).toFixed(2)}/TB[tr];[vc][tr]overlay=0:0:eof_action=pass:format=auto,format=yuv420p[v]`;
   const intro = join(pasta, 'abertura.mp4');
-  log(`Gerando a abertura (${g ? durG + ' s de gancho + ' : ''}${CARTAO} s de cartão${animLogo ? ' com logo animada' : logo ? ' com logo' : ''}${animTrans ? ', com transição' : ''}${est ? ', título ' + est : ''})…`);
+  log(`Gerando a abertura (${g ? durG + ' s de gancho + ' : ''}${CARTAO} s de cartão${animLogo ? ' com logo animada' : logo ? ' com logo' : ''}${animTrans ? ', com transição' : ''}${est ? ', título ' + est : ''}${sfx.length ? ', com som' : ''})…`);
   await painel(cfg, `/tarefas/${t.id}/prorrogar`, { corpo: { progresso: 'gerando a abertura' } }).catch(() => {});
   await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...entradas, '-filter_complex', filtro,
     '-map', '[v]', ...(f.a ? ['-map', '[a]'] : []),
@@ -1448,6 +1496,13 @@ async function tarefaCorte(cfg, t, pasta) {
     if (anim || ESTILO_TIT[an.titulo]) {
       writeFileSync(join(pasta, 'assinatura.ass'), assAssinatura(c.assinatura.titulo, c.layout, !!(anim || lgA), an.titulo, !!anim), 'utf8');
       assin = { pasta, logo: lgA, anim, ass: 'assinatura.ass' };
+    }
+    // 3.9.0: o pop da assinatura (só se o corte tem áudio)
+    if (c.assinatura.sons && c.assinatura.sons.assinatura) {
+      try {
+        const fa = await formatoDe(caminho);
+        if (fa.a) { const som = await obterSom(cfg, 'assinatura', c.assinatura.sons.assinatura); assin = { ...assin, som, audio: fa.a }; }
+      } catch (e) { log(`Assinatura: sem o som (${e.message}).`); }
     }
   }
   try {

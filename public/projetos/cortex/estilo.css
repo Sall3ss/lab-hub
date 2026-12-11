@@ -543,3 +543,9 @@ button.voltar { background: none; font: inherit; cursor: pointer; }   /* 09/12: 
 
 /* 11/12: agenda de publicação */
 .anim-item input[type=number] { width: 100%; background: #08090b; color: var(--texto); border: 1px solid var(--fio); border-radius: 6px; padding: .5rem .6rem; font: inherit; }
+
+/* 11/12: biblioteca de sons */
+#sons-lista { display: flex; flex-direction: column; gap: .6rem; margin: .5rem 0; }
+.som { border: 1px solid var(--fio-2); border-radius: 8px; padding: .55rem .65rem; display: flex; flex-direction: column; gap: .35rem; }
+.som-cab { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; } .som-cab span { color: var(--suave); font-size: .78rem; }
+.som audio { width: 100%; max-width: 360px; height: 34px; }

@@ -100,10 +100,17 @@ export function textosYoutube(corte, video, modelo) {
 export async function configYoutube(env, usuarioId) {
   const c = await db(env).first(`SELECT privacidade, modelo_descricao, modelo_descricao_longo, abertura_logo_chave, abertura_logo_largura,
                                         abertura_logo_altura, abertura_logo_em, assinatura_shorts, anim_logo, anim_trans, anim_titulo,
-                                        agendar, agenda_longos_h, agenda_shorts_h, agenda_ini, agenda_fim, atualizado_em FROM cortex_youtube WHERE usuario_id = ?`, usuarioId);
+                                        agendar, agenda_longos_h, agenda_shorts_h, agenda_ini, agenda_fim,
+                                        sons, marca_longos, marca_cada_min, like_longos, cortar_sem_sinal, atualizado_em FROM cortex_youtube WHERE usuario_id = ?`, usuarioId);
+  const meus = await db(env).all('SELECT lugar, nome, atualizado_em FROM cortex_sons WHERE usuario_id = ?', usuarioId);
   return { privacidade: (c && c.privacidade) || 'private', modelo_descricao: (c && c.modelo_descricao) || null,
     modelo_descricao_longo: (c && c.modelo_descricao_longo) || null,
     assinatura_shorts: c ? (c.assinatura_shorts === 0 ? 0 : 1) : 1,     // 04/12: assinatura do canal nos Shorts
+    // 11/12: edição dos longos (sons, marca d'água, "curta e se inscreva", corte do "sem sinal");
+    // sem linha = o padrão (tudo ligado, marca a cada 5 min)
+    edicao: { sons: c ? c.sons !== 0 : true, marca: c ? c.marca_longos !== 0 : true, marca_cada_min: (c && c.marca_cada_min) || 5,
+      like: c ? c.like_longos !== 0 : true, sem_sinal: c ? c.cortar_sem_sinal !== 0 : true },
+    sons_meus: Object.fromEntries(meus.map((m) => [m.lugar, { nome: m.nome, em: m.atualizado_em }])),
     // 11/12: publicações espaçadas (agendadas pelo YouTube)
     agenda: { ligada: !!(c && c.agendar), longos_h: (c && c.agenda_longos_h) || 12, shorts_h: (c && c.agenda_shorts_h) || 3,
       ini: c && c.agenda_ini != null ? c.agenda_ini : 11, fim: c && c.agenda_fim != null ? c.agenda_fim : 22 },
@@ -126,6 +133,21 @@ export function proximoHorario(ms, ini, fim) {
 // FALHOU", "legenda FALHOU"...). Vídeo com falha NÃO sobe sozinho: o dono vê o alerta antes de ir ao ar.
 export function problemasDoVideo(qualidade) {
   return String(qualidade || '').split(' · ').filter((p) => /FALHOU/.test(p)).map((p) => p.replace(/\s+/g, ' ').trim().slice(0, 120));
+}
+// 11/12: lugares dos efeitos sonoros e o som do Cortex de cada um (public/projetos/cortex/sons/)
+export const LUGARES_SOM = ['transicao', 'logo', 'assinatura', 'like'];
+export const SOM_PADRAO = { transicao: 'whoosh', logo: 'impacto', assinatura: 'pop', like: 'ding' };
+function tipoDoAudio(b) {
+  const s = String.fromCharCode(...b.subarray(0, 4));
+  if (s === 'OggS') return 'audio/ogg';
+  if (s === 'RIFF') return 'audio/wav';
+  if (s.startsWith('ID3') || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return 'audio/mpeg';
+  return null;
+}
+// O que o PC precisa para tocar os sons: o do dono (baixa pelo painel) ou o do Cortex (arquivo público).
+export function sonsParaPc(cfg) {
+  if (!cfg.edicao.sons) return null;
+  return Object.fromEntries(LUGARES_SOM.map((l) => [l, cfg.sons_meus[l] ? { meu: true, em: cfg.sons_meus[l].em } : { padrao: SOM_PADRAO[l] }]));
 }
 // 05/12: estilos de animação (peças em public/projetos/cortex/animacoes/<estilo>-logo|trans.webm)
 export const ANIMACOES = ['grafite', 'recorte', 'neon', 'nenhuma'];
@@ -155,6 +177,44 @@ export async function rotasYoutube({ request, env, data, u, id, metodo, json, ag
     ]);
     for (const p of pcs) p.online = !!p.visto_em && Date.now() - Date.parse(p.visto_em) < 2 * 60000;
     return json({ ...cfg, modelo_padrao: MODELO_PADRAO, marcadores: MARCADORES, pcs });
+  }
+
+  // 11/12: sons da edição enviados pelo dono (um por lugar; sem envio = o som do Cortex). Áudio cru
+  // no corpo (ogg, mp3 ou wav, até 1,5 MB), guardado no R2.
+  if (id === 'som') {
+    const lugar = String(new URL(request.url).searchParams.get('lugar') || '');
+    if (!LUGARES_SOM.includes(lugar)) return json({ erro: 'lugar do som inválido' }, 400);
+    const atual = await db(env).first('SELECT chave, tipo FROM cortex_sons WHERE usuario_id = ? AND lugar = ?', u.id, lugar);
+    if (metodo === 'GET') {
+      if (!atual || !temDeposito(env)) return json({ erro: 'sem som enviado' }, 404);
+      const obj = await arquivos(env).ler(atual.chave);
+      if (!obj) return json({ erro: 'sem som enviado' }, 404);
+      return new Response(obj.body, { headers: { 'content-type': atual.tipo, 'cache-control': 'private, max-age=600' } });
+    }
+    if (metodo === 'PUT') {
+      if (!temDeposito(env)) return json({ erro: 'O depósito de arquivos (R2) não está ligado.' }, 503);
+      const b = new Uint8Array(await request.arrayBuffer());
+      if (b.length < 200 || b.length > 1.5 * 1024 * 1024) return json({ erro: 'O som precisa ter até 1,5 MB (efeito curto).' }, 413);
+      const tipo = tipoDoAudio(b);
+      if (!tipo) return json({ erro: 'Mande o som em OGG, MP3 ou WAV.' }, 400);
+      const nome = String(new URL(request.url).searchParams.get('nome') || '').replace(/[^\w .()-]/g, '').slice(0, 60) || lugar;
+      const chave = chaveDe(u.id, 0, 'cortex-som-' + lugar + '.' + tipo.split('/')[1]);
+      if (atual && atual.chave !== chave) await arquivos(env).apagar(atual.chave);
+      await arquivos(env).guardar(chave, b, { tipo });
+      await db(env).run(`INSERT INTO cortex_sons (usuario_id, lugar, chave, nome, tipo, atualizado_em) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT (usuario_id, lugar) DO UPDATE SET chave = excluded.chave, nome = excluded.nome, tipo = excluded.tipo, atualizado_em = excluded.atualizado_em`,
+        u.id, lugar, chave, nome, tipo, agora);
+      await auditar(env, { quem: u.email, acao: atual ? 'trocar-som' : 'enviar-som', entidade: 'cortex_sons', entidade_id: u.id, depois: { lugar, nome, bytes: b.length }, ip: data.ip });
+      return json({ ok: true, som: { nome, em: agora } });
+    }
+    if (metodo === 'DELETE') {
+      if (!atual) return json({ ok: true });
+      if (temDeposito(env)) await arquivos(env).apagar(atual.chave);
+      await db(env).run('DELETE FROM cortex_sons WHERE usuario_id = ? AND lugar = ?', u.id, lugar);
+      await auditar(env, { quem: u.email, acao: 'excluir-som', entidade: 'cortex_sons', entidade_id: u.id, antes: { lugar }, ip: data.ip });
+      return json({ ok: true });
+    }
+    return json({ erro: 'método não permitido' }, 405);
   }
 
   // 04/12: logo do cartão de abertura dos longos (PNG cru no corpo, como a logo dos Shorts).
@@ -231,6 +291,16 @@ export async function rotasYoutube({ request, env, data, u, id, metodo, json, ag
       ag.ini = h(corpo.agenda.ini, 0, 23, ag.ini); ag.fim = h(corpo.agenda.fim, 1, 24, ag.fim);
       if (ag.fim <= ag.ini) return json({ erro: 'O horário de publicação precisa terminar depois de começar.' }, 400);
     }
+    // 11/12: edição dos longos
+    const edc = { ...antes.edicao };
+    if (corpo.edicao) {
+      for (const k of ['sons', 'marca', 'like', 'sem_sinal']) if (corpo.edicao[k] !== undefined) edc[k] = !!corpo.edicao[k];
+      const m = Math.round(Number(corpo.edicao.marca_cada_min));
+      if (Number.isFinite(m)) edc.marca_cada_min = Math.min(30, Math.max(2, m));
+    }
+    await db(env).run(`INSERT INTO cortex_youtube (usuario_id, privacidade, atualizado_em) VALUES (?, ?, ?) ON CONFLICT (usuario_id) DO NOTHING`, u.id, priv, agora);
+    await db(env).run('UPDATE cortex_youtube SET sons = ?, marca_longos = ?, marca_cada_min = ?, like_longos = ?, cortar_sem_sinal = ? WHERE usuario_id = ?',
+      edc.sons ? 1 : 0, edc.marca ? 1 : 0, edc.marca_cada_min, edc.like ? 1 : 0, edc.sem_sinal ? 1 : 0, u.id);
     await db(env).run(
       `INSERT INTO cortex_youtube (usuario_id, privacidade, modelo_descricao, modelo_descricao_longo, assinatura_shorts, anim_logo, anim_trans, anim_titulo,
                                    agendar, agenda_longos_h, agenda_shorts_h, agenda_ini, agenda_fim, atualizado_em)
@@ -243,7 +313,7 @@ export async function rotasYoutube({ request, env, data, u, id, metodo, json, ag
       u.id, priv, modelo, modeloLongo, assin, an.logo, an.trans, an.titulo, ag.ligada ? 1 : 0, ag.longos_h, ag.shorts_h, ag.ini, ag.fim, agora);
     await auditar(env, { quem: u.email, acao: 'config-youtube', entidade: 'cortex_youtube', entidade_id: u.id,
       antes: { privacidade: antes.privacidade, modelo_descricao: antes.modelo_descricao, modelo_descricao_longo: antes.modelo_descricao_longo },
-      depois: { privacidade: priv, modelo_descricao: modelo, modelo_descricao_longo: modeloLongo, assinatura_shorts: assin, animacao: an, agenda: ag }, ip: data.ip });
+      depois: { privacidade: priv, modelo_descricao: modelo, modelo_descricao_longo: modeloLongo, assinatura_shorts: assin, animacao: an, agenda: ag, edicao: edc }, ip: data.ip });
     return json({ ok: true });
   }
 
