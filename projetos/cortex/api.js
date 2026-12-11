@@ -25,6 +25,7 @@
 //   POST   /cortes/:id/legenda     pede ao PC a transcricao do trecho (so o audio) para revisar antes de baixar
 //   PUT    /cortes/:id/legenda     { palavras: [{ p, i, f }] } grava o texto corrigido pelo dono
 //   POST   /cortes/:id/textos      a IA refaz título (3 opções), descrição, tags e thumbnail (não grava)
+//   POST   /cortes/:id/alinhar     longo: a IA confere gancho x título (pico, título, onde começa a história; não grava)
 //   GET/PUT/DELETE /logo  (+ GET /logo/info)  logo do canal no R2, gravada nos verticais (19/11)
 //   GET    /layouts                layouts verticais (9:16) dos curtos; cria os 4 iniciais na 1a vez (19/11)
 //   POST   /layouts  PATCH/DELETE /layouts/:id    o editor de layout (tela "Layouts")
@@ -44,7 +45,7 @@
 import { db } from '../../lib/db.js';
 import { auditar } from '../../lib/audit.js';
 import { hashChave, AGENTE_VERSAO } from './maquina.js';
-import { refazerTextos, classificarCorte, limparHashtags, QUADROS } from './roteiro.js';
+import { refazerTextos, classificarCorte, alinharLongo, limparHashtags, QUADROS } from './roteiro.js';
 import { rotasCriadores } from './criadores.js';
 import { pedirFotos, apagarFotos } from './cena.js';
 import { arquivos, temDeposito, chaveDe } from '../../lib/arquivos.js';
@@ -82,7 +83,7 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
            FROM cortex_videos v WHERE v.usuario_id = ? AND v.arquivado = 0
           ORDER BY v.atualizado_em DESC LIMIT 300`, u.id),
       db(env).all(
-        `SELECT c.id, c.video_id, c.tipo, c.origem, c.inicio_s, c.fim_s, c.titulo, c.gancho, c.gancho_inicio_s, c.nota, c.categoria, c.estado,
+        `SELECT c.id, c.video_id, c.tipo, c.origem, c.inicio_s, c.fim_s, c.titulo, c.gancho, c.gancho_inicio_s, c.historia_s, c.nota, c.categoria, c.estado,
                 c.erro, c.qualidade, c.baixar_fora, c.cena, c.cena_conf, c.cena_auto, c.quadro_em, c.troca_cena, c.layout_id, c.legenda IS NOT NULL AS tem_legenda, c.legenda_editada, v.layout_id AS video_layout_id,
                 c.arquivo_local IS NOT NULL AS tem_arquivo, c.youtube_id, c.youtube_estado, c.youtube_erro, c.youtube_privacidade, c.youtube_publicar_em,
                 (SELECT t.progresso FROM cortex_tarefas t WHERE t.corte_id = c.id AND t.tipo = 'enviar_youtube' AND t.estado = 'pega' ORDER BY t.id DESC LIMIT 1) AS youtube_progresso,
@@ -424,6 +425,23 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
     }
   }
 
+  // 11/12: "Conferir gancho e título" de UM longo: a IA aponta o pico (com os picos medidos), diz se
+  // o título promete esse momento e onde começa a história. NÃO grava: o dono usa e aperta Salvar.
+  if (rota === 'cortes' && id && partes[2] === 'alinhar' && metodo === 'POST') {
+    const c = await db(env).first('SELECT * FROM cortex_cortes WHERE id = ? AND usuario_id = ?', Number(id), u.id);
+    if (!c) return json({ erro: 'corte não encontrado' }, 404);
+    if (c.tipo !== 'longo') return json({ erro: 'A conferência de gancho e título é dos longos.' }, 400);
+    const v = await db(env).first('SELECT id, titulo, canal, plataforma, contexto, quadro, participantes FROM cortex_videos WHERE id = ?', c.video_id);
+    try {
+      const a = await alinharLongo(env, c, v);
+      await auditar(env, { quem: u.email, acao: 'conferir-gancho-titulo', entidade: 'cortex_cortes', entidade_id: c.id,
+        depois: { titulo_atual: a.titulo_atual, gancho_inicio_s: a.gancho_inicio_s, historia_s: a.historia_s }, ip: data.ip });
+      return json({ ok: true, ...a });
+    } catch (e) {
+      return json({ erro: e.esperar_s ? 'O Gemini grátis está no limite agora. Tente de novo em ' + Math.ceil(e.esperar_s / 60) + ' min.' : String(e.message || e).slice(0, 300) }, e.esperar_s ? 429 : 502);
+    }
+  }
+
   // 21/11: "Classificar com a IA" - corte de antes da categoria existir ganha categoria, motivo,
   // acontecimento, critérios e a nota calculada. Não mexe em título, tempo, legenda nem arquivo.
   // A nota "no olho" de antes fica guardada em nota_antiga (só na 1ª classificação).
@@ -548,6 +566,11 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
             criador: cr !== undefined ? v.id === cr : v.criador }));
           extras.push(['UPDATE cortex_cortes SET falantes = ? WHERE id = ?', [JSON.stringify(f), corte.id]]);
         }
+      }
+      // 11/12: onde começa a história do título (veio da conferência gancho x título)
+      if (corpo.historia_s !== undefined) {
+        const h = corpo.historia_s === null ? null : Math.round(Number(corpo.historia_s));
+        extras.push(['UPDATE cortex_cortes SET historia_s = ? WHERE id = ?', [Number.isFinite(h) ? h : null, corte.id]]);
       }
       // 10/12: hashtags do corte (campo próprio, limpas como as da IA)
       if (corpo.hashtags !== undefined) {

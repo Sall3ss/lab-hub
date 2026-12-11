@@ -549,3 +549,13 @@ button.voltar { background: none; font: inherit; cursor: pointer; }   /* 09/12: 
 .som { border: 1px solid var(--fio-2); border-radius: 8px; padding: .55rem .65rem; display: flex; flex-direction: column; gap: .35rem; }
 .som-cab { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; } .som-cab span { color: var(--suave); font-size: .78rem; }
 .som audio { width: 100%; max-width: 360px; height: 34px; }
+/* 11/12: conferência gancho x título do longo */
+.alinhar #al-corpo { display: flex; flex-direction: column; gap: .45rem; }
+.al-dica { margin: 0; font-size: .8rem; color: var(--suave); text-transform: none; letter-spacing: 0; }
+.al-rel { margin: 0; font-size: .82rem; padding: .45rem .6rem; border-radius: 6px; border: 1px solid; text-transform: none; letter-spacing: 0; }
+.al-rel.ok { color: var(--ok); border-color: rgb(61 220 132 / .4); background: rgb(61 220 132 / .08); }
+.al-rel.meio { color: var(--curto); border-color: rgb(255 176 32 / .4); background: rgb(255 176 32 / .08); }
+.al-rel.ruim { color: var(--perigo); border-color: rgb(255 77 94 / .45); background: rgb(255 77 94 / .08); }
+.al-linha { font-size: .82rem; color: var(--texto); text-transform: none; letter-spacing: 0; line-height: 1.4; }
+.al-linha small { display: block; color: var(--suave); margin-top: .15rem; }
+.al-linha i { color: var(--metal); }

@@ -348,13 +348,30 @@ export async function passoRoteiro(env, tarefa) {
   const n = Math.max(1, Math.round(span / TRECHO_S));
   const passo = span / n;
   const comLongos = span >= MIN_LONGOS_S;
-  const totalPassos = n + (comLongos ? 1 : 0);
+  // 11/12: depois de escolher os longos, um passo a mais confere gancho x título de cada um (1 por chamada)
+  const totalPassos = n + (comLongos ? 2 : 0);
   const feitas = await base.all('SELECT parte, resumo, cortes FROM cortex_roteiro_partes WHERE video_id = ? ORDER BY parte', video.id);
   const proxima = feitas.length ? Math.max(...feitas.map((f) => f.parte)) + 1 : 0;
   const agora = new Date().toISOString();
   let cortesAte = feitas.reduce((s, f) => s + (f.cortes || 0), 0);
 
-  if (proxima < totalPassos) {
+  if (comLongos && proxima === n + 1) {
+    const falta = await base.all(
+      `SELECT * FROM cortex_cortes WHERE video_id = ? AND tipo = 'longo' AND origem = 'ia' AND estado = 'triagem'
+          AND historia_s IS NULL AND criado_em >= ? ORDER BY inicio_s`, video.id, tarefa.criada_em || '');
+    if (falta.length) {
+      const c = falta[0];
+      let a = null;
+      try { a = await alinharLongo(env, c, video); }
+      catch (e) { if (e.esperar_s) throw e; }               // limite do Gemini: o PC espera e repete este passo
+      await gravarAlinhamento(env, c, a, agora);
+      const progresso = `IA conferindo gancho e título dos longos (${falta.length - 1} depois deste) · ${cortesAte} cortes`;
+      await base.run('UPDATE cortex_tarefas SET progresso = ?, pega_ate = ?, atualizada_em = ? WHERE id = ?',
+        progresso, new Date(Date.now() + 20 * 60000).toISOString(), agora, tarefa.id);
+      return { concluido: false, cortes: cortesAte, progresso };
+    }
+    await gravar(env, video, proxima, base0, Math.ceil(dur), { assuntos: [], cortes: [], modelo: 'conferencia' }, agora);
+  } else if (proxima < totalPassos) {
     let r;
     if (proxima < n) {
       const ini = Math.floor(base0 + proxima * passo), fim = proxima === n - 1 ? Math.ceil(dur) + 1 : Math.floor(base0 + (proxima + 1) * passo);
@@ -382,7 +399,7 @@ export async function passoRoteiro(env, tarefa) {
     ]);
     return { concluido: true, cortes: cortesAte, progresso: `roteiro pronto: ${cortesAte} cortes` };
   }
-  const prox = feitos < n ? `IA lendo trecho ${feitos + 1} de ${n}` : 'IA escolhendo os cortes longos';
+  const prox = feitos < n ? `IA lendo trecho ${feitos + 1} de ${n}` : feitos === n ? 'IA escolhendo os cortes longos' : 'IA conferindo gancho e título dos longos';
   const progresso = `${prox} · ${cortesAte} ${cortesAte === 1 ? 'corte' : 'cortes'} até agora`;
   const prazo = new Date(Date.now() + 20 * 60000).toISOString();
   await base.run('UPDATE cortex_tarefas SET progresso = ?, pega_ate = ?, atualizada_em = ? WHERE id = ?', progresso, prazo, agora, tarefa.id);
@@ -536,7 +553,7 @@ Mapa de assuntos:
 ${linhas}`;
   const { dados, modelo } = await perguntar(env, pedido, ESQ_LONGOS);
   const cortes = limpar(dados.longos, 'longo', ini, Math.ceil(dur) + 1)
-    .map((c) => aparar(c, assuntos)).map(perto)
+    .map((c) => aparar(c, assuntos))
     .filter((c, k, todos) => !todos.slice(0, k).some((o) => sobrepoe(o, c)) && !longosJa.some((o) => sobrepoe(o, c)))
     .slice(0, max);
   return { assuntos: [], cortes, modelo };
@@ -553,6 +570,113 @@ export function perto(c) {
   if (c.gancho_inicio_s == null || c.gancho_inicio_s - c.inicio_s <= 120) return c;
   const novo = Math.max(c.inicio_s, Math.floor(c.gancho_inicio_s - 20));
   return c.fim_s - novo >= 25 * 60 ? { ...c, inicio_s: novo } : c;
+}
+// ---------------------------------------------------------------- gancho x título do longo (11/12)
+// Pedido do dono (11/12): "se o gancho é o ponto mais épico do vídeo, o título tem que ter a ver com
+// ele". Antes, a escolha do longo devolvia título e gancho juntos e nada conferia: o gancho podia ser
+// uma frase qualquer e o título falar de outro momento. Esta conferência lê a fala do longo inteiro com
+// os picos MEDIDOS (volume e chat) e os curtos já marcados dentro dele, aponta o momento mais épico
+// (com reação na fala), diz se o título atual promete esse momento, reescreve os títulos quando não
+// promete e marca onde começa a HISTÓRIA que leva ao pico (a situação que o título anuncia).
+// Retenção (YouTube Studio do canal, 11/12): quem clicou pelo título precisa ver essa história começar
+// no primeiro minuto. O pico pode vir aos 12 min (a abertura já mostra 6-8 s dele no começo), desde
+// que o vídeo esteja contando a história dele até lá.
+const ESQ_ALINHAR = {
+  type: 'OBJECT',
+  properties: {
+    pico: { type: 'STRING', description: 'o momento mais épico do longo, em 1 frase (o que acontece)' },
+    pico_porque: { type: 'STRING', description: 'por que é o mais forte: reação na fala, pico medido, desfecho' },
+    gancho: { type: 'STRING', description: 'a frase (ou reação) dita no pico, como está na fala' },
+    gancho_inicio: { type: 'STRING', description: 'HH:MM:SS em que o pico começa' },
+    gancho_fim: { type: 'STRING', description: 'HH:MM:SS em que termina (5 a 8 s depois)' },
+    historia_inicio: { type: 'STRING', description: 'HH:MM:SS em que começa, dentro do longo, a situação que leva ao pico' },
+    titulo_atual: { type: 'STRING', enum: ['bate', 'parcial', 'nao_bate'] },
+    titulo_atual_porque: { type: 'STRING' },
+    titulos: TEXTOS.titulos,
+    melhor: TEXTOS.melhor,
+    porque_titulo: TEXTOS.porque_titulo,
+  },
+  required: ['pico', 'pico_porque', 'gancho', 'gancho_inicio', 'gancho_fim', 'historia_inicio', 'titulo_atual', 'titulo_atual_porque', 'titulos', 'melhor', 'porque_titulo'],
+};
+// Começo do longo pela história: se ela só começa depois de 60 s, o longo passa a começar 10 s antes
+// dela, desde que sobrem 20 min (abaixo disso o longo perde o fio; o cartão avisa e o dono decide).
+export const HISTORIA_MAX_S = 60;
+export const LONGO_MIN_S = 20 * 60;
+export function comecoPelaHistoria(c) {
+  if (c.historia_s == null || c.historia_s - c.inicio_s <= HISTORIA_MAX_S) return null;
+  const novo = Math.max(c.inicio_s, Math.floor(c.historia_s - 10));
+  return c.fim_s - novo >= LONGO_MIN_S ? novo : null;
+}
+export async function alinharLongo(env, corte, video) {
+  const ctx = await contextoDoCorte(env, corte, video);
+  const sinais = await picosDe(env, video.id, corte.inicio_s, corte.fim_s + REACAO_DEPOIS_S, 15);
+  const curtos = await db(env).all(
+    `SELECT inicio_s, fim_s, titulo, acontecimento, nota FROM cortex_cortes
+      WHERE video_id = ? AND tipo = 'curto' AND estado <> 'descartado' AND inicio_s >= ? AND fim_s <= ? ORDER BY nota DESC LIMIT 12`,
+    video.id, corte.inicio_s, corte.fim_s);
+  const pedido = `${ctx.topo}
+Título atual: ${corte.titulo || '(sem título)'}
+Gancho atual: ${corte.gancho || '(nenhum)'}${corte.gancho_inicio_s != null ? ' (em ' + hms(corte.gancho_inicio_s) + ')' : ''}
+
+Este longo JÁ foi escolhido (o trecho não muda). Tarefa: conferir GANCHO x TÍTULO, que decidem o clique
+e a retenção.
+1. PICO: o momento mais épico DO LONGO (a maior reação: grito, risada, susto, revelação, desfecho).
+   ${sinais.length ? 'Use os picos MEDIDOS abaixo como prova, mas só valem com reação na fala em volta.' : 'Não há picos medidos: decida pela fala.'}
+   "gancho_inicio"/"gancho_fim" = os 5 a 8 s desse pico (a reação, não a preparação). Esse trecho abre o
+   vídeo antes do cartão: sozinho, tem que dar vontade de ver o resto.
+2. TÍTULO: o título promete EXATAMENTE esse pico (o que acontece nele), sem entregar o desfecho.
+   "titulo_atual": "bate" se o título atual já promete o pico; "parcial" se fala do mesmo assunto mas
+   não do momento; "nao_bate" se promete outra coisa. Escreva 3 títulos novos sobre o pico, mesmo que o
+   atual bata (seguindo o padrão do canal, até 60 caracteres, frase normal).
+3. HISTÓRIA: "historia_inicio" = o primeiro momento DENTRO do longo em que a situação que leva ao pico
+   começa a aparecer para quem assiste (ex.: o plano do assalto, a chegada ao restaurante). Não é o
+   pico; é o começo do fio que o título anuncia. Quem clicou pelo título precisa ver isso no 1º minuto.
+${sinais.length ? `
+Picos medidos dentro deste longo (volume e chat; o tempo é o da reação):
+${textoPicos(sinais)}
+${COMO_LER_PICOS}
+` : ''}${curtos.length ? `
+Curtos já marcados dentro deste longo (os momentos fortes, com a nota):
+${curtos.map((x) => `- [${hms(x.inicio_s)} - ${hms(x.fim_s)}]${x.nota != null ? ' nota ' + x.nota : ''} · ${x.acontecimento || x.titulo}`.slice(0, 220)).join('\n')}
+` : ''}
+${ctx.falas}`;
+  const { dados: d } = await perguntar(env, pedido, ESQ_ALINHAR);
+  const { gi, gf } = tempoGancho(d, 'longo', corte.inicio_s, corte.fim_s);
+  if (gi == null) throw new ErroRoteiro('A IA não apontou o tempo do pico dentro do longo. Tente de novo.');
+  let h = seg(d.historia_inicio);
+  h = h == null ? gi : Math.min(gi, Math.max(corte.inicio_s, Math.round(h)));
+  const tx = lerTextos(d, 'longo');
+  const rel = ['bate', 'parcial', 'nao_bate'].includes(d.titulo_atual) ? d.titulo_atual : 'parcial';
+  const novoIni = comecoPelaHistoria({ inicio_s: corte.inicio_s, fim_s: corte.fim_s, historia_s: h });
+  return {
+    pico: semEmoji(d.pico).slice(0, 300), pico_porque: semEmoji(d.pico_porque).slice(0, 400),
+    gancho: semEmoji(d.gancho).slice(0, 300) || null, gancho_inicio_s: gi, gancho_fim_s: gf, historia_s: h,
+    titulo_atual: rel, titulo_atual_porque: semEmoji(d.titulo_atual_porque).slice(0, 400),
+    titulo: tx.titulo, titulos: tx.titulos, titulo_porque: tx.titulo_porque,
+    inicio_sugerido_s: novoIni, fim_s: corte.fim_s, inicio_s: corte.inicio_s,
+  };
+}
+// Longo novo (roteiro): aplica a conferência. Título só muda se o atual não promete o pico. Sem
+// conferência (a IA falhou), fica a regra antiga (perto do gancho) e a história = o gancho.
+async function gravarAlinhamento(env, c, a, agora) {
+  let up;
+  if (a) {
+    const trocaTitulo = a.titulo_atual !== 'bate' && a.titulo;
+    up = {
+      inicio_s: a.inicio_sugerido_s ?? c.inicio_s, gancho: a.gancho || c.gancho, gancho_inicio_s: a.gancho_inicio_s, gancho_fim_s: a.gancho_fim_s,
+      historia_s: a.historia_s, titulo: trocaTitulo ? a.titulo : c.titulo,
+      titulos: a.titulos ? JSON.stringify(a.titulos) : c.titulos,
+      titulo_porque: trocaTitulo ? `Conferência gancho x título: o anterior ("${c.titulo}") ${a.titulo_atual === 'nao_bate' ? 'prometia outra coisa' : 'não falava do momento'}. ${a.titulo_porque || ''}`.slice(0, 400) : c.titulo_porque,
+    };
+  } else {
+    const p = perto(c);
+    up = { inicio_s: p.inicio_s, gancho: c.gancho, gancho_inicio_s: c.gancho_inicio_s, gancho_fim_s: c.gancho_fim_s,
+      historia_s: c.gancho_inicio_s ?? c.inicio_s, titulo: c.titulo, titulos: c.titulos, titulo_porque: c.titulo_porque };
+  }
+  await db(env).run(
+    `UPDATE cortex_cortes SET inicio_s = ?, gancho = ?, gancho_inicio_s = ?, gancho_fim_s = ?, historia_s = ?, titulo = ?, titulos = ?, titulo_porque = ?, atualizado_em = ?
+      WHERE id = ? AND estado = 'triagem'`,
+    up.inicio_s, up.gancho, up.gancho_inicio_s, up.gancho_fim_s, up.historia_s, up.titulo, up.titulos, up.titulo_porque, agora, c.id);
 }
 export function aparar(c, assuntos) {
   const MIN = 25 * 60;

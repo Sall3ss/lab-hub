@@ -1012,3 +1012,20 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
     em ▲ YouTube › Edição dos longos. Testado com um longo de clarão + bipe a cada 10 s: sincronia
     0 ms do começo ao fim (antes da correção: 0,5 s e depois +33 ms por pedaço), duração 333 + 8,5 s,
     logo e like nos tempos certos, ding -7 dB. Telas no PC e celular, salvar conferido.
+- 11/12 (pedido do dono: "se o gancho é o ponto mais épico, o título tem que ter a ver com ele"; um
+  longo mostrava "⚠ o título só chega aos 12min45s"). Achado: o aviso media só a distância do GANCHO
+  (a abertura já mostra 6-8 s dele no começo e o trecho volta inteiro no tempo dele); nada conferia se
+  o título falava do gancho nem quando começava a história do título. Migration **0036**
+  (`cortex_cortes.historia_s`) e **conferência gancho x título** (`alinharLongo` em roteiro.js): a IA
+  lê a fala do longo inteiro com os picos MEDIDOS (volume/chat) e os curtos marcados dentro dele,
+  aponta o momento mais épico (com reação na fala) como gancho, diz se o título atual promete esse
+  momento (bate / parcial / não bate), escreve 3 títulos sobre ele e marca onde começa a história que
+  leva ao pico. Regra (Studio: média de 14 s assistidos): a história do título começa no 1º minuto;
+  se começa depois, o longo passa a começar 10 s antes dela, desde que sobrem 20 min
+  (`comecoPelaHistoria`); senão o cartão avisa. Longos NOVOS: um passo a mais no roteiro (um longo por
+  chamada; título só troca se o atual não bate; IA falhou = regra antiga `perto`). Longos que já
+  existem: botão "✨ Conferir gancho e título com a IA" na gaveta (não grava; "Usar o pico como
+  gancho" e os títulos preenchem o formulário). Cartão: "⚠ a história do título só começa aos X" (com
+  conferência) ou "⚠ gancho x título não conferido · pico aos X" (sem). Testado: passo do roteiro com
+  banco de cópia (longo de 35 min passa a começar na história; o de 22 min fica e avisa), rota com
+  erro tratado (sem transcrição), gaveta no PC e celular, salvar grava `historia_s`.

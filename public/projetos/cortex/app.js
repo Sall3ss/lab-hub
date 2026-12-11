@@ -378,8 +378,12 @@
       (c.tipo === 'curto' && c.cena === 'aviso' && ['triagem', 'edicao'].includes(c.estado)
         ? '<div class="c-frio" title="A foto deste corte mostra a tela de aviso de queda da live: confira antes de aprovar">⚠ tela de "sem sinal"</div>' : '') +
       // 11/12 (Studio: longo que demorava a chegar no assunto do título, média de 14 s assistidos)
-      (c.tipo === 'longo' && c.gancho_inicio_s != null && c.gancho_inicio_s - c.inicio_s > 60 && ['triagem', 'edicao'].includes(c.estado) && !c.youtube_id
-        ? '<div class="c-frio" title="Abra o corte e use Começar perto do gancho">⚠ o título só chega aos ' + duracao(c.gancho_inicio_s - c.inicio_s) + '</div>' : '') +
+      // 11/12: com a conferência gancho x título, mede a HISTÓRIA do título (o pico a abertura já mostra)
+      (c.tipo === 'longo' && ['triagem', 'edicao'].includes(c.estado) && !c.youtube_id
+        ? (c.historia_s != null
+          ? (c.historia_s - c.inicio_s > 60 ? '<div class="c-frio" title="Abra o corte e use Começar na história">⚠ a história do título só começa aos ' + duracao(c.historia_s - c.inicio_s) + '</div>' : '')
+          : (c.gancho_inicio_s != null && c.gancho_inicio_s - c.inicio_s > 60 ? '<div class="c-frio" title="Abra o corte e use Conferir gancho e título">⚠ gancho x título não conferido · pico aos ' + duracao(c.gancho_inicio_s - c.inicio_s) + '</div>' : ''))
+        : '') +
       '<div class="c-sub">' + esc(c.video_titulo || NOME_PLAT[c.plataforma]) + '</div>' +
       (c.baixar_fora && c.estado === 'edicao' ? '<div class="c-fora">↗ BAIXAR FORA · ' + tc(c.inicio_s) + ' → ' + tc(c.fim_s) + '</div>' : '') +
       (layoutEfetivo(c, c.video_layout_id) && nomeLayout(layoutEfetivo(c, c.video_layout_id)) && !c.baixar_fora
@@ -1308,6 +1312,10 @@
       '<div class="dupla"><label class="campo"><span>Gancho começa</span><input class="tc-campo" name="g_inicio" inputmode="numeric" placeholder="00:00:00" value="' + (c.gancho_inicio_s == null ? '' : tc(c.gancho_inicio_s)) + '">' + ajustes('g_inicio', true, 1) + '</label>' +
       '<label class="campo"><span>Gancho termina</span><input class="tc-campo" name="g_fim" inputmode="numeric" placeholder="00:00:00" value="' + (c.gancho_fim_s == null ? '' : tc(c.gancho_fim_s)) + '">' + ajustes('g_fim', true, 1) + '</label></div>' +
       '<p class="dica-gancho" id="dica-gancho"></p>' +
+      // 11/12: conferência gancho x título do longo (a IA lê a fala inteira com os picos medidos)
+      (novo || c.tipo !== 'longo' ? '' : '<div class="campo alinhar" id="campo-alinhar"><span>Gancho x título</span><div id="al-corpo">' +
+        '<p class="al-dica">O gancho deve ser o momento mais épico do longo (confirmado pelos picos de volume e chat) e o título deve prometer esse momento. A IA confere e diz onde começa a história do título.</p>' +
+        '<button type="button" class="mini" id="c-alinhar">✨ Conferir gancho e título com a IA</button></div></div>') +
       // 04/12: abertura automática do longo (gancho + cartão), gravada pelo PC no download
       '<div class="campo abertura" id="campo-abertura"' + (c.tipo === 'longo' ? '' : ' hidden') + '><span>Abertura automática (longo)</span>' +
         '<label class="ab-liga"><input type="checkbox" name="abertura"' + (c.abertura === 0 ? '' : ' checked') + '> O PC grava no começo: ~8 s do gancho (sem texto por cima) + cartão de 3 s com a logo e o título</label>' +
@@ -1411,6 +1419,8 @@
         };
         var leg = box.querySelector('#campo-legenda') ? editorLegenda(box.querySelector('#leg-corpo'), c) : null;
         // 19/11: textos da IA. `extrasIA` vai junto no Salvar/Aprovar quando o dono refez os textos.
+        // 11/12: conferência gancho x título (longo): historiaS alimenta o aviso; extrasAl vai no Salvar
+        var historiaS = c.historia_s == null ? null : Number(c.historia_s), extrasAl = null;
         var extrasIA = null, cTextos = { titulos: c.titulos, titulo_porque: c.titulo_porque, thumb: c.thumb, duvida: c.duvida, titulo: c.titulo };
         function ligarTextos() {
           var areaT = box.querySelector('#textos-ia'); if (!areaT) return;
@@ -1437,6 +1447,51 @@
           };
         }
         ligarTextos();
+        ligarAlinhar();
+        function ligarAlinhar() {
+          var area = box.querySelector('#al-corpo'); if (!area) return;
+          var bt = area.querySelector('#c-alinhar');
+          if (bt) bt.onclick = function () {
+            bt.disabled = true; bt.textContent = '✨ A IA está lendo o longo inteiro…';
+            api('/cortes/' + c.id + '/alinhar', { metodo: 'POST' }).then(function (r) { mostrarAlinhar(area, r); })
+              .catch(function (e) { bt.disabled = false; bt.textContent = '✨ Conferir gancho e título com a IA'; aviso(e.message, true); });
+          };
+        }
+        function mostrarAlinhar(area, r) {
+          var a = lerTC(f.inicio.value); if (a == null) a = c.inicio_s;
+          var rot = { bate: ['ok', '✓ O título atual promete o pico'], parcial: ['meio', '~ O título fala do assunto, mas não do pico'], nao_bate: ['ruim', '✗ O título promete outra coisa'] }[r.titulo_atual] || ['meio', '?'];
+          var rel = function (x) { return duracao(Math.max(0, x - a)); };
+          area.innerHTML =
+            '<p class="al-rel ' + rot[0] + '"><b>' + rot[1] + '</b>' + (r.titulo_atual_porque ? ' · ' + esc(r.titulo_atual_porque) : '') + '</p>' +
+            '<div class="al-linha"><b>Pico</b> ' + tc(r.gancho_inicio_s) + ' (aos ' + rel(r.gancho_inicio_s) + ' do longo): ' + esc(r.pico || '') +
+              (r.gancho ? ' <i>"' + esc(r.gancho) + '"</i>' : '') + (r.pico_porque ? '<small>' + esc(r.pico_porque) + '</small>' : '') + '</div>' +
+            '<div class="al-linha"><b>História do título</b> começa em ' + tc(r.historia_s) + ' (aos ' + rel(r.historia_s) + ' do longo)' +
+              (r.historia_s - a > 60 ? (r.inicio_sugerido_s != null ? '<small>Passa de 1 min: começar 10 s antes dela deixa o longo com ' + duracao(r.fim_s - r.inicio_sugerido_s) + '.</small>'
+                : '<small>⚠ Passa de 1 min, e começar nela deixaria o longo com menos de 20 min. Escolha um título sobre o que abre o vídeo, ou encurte à mão.</small>') : '<small>✓ Dentro do 1º minuto.</small>') + '</div>' +
+            ((r.titulos || []).length ? '<div class="tit-opcoes"><span class="tit-rot">Títulos sobre o pico (toque para usar)</span>' +
+              r.titulos.map(function (t, k) { return '<button type="button" class="tit-op" data-al-tit="' + k + '">' + (k + 1) + '. ' + esc(t) + ' <small class="tit-n">' + t.length + '</small></button>'; }).join('') +
+              (r.titulo_porque ? '<p class="tit-porque"><b>Melhor:</b> ' + esc(r.titulo_porque) + '</p>' : '') + '</div>' : '') +
+            '<div class="tit-acoes"><button type="button" class="mini" id="al-usar">Usar o pico como gancho' + (r.inicio_sugerido_s != null && r.historia_s - a > 60 ? ' e começar na história' : '') + '</button>' +
+              '<button type="button" class="mini" id="c-alinhar">Conferir de novo</button>' +
+              '<small>Só grava ao apertar Salvar' + (c.estado === 'edicao' ? ' (e "Baixar de novo" para o arquivo sair com isso)' : '') + '.</small></div>';
+          area.querySelectorAll('[data-al-tit]').forEach(function (b) {
+            b.onclick = function () {
+              f.titulo.value = r.titulos[Number(b.dataset.alTit)]; contarTit();
+              area.querySelectorAll('[data-al-tit]').forEach(function (x) { x.classList.toggle('on', x === b); });
+              extrasAl = Object.assign(extrasAl || {}, { titulos: r.titulos, titulo_porque: r.titulo_porque, thumb: cTextos.thumb, duvida: cTextos.duvida });
+            };
+          });
+          area.querySelector('#al-usar').onclick = function () {
+            f.g_inicio.value = tc(r.gancho_inicio_s); f.g_fim.value = tc(r.gancho_fim_s);
+            if (r.gancho) f.gancho.value = r.gancho;
+            if (r.inicio_sugerido_s != null && r.historia_s - a > 60) f.inicio.value = tc(r.inicio_sugerido_s);
+            historiaS = r.historia_s; extrasAl = Object.assign(extrasAl || {}, { historia_s: r.historia_s });
+            mostrarDur(); aviso('Gancho' + (r.inicio_sugerido_s != null && r.historia_s - a > 60 ? ' e começo' : '') + ' no formulário. Escolha um título acima, se quiser, e aperte Salvar.');
+          };
+          // conferiu e o título já bate: a história conta mesmo sem "Usar"
+          if (r.titulo_atual === 'bate' && r.gancho_inicio_s === lerTC(f.g_inicio.value)) { historiaS = r.historia_s; extrasAl = Object.assign(extrasAl || {}, { historia_s: r.historia_s }); mostrarDur(); }
+          ligarAlinhar();
+        }
         ligarCaixaIA(box, c);
         // 10/12: quem fala - salvar os nomes das vozes e refazer os textos com eles; separar de novo
         var qfS = box.querySelector('#qf-salvar');
@@ -1543,14 +1598,23 @@
                 '<button type="button" class="mini" id="g-comecar">Começar no gancho (' + duracao(novoFim - novoIni) + ')</button>';
               d.querySelector('#g-comecar').onclick = function () { f.inicio.value = tc(novoIni); f.fim.value = tc(novoFim); mostrarDur(); };
             }
-            // 11/12 (Studio): longo cujo momento do título (gancho) só chega depois de 1 min: quem clicou
-            // sai antes. O botão traz o começo para 20 s antes do gancho (o fim fica).
-            if (tipo === 'longo' && gi - a > 60) {
-              var iniL = Math.max(a, gi - 20);
-              d.innerHTML = '<span class="frio">⚠ O momento do título só chega aos ' + duracao(gi - a) + ' do longo. Quem clicou por ele costuma sair antes.</span> ' +
-                '<button type="button" class="mini" id="g-perto">Começar perto do gancho (' + duracao(b - iniL) + ')</button>' +
-                (c.estado === 'edicao' ? ' <small>Depois use "Baixar de novo".</small>' : '');
-              d.querySelector('#g-perto').onclick = function () { f.inicio.value = tc(iniL); mostrarDur(); };
+            // 11/12 (Studio + dono): no longo, a abertura já mostra 6-8 s do pico; o que segura quem clicou
+            // é a HISTÓRIA do título começar no 1º minuto (o pico pode vir aos 12 min, se o vídeo conta a
+            // história dele até lá). Com a conferência feita, o aviso mede a história; sem ela, o gancho.
+            if (tipo === 'longo') {
+              var hs = historiaS, depois = c.estado === 'edicao' ? ' <small>Depois use "Baixar de novo".</small>' : '';
+              if (hs != null && hs >= a && hs - a > 60) {
+                var iniH = Math.max(a, hs - 10);
+                d.innerHTML = '<span class="frio">⚠ A história do título só começa aos ' + duracao(hs - a) + ' do longo (o pico, aos ' + duracao(gi - a) + '). Quem clicou costuma sair antes.</span> ' +
+                  '<button type="button" class="mini" id="g-perto">Começar na história (' + duracao(b - iniH) + ')</button>' + depois;
+                d.querySelector('#g-perto').onclick = function () { f.inicio.value = tc(iniH); mostrarDur(); };
+              } else if (hs != null && hs >= a) {
+                d.textContent = 'No arquivo: pico aos ' + duracao(gi - a) + ' (a abertura mostra antes) · a história do título começa aos ' + (hs - a < 1 ? '0 s' : duracao(hs - a)) + '. ✓';
+              } else if (gi - a > 60) {
+                d.innerHTML = '<span class="frio">⚠ O pico do gancho só volta aos ' + duracao(gi - a) + ' do longo (a abertura mostra 6-8 s dele no começo). Falta conferir se o título fala dele e se a história começa logo.</span> ' +
+                  '<button type="button" class="mini" id="g-conf">Conferir gancho e título</button>';
+                d.querySelector('#g-conf').onclick = function () { var bc = box.querySelector('#c-alinhar'); if (bc) { bc.scrollIntoView({ block: 'center' }); bc.click(); } };
+              }
             }
           }
         }
@@ -1591,7 +1655,7 @@
               if (ini == null || fim == null) { msg.textContent = 'Preencha início e fim no formato 00:00:00.'; return; }
               var tg = tempoGancho(); if (tg.erro) { msg.textContent = tg.erro; return; }
               extra = Object.assign({ tipo: tipo, inicio_s: ini, fim_s: fim, titulo: f.titulo.value.trim(), gancho: f.gancho.value.trim(),
-                descricao: f.descricao.value.trim(), tags: f.tags.value, hashtags: f.hashtags.value, layout_id: layoutEscolhido() }, tg, camposAbertura(), extrasIA || {});
+                descricao: f.descricao.value.trim(), tags: f.tags.value, hashtags: f.hashtags.value, layout_id: layoutEscolhido() }, tg, camposAbertura(), extrasIA || {}, extrasAl || {});
             }
             (leg && b.dataset.ir === 'download' ? leg.salvarSePreciso() : Promise.resolve(true)).then(function (seguir) {
               if (seguir) return mudarEstado(c.id, b.dataset.ir, b, extra).then(function (ok) { if (ok) fecharGaveta(); });
@@ -1613,7 +1677,7 @@
           if (ini == null || fim == null) { msg.textContent = 'Preencha início e fim no formato 00:00:00.'; return; }
           var tg = tempoGancho(); if (tg.erro) { msg.textContent = tg.erro; return; }
           var corpo = Object.assign({ tipo: tipo, inicio_s: ini, fim_s: fim, titulo: f.titulo.value.trim(), gancho: f.gancho.value.trim(),
-            descricao: f.descricao.value.trim(), tags: f.tags.value, hashtags: f.hashtags.value, layout_id: layoutEscolhido() }, tg, novo ? {} : camposAbertura(), novo ? {} : extrasIA || {});
+            descricao: f.descricao.value.trim(), tags: f.tags.value, hashtags: f.hashtags.value, layout_id: layoutEscolhido() }, tg, novo ? {} : camposAbertura(), novo ? {} : extrasIA || {}, novo ? {} : extrasAl || {});
           if (novo) corpo.video_id = v.id;
           var btn = f.querySelector('[type=submit]'); btn.disabled = true; msg.textContent = '';
           api(novo ? '/cortes' : '/cortes/' + c.id, { metodo: novo ? 'POST' : 'PATCH', corpo: corpo }).then(function () {
