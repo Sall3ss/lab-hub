@@ -28,14 +28,14 @@
 
 import { db } from '../../lib/db.js';
 import { passoRoteiro } from './roteiro.js';
-import { separarVozes } from './vozes.js';
+import { separarVozes, telasDeAviso } from './vozes.js';
 import { receberFoto, receberExtras, MAX_FOTO } from './cena.js';
 import { arquivos, temDeposito } from '../../lib/arquivos.js';
 import { textosYoutube, configYoutube, modeloDoTipo, pcDoArquivo, sonsParaPc, LUGARES_SOM } from './youtube.js';
 import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from './correcoes.js';
 import { colarNaFala, separarPartes } from './fala.js';
 
-export const AGENTE_VERSAO = '3.9.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
+export const AGENTE_VERSAO = '3.9.1';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
 // 22/11 (dono: "bem devagar da Entrada até o Roteiro IA"): a fila do PC era por ordem de
 // chegada, então um vídeo novo esperava TODOS os downloads aprovados antes (cada curto hoje é
 // download + legenda + vertical + logo), e o roteiro voltava para o fim da fila depois do texto.
@@ -246,6 +246,8 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
             corte.assinatura = cy.assinatura_shorts ? { titulo: String(corte.titulo || '').trim().slice(0, 80), logo: cy.logo_abertura, animacao: cy.animacao, sons: sonsParaPc(cy) } : null;
             corte.abertura = null;
           } else corte.abertura = null;
+          // 11/12 (3.9.1): longo baixado pelo PC leva as escolhas de edição (corte do "sem sinal" etc.)
+          if (t.tipo === 'baixar_corte' && corte.tipo === 'longo' && !corte.baixar_fora) corte.edicao = (await configYoutube(env, ag.usuario_id)).edicao;
           delete corte.abertura_contexto; delete corte.sinal;
           // 19/11: legenda revisada no painel (o PC usa em vez de transcrever de novo)
           try { corte.legenda = corte.legenda ? JSON.parse(corte.legenda) : null; } catch { corte.legenda = null; }
@@ -571,6 +573,24 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
   // (parte B) do curto, juntos com 1 s de silêncio no meio; o Whisper dá o tempo de cada palavra e
   // o curto estica até o início/fim da frase (fala.js). Só mexe se o tempo ainda é o que o PC
   // recebeu, sem legenda e na Triagem: ajuste do dono nunca é desfeito.
+  // 11/12 (3.9.1): "sem sinal" no longo - fotos pequenas (uma a cada ~10 s, ou segundo a segundo nas
+  // bordas) coladas no corpo; n = tamanhos. O Gemini diz quais mostram a tela de aviso de queda.
+  if (acao === 'sem-sinal') {
+    if (tarefa.tipo !== 'baixar_corte') return json({ erro: 'tarefa não é de download' }, 400);
+    const url = new URL(request.url);
+    const tam = String(url.searchParams.get('n') || '').split(',').map(Number).filter((x) => x > 100 && x < 400000);
+    const tudo = new Uint8Array(await request.arrayBuffer());
+    if (!tam.length || tam.length > 400 || tam.reduce((a, x) => a + x, 0) !== tudo.length) return json({ erro: 'fotos fora do esperado', pular: true }, 400);
+    const fotos = []; let p = 0;
+    for (const x of tam) { fotos.push(tudo.subarray(p, p + x)); p += x; }
+    try {
+      return json({ ok: true, marcados: await telasDeAviso(env, fotos) });
+    } catch (e) {
+      if (e.esperar_s) return json({ erro: e.message, esperar_s: e.esperar_s }, 429);
+      return json({ erro: String(e.message || e).slice(0, 200) }, 502);
+    }
+  }
+
   // 10/12 (3.7.0): áudio de UM curto (mp3 mono leve) -> Gemini separa as vozes -> textos refeitos.
   if (acao === 'vozes') {
     if (tarefa.tipo !== 'quadros') return json({ erro: 'tarefa não é de fotos' }, 400);

@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const VERSAO = '3.9.0';
+const VERSAO = '3.9.1';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ARQ_CONFIG = join(AQUI, 'config.json');
 const ARQ_LOG = join(AQUI, 'agente.log');
@@ -1190,7 +1190,7 @@ async function gerarAberturaCom(cfg, t, caminho, c, pasta, an) {
   const escala = (f.v.time_base || '').split('/')[1] || '90000';
   // O longo é baixado sem recodificar: ele começa no quadro-chave ANTES do início pedido. A sobra
   // (até ~15 s) desloca o gancho dentro do arquivo.
-  const sobra = Math.min(15, Math.max(0, f.dur - (c.fim_s - c.inicio_s)));
+  const sobra = A.sobraFixa != null ? A.sobraFixa : Math.min(15, Math.max(0, f.dur - (c.fim_s - c.inicio_s)));
   const g = A.gancho;
   const sG = g ? sobra + g.ini : null, durG = g ? g.dur : 0;
   const sFundo = g ? sG + Math.min(1, durG / 2) : sobra + Math.min(60, Math.max(0, (c.fim_s - c.inicio_s) / 3));
@@ -1275,6 +1275,105 @@ async function gerarAberturaCom(cfg, t, caminho, c, pasta, an) {
   unlinkSync(caminho);
   renameSync(junto, caminho);
   for (const n of ['abertura.mp4', 'abertura-lista.txt', 'abertura-gancho.ass', 'abertura-cartao.ass']) { try { unlinkSync(join(pasta, n)); } catch { /* */ } }
+}
+
+// ---------------------------------------------------------------- "sem sinal" no longo (3.9.1)
+// Pedido do dono (11/12): quando a live cai, entra uma tela de aviso ("SEM SINAL / Voltamos já!")
+// sobre vídeos gravados; esse trecho sai do longo. Uma foto pequena a cada ~10 s (só quadros-chave:
+// rápido), o Gemini aponta as fotos com a tela de aviso, as bordas de cada trecho são conferidas
+// segundo a segundo e o trecho sai por emenda SEM recodificar (concat com inpoint/outpoint; o corte cai
+// no quadro-chave, ~2 s de folga). Erro aqui = o longo segue inteiro, com o aviso na qualidade.
+async function perguntarAviso(cfg, t, arquivos) {
+  const out = [];
+  for (let i = 0; i < arquivos.length; i += 300) {
+    const lote = arquivos.slice(i, i + 300).map((a) => readFileSync(a));
+    for (let tent = 0; ; tent++) {
+      try {
+        const r = await painel(cfg, `/tarefas/${t.id}/sem-sinal?n=${lote.map((b) => b.length).join(',')}`, { bruto: Buffer.concat(lote), tipo: 'application/octet-stream', prazo: 300000 });
+        for (const k of r.marcados || []) out.push(i + k);
+        break;
+      } catch (e) {
+        if (e instanceof ErroPainel && e.dados.esperar_s && tent < 5) {
+          const sEsp = Math.min(Math.max(Number(e.dados.esperar_s) || 60, 20), 900);
+          log(`Limite do Gemini grátis: o "sem sinal" tenta de novo em ${sEsp} s.`);
+          await painel(cfg, `/tarefas/${t.id}/prorrogar`, { corpo: { progresso: `conferindo "sem sinal" · limite do Gemini, retoma em ${minutos(sEsp)}` } }).catch(() => {});
+          await dorme(sEsp * 1000); continue;
+        }
+        throw e;
+      }
+    }
+  }
+  return out;
+}
+async function quadroChaveDepois(arq, t) {
+  try {
+    const out = await rodar('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-skip_frame', 'nokey', '-read_intervals', `${Math.max(0, t - 0.5)}%+6`,
+      '-show_entries', 'frame=pts_time', '-of', 'csv=p=0', arq]);
+    const k = out.split(/\s+/).map(Number).filter((x) => Number.isFinite(x) && x >= t - 0.05).sort((a, b) => a - b)[0];
+    return k != null ? k : t;
+  } catch { return t; }
+}
+async function semSinalLongo(cfg, t, caminho, pasta) {
+  const f = await formatoDe(caminho);
+  if (!f.v || f.dur < 60) return null;
+  const dir = join(pasta, 'semsinal'); rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
+  await painel(cfg, `/tarefas/${t.id}/prorrogar`, { corpo: { progresso: 'conferindo se a live caiu ("sem sinal")' } }).catch(() => {});
+  // os tempos vêm do ffprobe (lista dos quadros-chave) com a MESMA regra do select do ffmpeg:
+  // o primeiro quadro-chave de cada faixa de 10 s (ler o registro do ffmpeg perdia linhas)
+  const kfs = (await rodar('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-skip_frame', 'nokey', '-show_entries', 'frame=pts_time', '-of', 'csv=p=0', caminho]))
+    .split(/\s+/).map(Number).filter(Number.isFinite);
+  const tempos = kfs.filter((x, k) => k === 0 || Math.floor(x / 10) > Math.floor(kfs[k - 1] / 10));
+  await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-skip_frame', 'nokey', '-i', caminho,
+    '-vf', "select='eq(n\\,0)+gt(floor(t/10)\\,floor(prev_t/10))',scale=256:-2", '-fps_mode', 'vfr', '-q:v', '7', join(dir, 'a-%04d.jpg')]);
+  const fotos = readdirSync(dir).filter((n) => /^a-\d+\.jpg$/.test(n)).sort().map((n) => join(dir, n));
+  if (!fotos.length || fotos.length !== tempos.length) throw new Error(`as fotos não bateram com os tempos (${fotos.length}/${tempos.length})`);
+  const marc = new Set(await perguntarAviso(cfg, t, fotos));
+  if (!marc.size) { log('Sem sinal: nenhuma tela de aviso no longo.'); return { trechos: [], total: 0 }; }
+  // grupos de fotos seguidas (aceita 1 foto sem marca no meio)
+  const idx = [...marc].sort((a, b) => a - b), grupos = [];
+  for (const k of idx) { const g = grupos[grupos.length - 1]; if (g && k - g[1] <= 2) g[1] = k; else grupos.push([k, k]); }
+  const trechos = [];
+  for (const [i0, i1] of grupos) {
+    let a = Math.max(0, tempos[i0] - 5), b = Math.min(f.dur, (tempos[i1 + 1] ?? f.dur));
+    try {   // bordas segundo a segundo (11 fotos antes do 1º quadro marcado e 11 depois do último)
+      const ja = Math.max(0, tempos[i0] - 11), jb = tempos[i1];
+      const pegar = async (ss, pre) => {
+        await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(ss), '-t', '11', '-i', caminho, '-vf', 'fps=1,scale=256:-2', '-q:v', '7', join(dir, pre + '-%02d.jpg')]);
+        return readdirSync(dir).filter((n) => n.startsWith(pre + '-')).sort().map((n) => join(dir, n));
+      };
+      const fa = await pegar(ja, `b${i0}`), fb = await pegar(jb, `c${i0}`);
+      const m2 = await perguntarAviso(cfg, t, [...fa, ...fb]);
+      const ma = m2.filter((k) => k < fa.length), mb = m2.filter((k) => k >= fa.length).map((k) => k - fa.length);
+      // o aviso começou em algum ponto do segundo anterior: recua 1 s (perder 1 s de live é melhor que mostrar o aviso)
+      a = ma.length ? Math.max(0, ja + Math.min(...ma) - 1) : Math.max(0, tempos[i0] - 10);
+      b = mb.length ? Math.min(f.dur, jb + Math.max(...mb) + 1) : Math.min(f.dur, jb + 1);
+    } catch (e) { if (parando) throw e; log(`Sem sinal: bordas aproximadas (${e.message}).`); }
+    if (b - a >= 5) trechos.push([Math.round(a * 10) / 10, Math.round(b * 10) / 10]);
+  }
+  const total = trechos.reduce((s2, [a, b]) => s2 + (b - a), 0);
+  if (!trechos.length) return { trechos: [], total: 0 };
+  if (total > f.dur * 0.5) throw new Error(`a tela de aviso pegou mais da metade do longo (${tempoExato(total)}); conferir à mão`);
+  // emenda sem recodificar: as partes que ficam. A retomada só pode começar num quadro-chave: usa o
+  // PRIMEIRO depois do fim do aviso (senão volta um pedacinho da tela de aviso).
+  const partes = []; let ini = 0;
+  for (const [a, b] of trechos) { if (a - ini > 1) partes.push([ini, a]); ini = await quadroChaveDepois(caminho, b); }
+  if (f.dur - ini > 1) partes.push([ini, f.dur]);
+  const q = (x) => "file '" + x.replace(/\\/g, '/').replace(/'/g, "'\\''") + "'";
+  const lista = join(dir, 'lista.txt');
+  writeFileSync(lista, partes.map(([a, b]) => `${q(caminho)}\ninpoint ${a.toFixed(2)}\noutpoint ${b.toFixed(2)}`).join('\n') + '\n', 'utf8');
+  const limpo = caminho.replace(/\.mp4$/i, '') + '.sem-aviso.mp4';
+  log(`Sem sinal: tirando ${trechos.length} trecho(s) (${trechos.map(([a, b]) => tc(a) + '-' + tc(b)).join(', ')}).`);
+  await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lista, '-map', '0', '-c', 'copy', '-avoid_negative_ts', 'make_zero', '-movflags', '+faststart', limpo]);
+  const fl = await formatoDe(limpo).catch(() => ({ dur: 0 }));
+  const esperado = partes.reduce((s2, [a, b]) => s2 + (b - a), 0);
+  if (!existsSync(limpo) || Math.abs(fl.dur - esperado) > 3 + 3 * trechos.length) {
+    try { unlinkSync(limpo); } catch { /* */ }
+    throw new Error(`a emenda não conferiu (${Math.round(fl.dur)} s, esperado ${Math.round(esperado)} s)`);
+  }
+  unlinkSync(caminho); renameSync(limpo, caminho);
+  rmSync(dir, { recursive: true, force: true });
+  log(`Sem sinal: ${tempoExato(total)} removidos.`);
+  return { trechos, total };
 }
 
 // "GTA 6" -> #GTA6, "Loud Coringa" -> #LoudCoringa (sem espaço nem pontuação; acento fica)
@@ -1426,9 +1525,25 @@ async function tarefaCorte(cfg, t, pasta) {
   if (!comVertical) {
     // 3.4.0 (04/12): longo com abertura automática (gancho + cartão), emendada sem recodificar.
     let extra = '';
+    // 3.9.1 (11/12): tira do longo a tela de "sem sinal" (antes da abertura; o gancho é ajustado)
+    if (c.tipo === 'longo' && c.edicao && c.edicao.sem_sinal) {
+      try {
+        const sobra0 = Math.min(15, Math.max(0, (await formatoDe(caminho)).dur - (c.fim_s - c.inicio_s)));
+        const r = await semSinalLongo(cfg, t, caminho, pasta);
+        if (r && r.trechos.length) {
+          extra += ` · sem sinal removido (${r.trechos.length} trecho${r.trechos.length > 1 ? 's' : ''}, ${tempoExato(r.total)})`;
+          if (c.abertura && c.abertura.gancho) {
+            const gF = sobra0 + c.abertura.gancho.ini;
+            if (r.trechos.some(([a, b]) => gF + c.abertura.gancho.dur > a && gF < b)) c.abertura.gancho = null;
+            else c.abertura.gancho.ini -= r.trechos.filter(([, b]) => b <= gF).reduce((s2, [a, b]) => s2 + (b - a), 0);
+          }
+          if (c.abertura) c.abertura.sobraFixa = sobra0;
+        }
+      } catch (e) { if (parando) throw e; extra += ' · sem sinal: não conferido (' + String(e.message).slice(0, 50) + ')'; log(`Sem sinal: ${e.message}; o longo segue inteiro.`); }
+    }
     if (c.tipo === 'longo' && c.abertura) {
-      try { const r = await gerarAbertura(cfg, t, caminho, c, pasta); extra = ' · com abertura' + (r ? ' (' + r + ')' : ''); log('Abertura gravada no começo do longo.'); }
-      catch (e) { if (parando) throw e; extra = ' · abertura FALHOU: ' + String(e.message).slice(0, 70); log(`Abertura falhou (${e.message}); o longo fica sem ela.`); }
+      try { const r = await gerarAbertura(cfg, t, caminho, c, pasta); extra += ' · com abertura' + (r ? ' (' + r + ')' : ''); log('Abertura gravada no começo do longo.'); }
+      catch (e) { if (parando) throw e; extra += ' · abertura FALHOU: ' + String(e.message).slice(0, 70); log(`Abertura falhou (${e.message}); o longo fica sem ela.`); }
     }
     escreverFicha(destino + '.txt', v, c, qualidade);
     log(`Pronto: ${caminho}${qualidade ? ' · ' + qualidade : ''}${extra}`);

@@ -79,3 +79,27 @@ ${linhas.length ? `\nTranscrição de apoio (pode ter erros e não diz quem fala
   }
   return { vozes: vozes.map((v) => (v.criador ? '★' : '') + (v.nome || v.id)), linhas: fal.length, refeito };
 }
+
+// 11/12 (pedido do dono, exemplo: "SEM SINAL / Voltamos já!" sobre vídeos gravados): quais fotos de um
+// longo mostram a tela de aviso de queda da transmissão. O chat digitando "F" não basta (também se
+// digita F por outros motivos): a decisão é pela TELA. Vale para qualquer criador. Em lotes de 80.
+const ESQ_AVISO = { type: 'OBJECT', properties: { quadros: { type: 'ARRAY', items: { type: 'INTEGER' }, description: 'números das imagens com a tela de aviso' } }, required: ['quadros'] };
+const PEDIDO_AVISO = `As imagens são quadros de um vídeo de live, na ordem, numeradas a partir de 1.
+Diga quais mostram a TELA DE AVISO DE QUEDA DA TRANSMISSÃO: texto grande na tela como "SEM SINAL",
+"Voltamos já", "Já voltamos", "Volto já", "BRB", "Be right back", "live caiu", "conexão perdida",
+"aguarde", "intervalo", quase sempre por cima de um vídeo gravado, de uma imagem parada ou de uma tela
+escura. NÃO conte: cenas normais da live (mesmo escuras, borradas ou em movimento), chat e alertas na
+tela, placas, letreiros e textos do ambiente, menus e telas de jogo. Na dúvida, não conte.`;
+export async function telasDeAviso(env, fotos) {
+  const marcados = [];
+  for (let i = 0; i < fotos.length; i += 80) {
+    const lote = fotos.slice(i, i + 80);
+    const { dados } = await perguntar(env, PEDIDO_AVISO + `\n\nSão ${lote.length} imagens.`, ESQ_AVISO,
+      { sistema: 'Você confere quadros de vídeo. Responda só com o JSON pedido.', imagens: lote.map((f) => ({ tipo: 'image/jpeg', base64: b64(f) })) });
+    for (const q of Array.isArray(dados.quadros) ? dados.quadros : []) {
+      const k = Math.round(Number(q)) - 1;
+      if (k >= 0 && k < lote.length) marcados.push(i + k);
+    }
+  }
+  return [...new Set(marcados)].sort((a, b) => a - b);
+}

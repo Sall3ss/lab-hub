@@ -374,6 +374,9 @@
       // 23/11: curto que demora a chegar no gancho (no Shorts a pessoa decide em 2 s)
       (c.tipo === 'curto' && c.gancho_inicio_s != null && c.gancho_inicio_s - c.inicio_s > 3 && ['triagem', 'edicao'].includes(c.estado)
         ? '<div class="c-frio" title="Abra o corte e use Começar no gancho">⚠ começa frio · gancho aos ' + Math.round(c.gancho_inicio_s - c.inicio_s) + ' s</div>' : '') +
+      // 11/12: a foto do curto mostra a tela de aviso de queda da live ("SEM SINAL", "Voltamos já")
+      (c.tipo === 'curto' && c.cena === 'aviso' && ['triagem', 'edicao'].includes(c.estado)
+        ? '<div class="c-frio" title="A foto deste corte mostra a tela de aviso de queda da live: confira antes de aprovar">⚠ tela de "sem sinal"</div>' : '') +
       // 11/12 (Studio: longo que demorava a chegar no assunto do título, média de 14 s assistidos)
       (c.tipo === 'longo' && c.gancho_inicio_s != null && c.gancho_inicio_s - c.inicio_s > 60 && ['triagem', 'edicao'].includes(c.estado) && !c.youtube_id
         ? '<div class="c-frio" title="Abra o corte e use Começar perto do gancho">⚠ o título só chega aos ' + duracao(c.gancho_inicio_s - c.inicio_s) + '</div>' : '') +
@@ -629,7 +632,7 @@
   function ehInteiro(id) { var l = id && estado.layouts.find(function (x) { return x.id === id; }); return !!(l && l.encaixe === 'inteiro'); }
   function layoutInteiro() { return estado.layouts.find(function (x) { return x.encaixe === 'inteiro'; }) || null; }
   // ---------- foto e cena do corte curto (19/11) ----------
-  var CENAS = { fullcam: 'Full cam', jogo_webcam: 'Jogo com webcam', jogo: 'Só o jogo' };
+  var CENAS = { fullcam: 'Full cam', jogo_webcam: 'Jogo com webcam', jogo: 'Só o jogo', aviso: 'Tela de sem sinal' };
   function blocoCena(c) {
     if (c.tipo !== 'curto') return '<div id="cena-vazia"></div>';
     var podeRefazer = c.estado === 'triagem';
@@ -1993,6 +1996,10 @@
         '<div class="passo"><h3><i>▶</i>Logo da abertura (longos e assinatura dos Shorts)</h3>' +
         '<p class="dica-layout" style="margin:0 0 .5rem">Longos: o PC grava no começo ~8 s do gancho (sem texto por cima) e um cartão de 3 s com o título sobre o vídeo desfocado, esta logo e uma linha de contexto. Shorts: esta logo e o título nos primeiros 2,5 s (se a assinatura estiver ligada acima). Liga, desliga e o contexto ficam na gaveta de cada corte.</p>' +
         '<div id="ab-logo">' + blocoLogo() + '</div></div>' +
+        // 11/12: edição dos longos
+        '<div class="passo"><h3><i>✂</i>Edição dos longos</h3>' +
+          '<label class="ab-liga"><input type="checkbox" id="ed-sem-sinal"' + (cfg.edicao.sem_sinal ? ' checked' : '') + '> <span><b>Tirar o trecho "sem sinal"</b>: quando a live cai e entra a tela de aviso ("SEM SINAL", "Voltamos já", "BRB"...), o PC acha pela imagem e corta do longo sem recodificar. Vale para qualquer criador.</span></label>' +
+          '<small class="dica-layout">Salva com o botão Salvar acima. Vale para os próximos downloads.</small></div>' +
         // 11/12: sons da edição (os do Cortex, gerados por código, ou os enviados pelo dono)
         '<div class="passo"><h3><i>♪</i>Sons da edição</h3>' +
           '<label class="ab-liga"><input type="checkbox" id="sons-ligados"' + (cfg.edicao.sons ? ' checked' : '') + '> <span>Efeitos sonoros na abertura dos longos e na assinatura dos Shorts (salva com o botão Salvar acima)</span></label>' +
@@ -2043,7 +2050,7 @@
             var btn = f.querySelector('[type=submit]'); btn.disabled = true; msg.textContent = '';
             api('/youtube', { metodo: 'PUT', corpo: { privacidade: priv(), modelo_descricao: ta.value, modelo_descricao_longo: taL.value, assinatura_shorts: box.querySelector('#cfg-assin').checked,
               animacao: { logo: box.querySelector('#anim-logo').value, trans: box.querySelector('#anim-trans').value, titulo: box.querySelector('#anim-titulo').value },
-              edicao: { sons: box.querySelector('#sons-ligados').checked },
+              edicao: { sons: box.querySelector('#sons-ligados').checked, sem_sinal: box.querySelector('#ed-sem-sinal').checked },
               agenda: { ligada: box.querySelector('#ag-ligada').checked, longos_h: box.querySelector('#ag-longos').value, shorts_h: box.querySelector('#ag-shorts').value,
                 ini: box.querySelector('#ag-ini').value, fim: box.querySelector('#ag-fim').value } } }).then(function () {
               aviso('Configuração do YouTube salva.'); fecharGaveta();

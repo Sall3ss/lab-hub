@@ -18,7 +18,7 @@ import { db } from '../../lib/db.js';
 import { arquivos, chaveDe, temDeposito } from '../../lib/arquivos.js';
 import { perguntar } from './roteiro.js';
 
-export const CENAS = { fullcam: 'Full cam', jogo_webcam: 'Jogo com webcam', jogo: 'Só o jogo' };
+export const CENAS = { fullcam: 'Full cam', jogo_webcam: 'Jogo com webcam', jogo: 'Só o jogo', aviso: 'Tela de sem sinal' };
 export const MAX_FOTO = 1.5 * 1024 * 1024;
 
 const SISTEMA = `Você olha um quadro (print) de uma live ou vídeo de streamer e diz que tipo de
@@ -30,13 +30,15 @@ const PEDIDO = `Classifique a cena deste quadro em "cena":
 - "jogo_webcam": o conteúdo principal é um jogo, site ou tela do computador E existe uma janela
   menor com a câmera do streamer por cima (webcam).
 - "jogo": jogo, site ou tela do computador ocupando a tela, SEM janela de câmera.
+- "aviso": TELA DE AVISO de queda da transmissão (11/12): texto grande como "SEM SINAL", "Voltamos já",
+  "Já voltamos", "BRB", "live caiu", "conexão perdida", muitas vezes por cima de um vídeo gravado.
 Ignore sobreposições pequenas (QR code, logo, chat, alertas, barra do player).
 "confianca": de 0 a 100, o quanto você tem certeza.`;
 
 const ESQUEMA = {
   type: 'OBJECT',
   properties: {
-    cena: { type: 'STRING', enum: ['fullcam', 'jogo_webcam', 'jogo'] },
+    cena: { type: 'STRING', enum: ['fullcam', 'jogo_webcam', 'jogo', 'aviso'] },
     confianca: { type: 'INTEGER' },
   },
   required: ['cena', 'confianca'],
@@ -114,7 +116,7 @@ export async function receberExtras(env, { corte, fotos, agora }) {
 //  - nao ha layout marcado para essa cena.
 // 'jogo_webcam' devolve null = volta ao padrao do video (o layout com webcam do canal).
 async function layoutDaCena(env, usuarioId, corte, cena) {
-  if (corte.estado !== 'triagem' || corte.tipo !== 'curto') return undefined;
+  if (corte.estado !== 'triagem' || corte.tipo !== 'curto' || cena === 'aviso') return undefined;
   if (corte.layout_id !== null && !corte.cena_auto) return undefined;
   if (cena === 'jogo_webcam') return corte.cena_auto ? null : undefined;
   const L = await db(env).first('SELECT id FROM cortex_layouts WHERE usuario_id = ? AND cena = ? ORDER BY id LIMIT 1', usuarioId, cena);

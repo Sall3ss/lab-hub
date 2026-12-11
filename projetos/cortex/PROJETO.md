@@ -987,3 +987,15 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
     baixa uma vez (`obterSom`) e mistura com `amix normalize=0` na mesma passada (abertura dos longos
     e vertical dos Shorts); corte sem áudio não leva som. Medido: whoosh -6 dB na troca (gancho -21),
     impacto -4,6 dB no cartão (silêncio -91), pop -4 dB no Short.
+  - **"Sem sinal" nos longos** (agente **3.9.1**; exemplo do dono: "SEM SINAL / Voltamos já!" sobre
+    vídeos gravados, no longo do Monte Fuji aos 17:59). Decisão pela IMAGEM (o chat digitando "F"
+    acontece por outros motivos): depois do download, uma foto pequena por faixa de 10 s (só
+    quadros-chave, rápido; tempos pelo ffprobe, mesma regra do select), o Gemini aponta as fotos com
+    a tela de aviso (`telasDeAviso` em vozes.js, lotes de 80; rota `/maquina/tarefas/:id/sem-sinal`),
+    as bordas são conferidas segundo a segundo (recua 1 s no começo; a retomada é o 1º quadro-chave
+    depois do fim) e os trechos saem por concat SEM recodificar; duração conferida. O gancho da
+    abertura é ajustado (ou sai, se caiu dentro do aviso). Mais da metade do longo = não corta e
+    avisa. Qualidade: "sem sinal removido (N trechos, X)". Liga/desliga em ▲ YouTube › Edição dos
+    longos. Curtos: a foto reconhece a cena "aviso" e o cartão mostra "⚠ tela de sem sinal".
+    Testado: longo de teste com 40 s de aviso -> 41 s removidos, nenhum quadro de aviso sobrando
+    (conferido 4 por segundo), duração 333-42+8,5 = 300 s, gancho no mesmo ponto da live.
