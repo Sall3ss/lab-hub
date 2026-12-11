@@ -509,6 +509,11 @@ RETENÇÃO NO LONGO (o que faz o YouTube recomendar um vídeo horizontal):
 - GANCHO DO LONGO ("gancho_inicio"/"gancho_fim", 5 a 8 s): é o trecho exato que o TÍTULO promete
   (a reação, a revelação, o susto). Ele abre o vídeo antes do cartão: tem que bater com o título,
   senão quem clicou sente que não era aquilo e sai.
+- O ASSUNTO DO TÍTULO CHEGA EM ATÉ 60 s (11/12, Studio: título sobre o jantar, mas o 1º minuto era uma
+  fala solta, agradecimentos e lojas). O momento do título fica a no máximo 60 s do início do longo.
+  Se o melhor momento está no meio do bloco, comece o longo pouco antes dele, ou dê ao longo o título
+  do que abre o vídeo. Nunca comece no meio de outra conversa sem relação, em agradecimentos,
+  despedidas, "obrigado/por favor/que legal" ou num assunto diferente do título.
 - O meio não pode ter "barriga": evite longo com vários minutos seguidos de assuntos fracos
   (força abaixo de 40). Prefira o bloco com mais picos (momentos fortes listados abaixo) e com a
   força média mais alta.
@@ -531,7 +536,7 @@ Mapa de assuntos:
 ${linhas}`;
   const { dados, modelo } = await perguntar(env, pedido, ESQ_LONGOS);
   const cortes = limpar(dados.longos, 'longo', ini, Math.ceil(dur) + 1)
-    .map((c) => aparar(c, assuntos))
+    .map((c) => aparar(c, assuntos)).map(perto)
     .filter((c, k, todos) => !todos.slice(0, k).some((o) => sobrepoe(o, c)) && !longosJa.some((o) => sobrepoe(o, c)))
     .slice(0, max);
   return { assuntos: [], cortes, modelo };
@@ -540,6 +545,15 @@ ${linhas}`;
 // 24/11: longo que começa ou termina em assunto fraco (força < 40, pelo mapa) perde essa ponta,
 // desde que continue com pelo menos 25 min: o começo morno derruba a retenção do vídeo inteiro.
 // O gancho fora do novo intervalo é descartado.
+// 11/12 (YouTube Studio, longo "comida bizarra": título sobre o jantar, mas o 1º minuto era uma fala
+// solta, agradecimentos e lojas; média de 14 s assistidos): o momento que o título promete (gancho)
+// tem que chegar logo. Gancho a mais de 2 min do começo = o longo passa a começar 20 s antes dele,
+// desde que continue com pelo menos 25 min (senão fica como está e o cartão avisa).
+export function perto(c) {
+  if (c.gancho_inicio_s == null || c.gancho_inicio_s - c.inicio_s <= 120) return c;
+  const novo = Math.max(c.inicio_s, Math.floor(c.gancho_inicio_s - 20));
+  return c.fim_s - novo >= 25 * 60 ? { ...c, inicio_s: novo } : c;
+}
 export function aparar(c, assuntos) {
   const MIN = 25 * 60;
   const dentro = assuntos.filter((a) => a.i >= c.inicio_s - 5 && a.f <= c.fim_s + 5).sort((x, y) => x.i - y.i);

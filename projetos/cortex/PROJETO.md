@@ -968,3 +968,12 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   - Testado: horários na janela (madrugada -> 11h, depois das 22h -> dia seguinte), envio de 2
     longos + 1 Short (2º longo pulou para o dia seguinte), agente 3.8.0 real mandando privado +
     publishAt ao YouTube de mentira, cartão e configuração no PC e celular.
+- 11/12 (2ª análise do Studio, longo "A COMIDA BIZARRA QUE SERVIRAM NO JANTAR DO CORINGA": o título
+  era o jantar, mas os primeiros 6 s eram uma fala solta, 6-45 s agradecimentos e aos 46 s lojas da
+  Capcom/Nintendo; média 14 s). O dono pediu para ignorar o "passo 3" (entendido como a oferta do
+  Studio de gerar títulos). Feito: regra "O ASSUNTO DO TÍTULO CHEGA EM ATÉ 60 s" nos longos (nunca
+  abrir em outra conversa, agradecimentos ou outro assunto); `perto()` depois de `aparar()`: gancho
+  a mais de 2 min do começo = o longo começa 20 s antes dele, se continuar com 25 min ou mais;
+  cartão "⚠ o título só chega aos X" (longo com gancho a mais de 60 s) e na gaveta "Começar perto do
+  gancho" (só preenche os campos; na Edição, depois "Baixar de novo"). Testado: 3 casos de `perto`,
+  cartão e gaveta no PC e celular.

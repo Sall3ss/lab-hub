@@ -374,6 +374,9 @@
       // 23/11: curto que demora a chegar no gancho (no Shorts a pessoa decide em 2 s)
       (c.tipo === 'curto' && c.gancho_inicio_s != null && c.gancho_inicio_s - c.inicio_s > 3 && ['triagem', 'edicao'].includes(c.estado)
         ? '<div class="c-frio" title="Abra o corte e use Começar no gancho">⚠ começa frio · gancho aos ' + Math.round(c.gancho_inicio_s - c.inicio_s) + ' s</div>' : '') +
+      // 11/12 (Studio: longo que demorava a chegar no assunto do título, média de 14 s assistidos)
+      (c.tipo === 'longo' && c.gancho_inicio_s != null && c.gancho_inicio_s - c.inicio_s > 60 && ['triagem', 'edicao'].includes(c.estado) && !c.youtube_id
+        ? '<div class="c-frio" title="Abra o corte e use Começar perto do gancho">⚠ o título só chega aos ' + duracao(c.gancho_inicio_s - c.inicio_s) + '</div>' : '') +
       '<div class="c-sub">' + esc(c.video_titulo || NOME_PLAT[c.plataforma]) + '</div>' +
       (c.baixar_fora && c.estado === 'edicao' ? '<div class="c-fora">↗ BAIXAR FORA · ' + tc(c.inicio_s) + ' → ' + tc(c.fim_s) + '</div>' : '') +
       (layoutEfetivo(c, c.video_layout_id) && nomeLayout(layoutEfetivo(c, c.video_layout_id)) && !c.baixar_fora
@@ -1536,6 +1539,15 @@
               d.innerHTML = '<span class="frio">⚠ O gancho só aparece aos ' + Math.round(gi - a) + ' s do corte. No Shorts a pessoa decide em 2 s se fica.</span> ' +
                 '<button type="button" class="mini" id="g-comecar">Começar no gancho (' + duracao(novoFim - novoIni) + ')</button>';
               d.querySelector('#g-comecar').onclick = function () { f.inicio.value = tc(novoIni); f.fim.value = tc(novoFim); mostrarDur(); };
+            }
+            // 11/12 (Studio): longo cujo momento do título (gancho) só chega depois de 1 min: quem clicou
+            // sai antes. O botão traz o começo para 20 s antes do gancho (o fim fica).
+            if (tipo === 'longo' && gi - a > 60) {
+              var iniL = Math.max(a, gi - 20);
+              d.innerHTML = '<span class="frio">⚠ O momento do título só chega aos ' + duracao(gi - a) + ' do longo. Quem clicou por ele costuma sair antes.</span> ' +
+                '<button type="button" class="mini" id="g-perto">Começar perto do gancho (' + duracao(b - iniL) + ')</button>' +
+                (c.estado === 'edicao' ? ' <small>Depois use "Baixar de novo".</small>' : '');
+              d.querySelector('#g-perto').onclick = function () { f.inicio.value = tc(iniL); mostrarDur(); };
             }
           }
         }
