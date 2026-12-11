@@ -8,7 +8,7 @@
 
 import { db } from '../../lib/db.js';
 import { perfilDoVideo } from './roteiro.js';
-import { elencoDoVideo, errosDoElenco } from './elenco.js';
+import { elencoDoVideo, errosDoElenco, abrirCriador } from './elenco.js';
 
 export const normCanal = (c) => String(c || '').trim().toLowerCase().slice(0, 120) || null;
 
@@ -22,7 +22,8 @@ export async function correcoesDoCanal(env, usuarioId, canal) {
   // 11/12: o Elenco do criador desta live - os erros viram correções (as do dono vencem num
   // conflito) e os nomes vão para o Whisper mesmo sem erro cadastrado.
   try {
-    const elenco = await elencoDoVideo(env, usuarioId, await perfilDoVideo(env, usuarioId, canal), '');
+    const perfil = await perfilDoVideo(env, usuarioId, canal);
+    const elenco = [abrirCriador(perfil), ...(await elencoDoVideo(env, usuarioId, perfil, ''))].filter(Boolean);   // o criador da live + os outros
     const ja = new Set(out.map((x) => x.errado.toLowerCase()));
     for (const e of errosDoElenco(elenco)) if (!ja.has(e.errado)) { out.push(e); ja.add(e.errado); }
     out.sort((a, b) => b.errado.length - a.errado.length);

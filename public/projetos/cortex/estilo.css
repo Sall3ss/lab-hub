@@ -555,6 +555,12 @@ button.voltar { background: none; font: inherit; cursor: pointer; }   /* 09/12: 
 .el-zoom { display: flex; align-items: center; gap: .4rem; font-size: .78rem; text-transform: none; letter-spacing: 0; color: var(--suave); }
 .sn-falas { font-size: .8rem; color: var(--metal); } .sn-falas q { display: block; margin: .1rem 0; }
 .sn-ok { margin: 0; padding: .5rem .65rem; border: 1px solid var(--fio); border-radius: 8px; font-size: .8rem; color: var(--metal); }
+.crd-foco { color: var(--cor); font-size: .74rem; font-weight: 700; }
+.el-foco { flex-wrap: wrap; } .el-foco small { flex-basis: 100%; color: var(--suave); font-size: .74rem; margin-left: 1.5rem; }
+.crd-perfil { border: 1px solid var(--fio); border-radius: 8px; padding: .5rem .65rem; display: flex; flex-direction: column; gap: .5rem; }
+.crd-perfil[open] { padding-bottom: .75rem; } .crd-perfil > summary { cursor: pointer; font-size: .82rem; color: var(--metal); }
+.crd-perfil > summary small { color: var(--suave); }
+.crd-perfil .campo { margin-top: .5rem; }
 .el-chips { display: flex; flex-wrap: wrap; gap: .35rem .75rem; }
 .el-chip { display: inline-flex; align-items: center; gap: .3rem; font-size: .82rem; text-transform: none; letter-spacing: 0; color: var(--texto); }
 .el-chip input { width: auto; }

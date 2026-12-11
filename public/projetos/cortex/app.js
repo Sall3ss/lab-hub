@@ -923,13 +923,13 @@
           '<button type="button" class="mini" id="v-layouts">Editar layouts</button></div>' +
           '<small class="dica-layout">Vale para todos os curtos deste vídeo (dá para trocar em cada corte). O próximo vídeo do mesmo canal já vem com ele.</small></div>' +
         // 19/11: contexto da live - a IA usa nos títulos/descrições e o Whisper acerta os nomes
-        '<label class="campo"><span>Contexto da live (quem participa, o que está rolando)</span><textarea name="contexto" maxlength="1500" rows="3" placeholder="Ex.: Coringa e Tainá Costa numa live IRL com amigos provando os drinks do casamento. Convidados: Fulano, Ciclano.">' + esc(v.contexto || '') + '</textarea>' +
+        '<label class="campo"><span>Contexto da live (quem participa, o que está rolando)</span><textarea name="contexto" maxlength="1500" rows="3" placeholder="Ex.: o criador e a namorada numa live IRL com amigos provando os drinks do casamento. Convidados: Fulano, Ciclano.">' + esc(v.contexto || '') + '</textarea>' +
           '<small class="dica-layout">A IA usa nos títulos, descrições e tags, e a legenda passa a escrever esses nomes certo. Vale para os próximos textos e legendas (use "Refazer textos" no corte para aplicar já).</small></label>' +
         // 10/12: quadro da live e participantes extras (títulos, hashtags e tags no padrão do nicho)
         '<div class="dupla"><label class="campo"><span>Quadro da live</span><select name="quadro"><option value="">Não informado (a IA deduz)</option>' +
           Object.keys(QUADROS_TXT).map(function (k) { return '<option value="' + k + '"' + (v.quadro === k ? ' selected' : '') + '>' + QUADROS_TXT[k] + '</option>'; }).join('') + '</select></label>' +
-        '<label class="campo"><span>Participantes extras</span><input name="participantes" data-mask="upper" maxlength="300" value="' + esc(v.participantes || '') + '" placeholder="TAINÁ, LUPAC"></label></div>' +
-        '<small class="dica-layout">' + (perfilDoCanal(v.canal) ? 'Perfil do criador: <b>' + esc(perfilDoCanal(v.canal).nome) + '</b> (hashtags e tags de busca no padrão dele).' : 'Sem perfil de criador para "' + esc(v.canal || '?') + '": a IA usa o nome do canal. Cadastre em <b>Criadores</b> para tags melhores.') + '</small>' +
+        '<label class="campo"><span>Participantes extras</span><input name="participantes" data-mask="upper" maxlength="300" value="' + esc(v.participantes || '') + '" placeholder="NOMES DE QUEM APARECE (VÍRGULA)"></label></div>' +
+        '<small class="dica-layout">' + (perfilDoCanal(v.canal) ? 'Criador desta live: <b>' + esc(perfilDoCanal(v.canal).nome) + '</b>' + (perfilDoCanal(v.canal).foco ? ' (★ foco do canal)' : '') + '. Títulos, hashtags e tags seguem o perfil dele; os outros criadores cadastrados podem aparecer junto.' : 'O canal "' + esc(v.canal || '?') + '" não casa com nenhum criador: a IA usa o nome do canal. Cadastre em <b>Criadores</b> (ou ponha o canal na ficha de quem é).') + '</small>' +
         '<p class="msg-form" id="msg-video"></p><div class="acoes"><button class="btn btn-cor" type="submit">Salvar</button>' +
         '<button class="btn" type="button" id="v-marcar">+ Marcar corte</button></div></form>' +
         // 27/11: correções de nomes do canal (a transcrição erra sempre os mesmos)
@@ -1244,9 +1244,9 @@
             return '<button type="button" class="el-pessoa' + (v.nome === p.nome ? ' on' : '') + '" data-qf-pessoa="' + esc(v.id) + '" data-nome="' + esc(p.nome) + '" title="' + esc(p.nome) + '">' + rosto(p) + '<span>' + esc(p.nome) + '</span></button>';
           }).join('') + '</div>' : '') +
           (temVoz ? '<div class="qf-voz-acoes"><button type="button" class="mini" data-qf-ouvir="' + esc(v.id) + '">▶ Ouvir</button>' +
-            (v.criador ? '' : '<button type="button" class="mini" data-qf-amostra="' + esc(v.id) + '" title="Guarda uns segundos desta voz na ficha da pessoa (Elenco): a IA passa a reconhecer a voz nos próximos curtos">🎤 Amostra no Elenco</button>') + '</div>' : '') + '</div>';
+            (v.criador ? '' : '<button type="button" class="mini" data-qf-amostra="' + esc(v.id) + '" title="Guarda uns segundos desta voz na ficha do criador: a IA passa a reconhecer a voz nos próximos curtos">🎤 Guardar voz</button>') + '</div>' : '') + '</div>';
       }).join('') + '</div>' +
-      (temVoz ? '' : '<p class="leg-msg">Para ouvir cada voz e guardar a amostra no Elenco, use "Separar de novo" (o áudio dos curtos separados antes de 11/12 não ficou guardado).</p>') +
+      (temVoz ? '' : '<p class="leg-msg">Para ouvir cada voz e guardar a amostra, use "Separar de novo" (o áudio dos curtos separados antes de 11/12 não ficou guardado).</p>') +
       '<details class="qf-linhas"><summary>Ver as falas marcadas (' + (f.linhas || []).length + ')</summary>' +
         (f.linhas || []).map(function (l) { return '<p><span>' + tc(l.s) + '</span> <b>' + esc(nomeDe[l.voz] || 'Outra pessoa') + ':</b> ' + esc(l.t) + '</p>'; }).join('') + '</details>' +
       '<div class="fora-acoes"><button type="button" class="mini" id="qf-salvar">Salvar nomes e refazer textos</button>' +
@@ -1326,7 +1326,7 @@
       // 04/12: abertura automática do longo (gancho + cartão), gravada pelo PC no download
       '<div class="campo abertura" id="campo-abertura"' + (c.tipo === 'longo' ? '' : ' hidden') + '><span>Abertura automática (longo)</span>' +
         '<label class="ab-liga"><input type="checkbox" name="abertura"' + (c.abertura === 0 ? '' : ' checked') + '> O PC grava no começo: ~8 s do gancho (sem texto por cima) + cartão de 3 s com a logo e o título</label>' +
-        '<label class="campo"><span>Linha de contexto do cartão</span><input name="abertura_contexto" data-mask="upper" maxlength="80" value="' + esc(c.abertura_contexto || '') + '" placeholder="' + esc(((v.canal || '') + '').toUpperCase() || 'EX.: CORINGA · GTA 6 · DIA 2') + '"></label>' +
+        '<label class="campo"><span>Linha de contexto do cartão</span><input name="abertura_contexto" data-mask="upper" maxlength="80" value="' + esc(c.abertura_contexto || '') + '" placeholder="' + esc(((v.canal || '') + '').toUpperCase() || 'EX.: NOME DO CRIADOR · GTA 6 · DIA 2') + '"></label>' +
         '<canvas class="ab-previa" id="ab-previa" width="480" height="270" title="Prévia do cartão"></canvas>' +
         '<small class="dica-layout">Sem tempo de gancho, o PC usa o pico mais forte do corte. A logo do cartão é a da tela ▲ YouTube (não a dos Shorts). Vale para o próximo download (ou "Baixar de novo").</small></div>' +
       // 04/12: assinatura do canal nos primeiros 2,5 s do Short (a mesma coluna "abertura" do longo)
@@ -1334,8 +1334,8 @@
         '<label class="ab-liga"><input type="checkbox" name="assinatura"' + (c.abertura === 0 ? '' : ' checked') + '> Logo da abertura + título por cima dos primeiros 2,5 s (se estiver ligada em ▲ YouTube). Vale para o próximo download (ou "Baixar de novo").</label></div>' +
       '<label class="campo"><span>Descrição</span><textarea name="descricao" maxlength="5000">' + esc(c.descricao || '') + '</textarea></label>' +
       // 10/12: hashtags em campo próprio (linha única pronta para colar) e tags de busca com contador
-      '<label class="campo"><span>Hashtags <small>3 a 5, vão na descrição do YouTube</small></span><input name="hashtags" value="' + esc(lerLista(c.hashtags) ? lerLista(c.hashtags).join(' ') : '') + '" placeholder="#loudcoringa #loud #cortes #gtarp" autocapitalize="off"></label>' +
-      '<label class="campo"><span>Tags de busca (separadas por vírgula)</span><input name="tags" value="' + esc((c.tags || []).join(', ')) + '" placeholder="loud coringa, coringa, cortes do coringa, gta rp"><small class="tit-cont" id="tags-cont"></small></label>' +
+      '<label class="campo"><span>Hashtags <small>3 a 5, vão na descrição do YouTube</small></span><input name="hashtags" value="' + esc(lerLista(c.hashtags) ? lerLista(c.hashtags).join(' ') : '') + '" placeholder="#nomedocriador #cortes #gtarp" autocapitalize="off"></label>' +
+      '<label class="campo"><span>Tags de busca (separadas por vírgula)</span><input name="tags" value="' + esc((c.tags || []).join(', ')) + '" placeholder="nome do criador, cortes do criador, gta rp"><small class="tit-cont" id="tags-cont"></small></label>' +
       // 19/11: pronto para colar no YouTube (o que está nos campos agora, mesmo antes de salvar)
       (novo ? '' : '<div class="pub"><b class="pub-tit">PARA PUBLICAR · COPIE E COLE</b>' +
         '<div class="pub-linha"><span>Título</span><button type="button" class="mini" data-pub="titulo">Copiar</button></div>' +
@@ -2169,158 +2169,113 @@
   }
   $('btn-youtube').addEventListener('click', abrirYoutube);
 
-  // ---------- Criadores (10/12/2026, pedido do dono) ----------
-  // Perfil de cada criador cujas lives entram no Cortex: a IA usa nos títulos, hashtags e tags de
-  // busca (identidade, hashtags fixas, servidor de RP, público). Casa com a live pelo canal.
+  // ---------- Criadores (10/12/2026; 11/12 unificado com o Elenco, pedido do dono) ----------
+  // Todo mundo que aparece nas lives é um criador: hoje os cortes são de um, amanhã de outro. Uma
+  // ficha por criador: identidade (nome, apelidos, erros da transcrição, quem é, RP, foto do rosto,
+  // amostras de voz) e, para quando os cortes forem das lives DELE, o perfil de busca (canal, nomes
+  // de busca, hashtags, servidor de RP, público). "Foco do canal" = o público do canal vem por ele.
   var QUADROS_TXT = { rp: 'GTA RP / RP', react: 'React', gta6: 'GTA 6', irl: 'IRL / Conversa', outro: 'Outro' };
-  var CRIADORES = [];   // fora de `estado`: o quadro troca o objeto inteiro a cada atualização
+  var CRIADORES = [], ELENCO = [], ELENCO_R2 = true;   // ELENCO = os mesmos criadores (nome antigo, usado no "Quem fala")
   function chaveCanal(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, ''); }
   function perfilDoCanal(canal) {
     var k = chaveCanal(canal); if (!k) return null;
-    return CRIADORES.find(function (p) {
-      return (p.canais || []).concat([p.nome]).some(function (c) { var x = chaveCanal(c); return x && (x === k || k.indexOf(x) >= 0 || x.indexOf(k) >= 0); });
-    }) || null;
+    var nomes = function (p) { return (p.canais || []).concat([p.nome]).map(chaveCanal).filter(Boolean); };
+    return CRIADORES.find(function (p) { return nomes(p).some(function (x) { return x === k; }); }) ||
+      CRIADORES.find(function (p) { return nomes(p).some(function (x) { return Math.min(x.length, k.length) >= 5 && (k.indexOf(x) >= 0 || x.indexOf(k) >= 0); }); }) || null;
   }
-  function carregarCriadores() { return api('/criadores').then(function (j) { CRIADORES = j.criadores || []; }).catch(function () { /* segue sem */ }); }
+  function carregarCriadores() {
+    return api('/criadores').then(function (j) { CRIADORES = ELENCO = j.criadores || []; ELENCO_R2 = j.deposito !== false; }).catch(function () { /* segue sem */ });
+  }
+  var carregarElenco = carregarCriadores;
   carregarCriadores();
-  function abrirCriadores(editar) {
-    var p = editar || null;
-    var lista = CRIADORES.map(function (c) {
-      return '<div class="crd"><div class="crd-cab"><b>' + esc(c.nome) + '</b><span>canal: ' + esc((c.canais || []).join(', ')) + '</span></div>' +
-        '<div class="crd-det">' + esc((c.hashtags_base || []).join(' ')) + (c.servidor_rp ? ' · RP: ' + esc(c.servidor_rp) : '') + '</div>' +
-        '<div class="fora-acoes"><button type="button" class="btn btn-fino" data-crd-ed="' + c.id + '">Editar</button>' +
-        '<button type="button" class="btn btn-fino btn-perigo" data-crd-ex="' + c.id + '">Excluir</button></div></div>';
-    }).join('') || '<p class="col-vazia">Nenhum criador cadastrado. Sem perfil, a IA usa o nome do canal da live.</p>';
-    var v = p || { nome: '', canais: [], nomes_busca: [], hashtags_base: [], servidor_rp: '', publico: '' };
-    abrirGaveta('Criadores',
-      '<p style="margin:0;color:var(--metal);font-size:.84rem">Cada criador cujas lives você corta. A IA usa o perfil para os títulos, as hashtags e as tags de busca no padrão do público <b>dele</b>. A live casa com o perfil pelo canal.</p>' +
-      '<div class="crds">' + lista + '</div>' +
-      '<form class="bloco" id="f-crd" novalidate><b class="pub-tit">' + (p ? 'EDITAR ' + esc(p.nome).toUpperCase() : 'NOVO CRIADOR') + '</b>' +
-      '<div class="dupla"><label class="campo"><span>Nome do criador</span><input name="nome" maxlength="80" value="' + esc(v.nome) + '" placeholder="LOUD Coringa"></label>' +
-      '<label class="campo"><span>Canal nas lives <small>(separe por vírgula)</small></span><input name="canais" maxlength="300" autocapitalize="off" value="' + esc((v.canais || []).join(', ')) + '" placeholder="coringa, loud_coringa"></label></div>' +
-      '<label class="campo"><span>Nomes de busca <small>(camada 1 das tags: nome, apelidos, nome real, organização, "cortes do ...")</small></span><textarea name="nomes_busca" rows="3" autocapitalize="off" placeholder="loud coringa, coringa, victor augusto, loud, cortes do coringa">' + esc((v.nomes_busca || []).join(', ')) + '</textarea></label>' +
-      '<div class="dupla"><label class="campo"><span>Hashtags fixas</span><input name="hashtags_base" autocapitalize="off" value="' + esc((v.hashtags_base || []).join(' ')) + '" placeholder="#loudcoringa #loud #cortes"></label>' +
-      '<label class="campo"><span>Servidor de RP <small>(se joga RP)</small></span><input name="servidor_rp" data-mask="upper" maxlength="60" value="' + esc(v.servidor_rp || '') + '" placeholder="CIDADE ALTA"></label></div>' +
-      '<label class="campo"><span>Público <small>(o que ele gosta, gírias, quadros fortes, quem aparece junto)</small></span><textarea name="publico" rows="3" maxlength="1000">' + esc(v.publico || '') + '</textarea></label>' +
-      '<p class="msg-form" id="crd-msg"></p><div class="acoes"><button class="btn btn-cor" type="submit">' + (p ? 'Salvar' : 'Cadastrar') + '</button>' +
-      (p ? '<button class="btn btn-fino" type="button" id="crd-novo">Cancelar edição</button>' : '<button class="btn btn-fino" type="button" id="crd-fechar">Fechar</button>') + '</div></form>',
-      function (box) {
-        if (window.Campos) Campos.aplicar(box);
-        var f = box.querySelector('#f-crd'), msg = box.querySelector('#crd-msg');
-        box.querySelectorAll('[data-crd-ed]').forEach(function (b) { b.onclick = function () { abrirCriadores(CRIADORES.find(function (c) { return c.id === Number(b.dataset.crdEd); })); }; });
-        box.querySelectorAll('[data-crd-ex]').forEach(function (b) {
-          b.onclick = function () {
-            var c = CRIADORES.find(function (x) { return x.id === Number(b.dataset.crdEx); });
-            confirmar('Excluir o perfil de ' + c.nome + '? As lives dele passam a usar só o nome do canal (os cortes já feitos não mudam).', 'Excluir').then(function (sim) {
-              if (!sim) return;
-              api('/criadores/' + c.id, { metodo: 'DELETE' }).then(carregarCriadores).then(function () { aviso('Perfil excluído.'); abrirCriadores(); }).catch(function (e) { aviso(e.message, true); });
-            });
-          };
-        });
-        var bn = box.querySelector('#crd-novo'); if (bn) bn.onclick = function () { abrirCriadores(); };
-        var bf = box.querySelector('#crd-fechar'); if (bf) bf.onclick = fecharGaveta;
-        f.onsubmit = function (ev) {
-          ev.preventDefault();
-          if (window.Campos && !Campos.tudoValido(f)) return;
-          var corpo = { nome: f.nome.value, canais: f.canais.value, nomes_busca: f.nomes_busca.value, hashtags_base: f.hashtags_base.value.split(/[\s,]+/), servidor_rp: f.servidor_rp.value, publico: f.publico.value };
-          var b = f.querySelector('[type=submit]'); b.disabled = true; msg.textContent = '';
-          api(p ? '/criadores/' + p.id : '/criadores', { metodo: p ? 'PATCH' : 'POST', corpo: corpo }).then(carregarCriadores).then(function () {
-            aviso(p ? 'Perfil salvo.' : 'Criador cadastrado.'); abrirCriadores();
-          }).catch(function (e) { b.disabled = false; msg.textContent = e.message; msg.className = 'msg-form erro'; });
-        };
-      });
-  }
-  $('btn-criadores').addEventListener('click', function () { abrirCriadores(); });
-
-  // ---------- Elenco (11/12/2026, pedido do dono) ----------
-  // Cada pessoa que aparece nas lives (amigos na call, RP, IRL): nome certo, apelidos, erros da
-  // transcrição, quem é, personagem e até 2 amostras de voz. A IA usa nos títulos, nas legendas e para
-  // reconhecer a voz no "Quem fala". A amostra sai da gaveta do curto (🎤 Amostra no Elenco).
-  var ELENCO = [], ELENCO_R2 = true;
-  function carregarElenco() { return api('/elenco').then(function (j) { ELENCO = j.elenco || []; ELENCO_R2 = j.deposito !== false; }).catch(function () { /* segue sem */ }); }
-  carregarElenco();
   function rosto(p) {
-    if (p.tem_foto) return '<img class="el-rosto" src="' + API + '/elenco/' + p.id + '/foto?v=' + encodeURIComponent(p.foto_em || '') + '" alt="" loading="lazy">';
+    if (p.tem_foto) return '<img class="el-rosto" src="' + API + '/criadores/' + p.id + '/foto?v=' + encodeURIComponent(p.foto_em || '') + '" alt="" loading="lazy">';
     var h = 0; String(p.nome).split('').forEach(function (ch) { h = (h * 31 + ch.charCodeAt(0)) % 360; });
     return '<span class="el-rosto el-ini" style="background:hsl(' + h + ',45%,32%)" aria-hidden="true">' + esc(String(p.nome).charAt(0).toUpperCase()) + '</span>';
   }
   function pessoaPorNome(nome) {
     var k = chaveCanal(nome); if (!k) return null;
-    return ELENCO.find(function (p) { return [p.nome].concat(p.apelidos || []).some(function (n) { return chaveCanal(n) === k; }); }) || null;
+    return CRIADORES.find(function (p) { return [p.nome].concat(p.apelidos || []).some(function (n) { return chaveCanal(n) === k; }); }) || null;
   }
-  function abrirElenco(editar) {
+  function abrirCriadores(editar) {
     var p = editar || null;
-    var nomeCriador = function (id) { var c = CRIADORES.find(function (x) { return x.id === id; }); return c ? c.nome : null; };
-    var lista = ELENCO.map(function (x) {
-      var com = (x.criadores || []).map(nomeCriador).filter(Boolean);
-      return '<div class="crd"><div class="crd-cab">' + rosto(x) + '<b>' + esc(x.nome) + '</b><span>' + (com.length ? 'com ' + esc(com.join(', ')) : 'todos os criadores') + '</span></div>' +
+    var lista = CRIADORES.map(function (x) {
+      var temPerfil = (x.canais || []).length || (x.nomes_busca || []).length || (x.hashtags_base || []).length;
+      return '<div class="crd"><div class="crd-cab">' + rosto(x) + '<b>' + esc(x.nome) + '</b>' + (x.foco ? '<span class="crd-foco">★ foco do canal</span>' : '') +
+        '<span>' + ((x.canais || []).length ? 'canal: ' + esc(x.canais.join(', ')) : 'sem canal (casa pelo nome)') + '</span></div>' +
         (x.quem_e || x.personagem ? '<div class="crd-det">' + esc(x.quem_e || '') + (x.personagem ? (x.quem_e ? ' · ' : '') + 'RP: ' + esc(x.personagem) : '') + '</div>' : '') +
-        ((x.apelidos || []).length || (x.erros || []).length ? '<div class="crd-det">' + ((x.apelidos || []).length ? 'chamada de: ' + esc(x.apelidos.join(', ')) : '') +
+        ((x.apelidos || []).length || (x.erros || []).length ? '<div class="crd-det">' + ((x.apelidos || []).length ? 'chamado de: ' + esc(x.apelidos.join(', ')) : '') +
           ((x.erros || []).length ? ((x.apelidos || []).length ? ' · ' : '') + 'corrige: ' + esc(x.erros.join(', ')) : '') + '</div>' : '') +
+        (temPerfil ? '<div class="crd-det">' + esc((x.hashtags_base || []).join(' ')) + (x.servidor_rp ? ' · RP: ' + esc(x.servidor_rp) : '') + '</div>' :
+          '<div class="crd-det">Perfil de busca vazio: preencha quando for cortar as lives dele.</div>') +
         '<div class="el-amostras">' + ((x.amostras || []).length ? x.amostras.map(function (a, k) {
           return '<span class="el-am"><button type="button" class="mini" data-el-ouvir="' + x.id + ':' + k + '">▶ Voz ' + (k + 1) + ' · ' + Math.round(a.s) + ' s</button>' +
             '<button type="button" class="mini btn-perigo" data-el-am-ex="' + x.id + ':' + k + '" title="Excluir esta amostra" aria-label="Excluir amostra ' + (k + 1) + '">✕</button></span>';
-        }).join('') : '<small>Sem amostra de voz. Tire na gaveta de um curto: QUEM FALA › 🎤 Amostra no Elenco.</small>') + '</div>' +
-        '<div class="fora-acoes"><button type="button" class="btn btn-fino" data-el-ed="' + x.id + '">Editar</button>' +
-        '<button type="button" class="btn btn-fino btn-perigo" data-el-ex="' + x.id + '">Excluir</button></div></div>';
-    }).join('') || '<p class="col-vazia">Ninguém no Elenco ainda. Cadastre aqui ou direto da gaveta de um curto (QUEM FALA › 🎤 Amostra no Elenco).</p>';
-    var v = p || { nome: '', apelidos: [], erros: [], quem_e: '', personagem: '', criadores: [] };
-    var chips = CRIADORES.map(function (c) {
-      return '<label class="el-chip"><input type="checkbox" name="criadores" value="' + c.id + '"' + ((v.criadores || []).indexOf(c.id) >= 0 ? ' checked' : '') + '> ' + esc(c.nome) + '</label>';
-    }).join('');
-    abrirGaveta('Elenco',
-      '<p style="margin:0;color:var(--metal);font-size:.84rem">Quem aparece nas lives. A IA escreve o nome <b>como está aqui</b> nos títulos e legendas, entende os apelidos e, com a amostra de voz, reconhece a pessoa no "Quem fala" mesmo quando ninguém diz o nome.</p>' +
-      (ELENCO_R2 ? '' : '<p class="tit-duvida">⚠ O depósito de arquivos (R2) não está ligado: as fichas valem, mas não dá para guardar amostra de voz.</p>') +
-      '<div class="fora-acoes"><button type="button" class="btn btn-fino" id="el-sem-nome">👤 Vozes sem nome</button></div>' +
+        }).join('') : '<small>Sem amostra de voz. Guarde na gaveta de um curto (QUEM FALA › 🎤 Guardar voz) ou em 👤 Vozes sem nome.</small>') + '</div>' +
+        '<div class="fora-acoes"><button type="button" class="btn btn-fino" data-crd-ed="' + x.id + '">Editar</button>' +
+        '<button type="button" class="btn btn-fino btn-perigo" data-crd-ex="' + x.id + '">Excluir</button></div></div>';
+    }).join('') || '<p class="col-vazia">Nenhum criador cadastrado. Cadastre quem você corta e quem aparece nas lives.</p>';
+    var v = p || { nome: '', apelidos: [], erros: [], quem_e: '', personagem: '', foco: 0, canais: [], nomes_busca: [], hashtags_base: [], servidor_rp: '', publico: '' };
+    var abrePerfil = !p || (v.canais || []).length || (v.nomes_busca || []).length || (v.hashtags_base || []).length || v.servidor_rp || v.publico;
+    abrirGaveta('Criadores',
+      '<p style="margin:0;color:var(--metal);font-size:.84rem">Todo streamer que você corta ou que aparece nas lives. A IA escreve o nome <b>como está aqui</b>, entende os apelidos, reconhece a voz pelas amostras e, quando a live é dele, usa o perfil de busca dele. A live casa com o criador pelo canal (ou pelo nome).</p>' +
+      (ELENCO_R2 ? '' : '<p class="tit-duvida">⚠ O depósito de arquivos (R2) não está ligado: as fichas valem, mas não dá para guardar foto nem amostra de voz.</p>') +
+      '<div class="fora-acoes"><button type="button" class="btn btn-fino" id="crd-sem-nome">👤 Vozes sem nome</button></div>' +
       '<div class="crds">' + lista + '</div>' +
-      '<form class="bloco" id="f-el" novalidate><b class="pub-tit">' + (p ? 'EDITAR ' + esc(p.nome).toUpperCase() : 'NOVA PESSOA') + '</b>' +
-      '<div class="dupla"><label class="campo"><span>Nome <small>(como sai no título)</small></span><input name="nome" maxlength="40" value="' + esc(v.nome) + '" placeholder="Tainá"></label>' +
-      '<label class="campo"><span>Apelidos <small>(como chamam na live; vírgula)</small></span><input name="apelidos" maxlength="300" autocapitalize="off" value="' + esc((v.apelidos || []).join(', ')) + '" placeholder="tai, tatá"></label></div>' +
-      '<label class="campo"><span>Como a transcrição erra o nome <small>(vira correção automática; vírgula)</small></span><input name="erros" maxlength="300" autocapitalize="off" value="' + esc((v.erros || []).join(', ')) + '" placeholder="tai na, taina"></label>' +
-      '<div class="dupla"><label class="campo"><span>Quem é</span><input name="quem_e" maxlength="160" value="' + esc(v.quem_e || '') + '" placeholder="namorada do Coringa, também é streamer"></label>' +
+      '<form class="bloco" id="f-crd" novalidate><b class="pub-tit">' + (p ? 'EDITAR ' + esc(p.nome).toUpperCase() : 'NOVO CRIADOR') + '</b>' +
+      '<div class="dupla"><label class="campo"><span>Nome <small>(como sai no título)</small></span><input name="nome" maxlength="80" value="' + esc(v.nome) + '" placeholder="Nome do streamer"></label>' +
+      '<label class="campo"><span>Apelidos <small>(como chamam na live; vírgula)</small></span><input name="apelidos" maxlength="300" autocapitalize="off" value="' + esc((v.apelidos || []).join(', ')) + '" placeholder="apelido, outro apelido"></label></div>' +
+      '<label class="campo"><span>Como a transcrição erra o nome <small>(vira correção automática; vírgula)</small></span><input name="erros" maxlength="300" autocapitalize="off" value="' + esc((v.erros || []).join(', ')) + '" placeholder="como o texto escreve errado"></label>' +
+      '<div class="dupla"><label class="campo"><span>Quem é</span><input name="quem_e" maxlength="160" value="' + esc(v.quem_e || '') + '" placeholder="ex.: streamer de GTA RP, dupla de outro criador"></label>' +
       '<label class="campo"><span>Personagem no RP <small>(se tiver)</small></span><input name="personagem" maxlength="60" value="' + esc(v.personagem || '') + '"></label></div>' +
+      '<label class="el-chip el-foco"><input type="checkbox" name="foco"' + (v.foco ? ' checked' : '') + '> ★ Foco do canal <small>o público do seu canal vem por este criador: o nome dele abre os títulos (troque quando o foco mudar)</small></label>' +
       '<div class="campo"><span>Foto do rosto <small>(só para você reconhecer; não vai para a IA)</small></span>' +
         '<div class="el-foto"><div class="el-quadro" id="el-quadro">' + (p && p.tem_foto ? rosto(p) : '<span class="el-vazio">sem foto</span>') + '</div>' +
         '<div class="el-foto-ctl"><label class="btn btn-fino el-arq">Escolher imagem<input type="file" id="el-arq" accept="image/*" hidden></label>' +
         '<label class="el-zoom" hidden>Zoom <input type="range" id="el-zoom" min="1" max="5" step="0.05" value="1"></label>' +
-        '<small id="el-foto-dica">Pode ser um print da live: depois arraste e dê zoom até o rosto encher o quadro.</small>' +
+        '<small>Pode ser um print da live: depois arraste e dê zoom até o rosto encher o quadro.</small>' +
         (p && p.tem_foto ? '<button type="button" class="btn btn-fino btn-perigo" id="el-tirar">Remover foto</button>' : '') + '</div></div></div>' +
-      (CRIADORES.length ? '<div class="campo"><span>Aparece com <small>(nenhum marcado = todos os criadores)</small></span><div class="el-chips">' + chips + '</div></div>' : '') +
-      '<p class="msg-form" id="el-msg"></p><div class="acoes"><button class="btn btn-cor" type="submit">' + (p ? 'Salvar' : 'Cadastrar') + '</button>' +
-      (p ? '<button class="btn btn-fino" type="button" id="el-novo">Cancelar edição</button>' : '<button class="btn btn-fino" type="button" id="el-fechar">Fechar</button>') + '</div></form>',
+      '<details class="crd-perfil"' + (abrePerfil ? ' open' : '') + '><summary>Perfil de busca <small>(quando os cortes forem das lives dele)</small></summary>' +
+      '<label class="campo"><span>Canal nas lives <small>(como aparece no link; vírgula. Vazio = casa pelo nome)</small></span><input name="canais" maxlength="300" autocapitalize="off" value="' + esc((v.canais || []).join(', ')) + '" placeholder="nome_do_canal"></label>' +
+      '<label class="campo"><span>Nomes de busca <small>(camada 1 das tags: nome, apelidos, nome real, organização, "cortes do ...")</small></span><textarea name="nomes_busca" rows="3" autocapitalize="off" placeholder="nome do criador, cortes do criador, live do criador">' + esc((v.nomes_busca || []).join(', ')) + '</textarea></label>' +
+      '<div class="dupla"><label class="campo"><span>Hashtags fixas</span><input name="hashtags_base" autocapitalize="off" value="' + esc((v.hashtags_base || []).join(' ')) + '" placeholder="#nomedocriador #cortes"></label>' +
+      '<label class="campo"><span>Servidor de RP <small>(se joga RP)</small></span><input name="servidor_rp" data-mask="upper" maxlength="60" value="' + esc(v.servidor_rp || '') + '"></label></div>' +
+      '<label class="campo"><span>Público <small>(o que ele gosta, gírias, quadros fortes, quem aparece junto)</small></span><textarea name="publico" rows="3" maxlength="1000">' + esc(v.publico || '') + '</textarea></label></details>' +
+      '<p class="msg-form" id="crd-msg"></p><div class="acoes"><button class="btn btn-cor" type="submit">' + (p ? 'Salvar' : 'Cadastrar') + '</button>' +
+      (p ? '<button class="btn btn-fino" type="button" id="crd-novo">Cancelar edição</button>' : '<button class="btn btn-fino" type="button" id="crd-fechar">Fechar</button>') + '</div></form>',
       function (box) {
         if (window.Campos) Campos.aplicar(box);
-        var f = box.querySelector('#f-el'), msg = box.querySelector('#el-msg');
-        var acha = function (id) { return ELENCO.find(function (x) { return x.id === Number(id); }); };
-        box.querySelectorAll('[data-el-ed]').forEach(function (b) { b.onclick = function () { abrirElenco(acha(b.dataset.elEd)); }; });
-        box.querySelectorAll('[data-el-ex]').forEach(function (b) {
+        var f = box.querySelector('#f-crd'), msg = box.querySelector('#crd-msg');
+        var acha = function (id) { return CRIADORES.find(function (x) { return x.id === Number(id); }); };
+        box.querySelector('#crd-sem-nome').onclick = function () { abrirSemNome(); };
+        box.querySelectorAll('[data-crd-ed]').forEach(function (b) { b.onclick = function () { abrirCriadores(acha(b.dataset.crdEd)); }; });
+        box.querySelectorAll('[data-crd-ex]').forEach(function (b) {
           b.onclick = function () {
-            var x = acha(b.dataset.elEx);
-            confirmar('Excluir ' + x.nome + ' do Elenco? A ficha e as amostras de voz saem; os cortes já feitos não mudam.', 'Excluir').then(function (sim) {
+            var c = acha(b.dataset.crdEx);
+            confirmar('Excluir ' + c.nome + '? A ficha, a foto e as amostras de voz saem; as lives dele passam a usar só o nome do canal (os cortes já feitos não mudam).', 'Excluir').then(function (sim) {
               if (!sim) return;
-              api('/elenco/' + x.id, { metodo: 'DELETE' }).then(carregarElenco).then(function () { aviso(x.nome + ' saiu do Elenco.'); abrirElenco(); }).catch(function (e) { aviso(e.message, true); });
+              api('/criadores/' + c.id, { metodo: 'DELETE' }).then(carregarCriadores).then(function () { aviso(c.nome + ' excluído.'); abrirCriadores(); }).catch(function (e) { aviso(e.message, true); });
             });
           };
         });
         box.querySelectorAll('[data-el-ouvir]').forEach(function (b) {
-          b.onclick = function () { var q = b.dataset.elOuvir.split(':'); tocar(API + '/elenco/' + q[0] + '/amostra/' + q[1], b); };
+          b.onclick = function () { var q = b.dataset.elOuvir.split(':'); tocar(API + '/criadores/' + q[0] + '/amostra/' + q[1], b); };
         });
         box.querySelectorAll('[data-el-am-ex]').forEach(function (b) {
           b.onclick = function () {
             var q = b.dataset.elAmEx.split(':'), x = acha(q[0]);
             confirmar('Excluir a amostra de voz ' + (Number(q[1]) + 1) + ' de ' + x.nome + '?', 'Excluir').then(function (sim) {
               if (!sim) return;
-              api('/elenco/' + q[0] + '/amostra/' + q[1], { metodo: 'DELETE' }).then(carregarElenco).then(function () { aviso('Amostra excluída.'); abrirElenco(p ? acha(p.id) : null); }).catch(function (e) { aviso(e.message, true); });
+              api('/criadores/' + q[0] + '/amostra/' + q[1], { metodo: 'DELETE' }).then(carregarCriadores).then(function () { aviso('Amostra excluída.'); abrirCriadores(p ? acha(p.id) : null); }).catch(function (e) { aviso(e.message, true); });
             });
           };
         });
-        box.querySelector('#el-sem-nome').onclick = function () { abrirSemNome(); };
         // foto: recorte quadrado (arrastar + zoom) feito no navegador; só sobe ao Salvar
         var foto = { img: null, zoom: 1, x: 0, y: 0, tirar: false };
         var quadro = box.querySelector('#el-quadro'), zoom = box.querySelector('#el-zoom');
         var desenhar = function () {
           var im = foto.img; if (!im) return;
-          var L = quadro.clientWidth, base = L / Math.min(im.width, im.height), e = base * foto.zoom;
+          var L = quadro.clientWidth, e = L / Math.min(im.width, im.height) * foto.zoom;
           var w = im.width * e, h = im.height * e;
           foto.x = Math.min(0, Math.max(L - w, foto.x)); foto.y = Math.min(0, Math.max(L - h, foto.y));
           quadro.style.backgroundImage = 'url(' + foto.url + ')'; quadro.style.backgroundSize = w + 'px ' + h + 'px';
@@ -2358,39 +2313,42 @@
           return new Promise(function (ok) { cv.toBlob(ok, 'image/jpeg', 0.86); });
         };
         var salvarFoto = function (pid) {
-          if (foto.tirar) return api('/elenco/' + pid + '/foto', { metodo: 'DELETE' });
+          if (foto.tirar) return api('/criadores/' + pid + '/foto', { metodo: 'DELETE' });
           return fotoPronta().then(function (blob) {
             if (!blob) return null;
-            return fetch(API + '/elenco/' + pid + '/foto', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'image/jpeg' }, body: blob })
+            return fetch(API + '/criadores/' + pid + '/foto', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'image/jpeg' }, body: blob })
               .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.erro || 'A ficha foi salva, mas a foto não.'); }); });
           });
         };
-        var bn = box.querySelector('#el-novo'); if (bn) bn.onclick = function () { abrirElenco(); };
-        var bf = box.querySelector('#el-fechar'); if (bf) bf.onclick = fecharGaveta;
+        var bn = box.querySelector('#crd-novo'); if (bn) bn.onclick = function () { abrirCriadores(); };
+        var bf = box.querySelector('#crd-fechar'); if (bf) bf.onclick = fecharGaveta;
         f.onsubmit = function (ev) {
           ev.preventDefault();
           if (window.Campos && !Campos.tudoValido(f)) return;
-          var corpo = { nome: f.nome.value, apelidos: f.apelidos.value.split(','), erros: f.erros.value.split(','), quem_e: f.quem_e.value, personagem: f.personagem.value,
-            criadores: Array.prototype.map.call(f.querySelectorAll('[name=criadores]:checked'), function (i) { return Number(i.value); }) };
+          var corpo = { nome: f.nome.value, apelidos: f.apelidos.value.split(','), erros: f.erros.value.split(','), quem_e: f.quem_e.value, personagem: f.personagem.value, foco: f.foco.checked,
+            canais: f.canais.value, nomes_busca: f.nomes_busca.value, hashtags_base: f.hashtags_base.value.split(/[\s,]+/), servidor_rp: f.servidor_rp.value, publico: f.publico.value };
           var b = f.querySelector('[type=submit]'); b.disabled = true; msg.textContent = '';
-          api(p ? '/elenco/' + p.id : '/elenco', { metodo: p ? 'PATCH' : 'POST', corpo: corpo }).then(function (j) { return salvarFoto(p ? p.id : j.id); }).then(carregarElenco).then(function () {
-            aviso(p ? 'Ficha salva.' : 'Pessoa cadastrada no Elenco.'); abrirElenco();
-          }).catch(function (e) { b.disabled = false; msg.textContent = e.message; msg.className = 'msg-form erro'; });
+          api(p ? '/criadores/' + p.id : '/criadores', { metodo: p ? 'PATCH' : 'POST', corpo: corpo }).then(function (j) { return salvarFoto(p ? p.id : j.id); }).then(carregarCriadores).then(function () {
+            aviso(p ? 'Ficha salva.' : 'Criador cadastrado.'); abrirCriadores();
+          }).catch(function (e) { b.disabled = false; msg.textContent = e.message; msg.className = 'msg-form erro'; carregarCriadores(); });
         };
       });
   }
+  $('btn-criadores').addEventListener('click', function () { carregarCriadores().then(function () { abrirCriadores(); }); });
+  var abrirElenco = abrirCriadores;
+
   // Vozes sem nome nos curtos (com o áudio guardado): ouvir e tocar no rosto de quem é.
   function abrirSemNome() {
     abrirGaveta('Vozes sem nome', '<p class="carregando">Carregando…</p>', function () {});
-    Promise.all([api('/elenco/sem-nome'), carregarElenco()]).then(function (r) {
+    Promise.all([api('/criadores/sem-nome'), carregarCriadores()]).then(function (r) {
       var itens = r[0].vozes || [];
       var pessoas = ELENCO.map(function (p) {
         return '<button type="button" class="el-pessoa" data-sn-p="IDX:' + p.id + '" title="' + esc(p.nome) + '">' + rosto(p) + '<span>' + esc(p.nome) + '</span></button>';
       }).join('');
       abrirGaveta('Vozes sem nome',
-        '<p style="margin:0;color:var(--metal);font-size:.84rem">Vozes que a IA separou mas não soube quem é. Ouça e toque no rosto de quem fala. Se não souber, toque em "Não sei quem é" e a voz sai da lista. Para alguém novo, cadastre no <b>Elenco</b> primeiro.</p>' +
+        '<p style="margin:0;color:var(--metal);font-size:.84rem">Vozes que a IA separou mas não soube quem é. Ouça e toque no rosto de quem fala. Se não souber, toque em "Não sei quem é" e a voz sai da lista. Para alguém novo, cadastre em <b>Criadores</b> primeiro.</p>' +
         '<label class="el-chip"><input type="checkbox" id="sn-amostra" checked> guardar a voz como amostra (de quem ainda tem menos de 2)</label>' +
-        '<div class="fora-acoes"><button type="button" class="btn btn-fino" id="sn-elenco">‹ Voltar ao Elenco</button></div>' +
+        '<div class="fora-acoes"><button type="button" class="btn btn-fino" id="sn-elenco">‹ Voltar aos Criadores</button></div>' +
         (itens.length ? itens.map(function (it, k) {
           return '<div class="crd sn" data-sn="' + k + '"><div class="crd-cab"><b>' + esc(it.corte.titulo || 'Curto') + '</b><span>' + esc(it.corte.video_titulo || '') + '</span></div>' +
             '<div class="crd-det">Voz ' + esc(it.voz.replace(/^v/, '')) + ' · ' + it.falas + (it.falas === 1 ? ' fala' : ' falas') + (it.como ? ' · ' + esc(it.como) : '') + '</div>' +
@@ -2413,7 +2371,7 @@
           box.querySelectorAll('[data-sn-fora]').forEach(function (b) {
             b.onclick = function () {
               var k = b.dataset.snFora, it = itens[k]; b.disabled = true;
-              api('/elenco/sem-nome', { metodo: 'POST', corpo: { corte_id: it.corte.id, voz: it.voz } })
+              api('/criadores/sem-nome', { metodo: 'POST', corpo: { corte_id: it.corte.id, voz: it.voz } })
                 .then(function () { some(k, 'Voz ' + esc(it.voz.replace(/^v/, '')) + ' de "' + esc(it.corte.titulo || 'curto') + '" fica sem nome.'); })
                 .catch(function (e) { b.disabled = false; aviso(e.message, true); });
             };
@@ -2422,7 +2380,7 @@
             b.onclick = function () {
               var q = b.dataset.snP.split(':'), it = itens[q[0]], p = ELENCO.find(function (x) { return x.id === Number(q[1]); });
               b.disabled = true;
-              api('/elenco/' + p.id + '/voz', { metodo: 'POST', corpo: { corte_id: it.corte.id, voz: it.voz } }).then(function () {
+              api('/criadores/' + p.id + '/voz', { metodo: 'POST', corpo: { corte_id: it.corte.id, voz: it.voz } }).then(function () {
                 var f = lerFalantes(it.corte); if (f) { f.vozes.forEach(function (v) { if (v.id === it.voz) v.nome = p.nome; }); it.corte.falantes = JSON.stringify(f); }
                 var guarda = box.querySelector('#sn-amostra').checked && (p.amostras || []).length < 2;
                 some(q[0], '✓ ' + esc(p.nome) + ' em "' + esc(it.corte.titulo || 'curto') + '". Para o título usar o nome, abra o curto e toque em "Salvar nomes e refazer textos".');
@@ -2436,8 +2394,7 @@
         function (box) { box.querySelector('#sn-de-novo').onclick = abrirSemNome; });
     });
   }
-  $('btn-elenco').addEventListener('click', function () { carregarElenco().then(function () { abrirElenco(); }); });
-
+  
   // Tocar um áudio (um por vez); o mesmo botão para.
   var tocando = null;
   function pararAudio() { if (tocando) { tocando.a.pause(); if (tocando.b) tocando.b.textContent = tocando.txt; if (tocando.url) URL.revokeObjectURL(tocando.url); tocando = null; } }
@@ -2512,9 +2469,9 @@
     if (!ELENCO_R2) { aviso('O depósito de arquivos (R2) não está ligado: não dá para guardar amostra.', true); return; }
     var tr = trechosDaVoz(c, voz);
     var p = pessoaPorNome(nome);
-    var pronto = p ? Promise.resolve(p) : confirmar(nome + ' ainda não está no Elenco. Cadastrar agora (você completa a ficha depois) e guardar esta amostra?', 'Cadastrar e guardar').then(function (sim) {
+    var pronto = p ? Promise.resolve(p) : confirmar(nome + ' ainda não está em Criadores. Cadastrar agora (você completa a ficha depois) e guardar esta voz?', 'Cadastrar e guardar').then(function (sim) {
       if (!sim) return null;
-      return api('/elenco', { metodo: 'POST', corpo: { nome: nome } }).then(function (j) { return carregarElenco().then(function () { return ELENCO.find(function (x) { return x.id === j.id; }); }); });
+      return api('/criadores', { metodo: 'POST', corpo: { nome: nome } }).then(function (j) { return carregarElenco().then(function () { return ELENCO.find(function (x) { return x.id === j.id; }); }); });
     });
     botao.disabled = true;
     pronto.then(function (pessoa) {
@@ -2522,7 +2479,7 @@
       return baixarAudioCurto(c).then(function (d) {
         var wav = montarWav(d, tr, 15);
         if (wav.s < 3) throw new Error('Esta voz fala pouco neste curto (' + wav.s + ' s). Guarde a amostra de um curto em que ela fala mais.');
-        return fetch(API + '/elenco/' + pessoa.id + '/amostra?s=' + wav.s + '&corte=' + c.id, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'audio/wav' }, body: wav.blob })
+        return fetch(API + '/criadores/' + pessoa.id + '/amostra?s=' + wav.s + '&corte=' + c.id, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'audio/wav' }, body: wav.blob })
           .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.erro || 'Não deu para guardar a amostra.'); return j; }); })
           .then(function () { return carregarElenco(); })
           .then(function () { aviso('Amostra de ' + wav.s + ' s guardada na ficha de ' + pessoa.nome + '. Os próximos curtos já usam.'); });

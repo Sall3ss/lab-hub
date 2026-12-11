@@ -32,7 +32,7 @@
 //   GET    /correcoes?canal=       correções de nomes do canal + as de todos os canais (27/11)
 //   POST   /correcoes              { canal (null = todos), errado, certo }   DELETE /correcoes/:id
 //   GET    /cortes/:id/voz         o áudio leve do curto (R2), para ouvir cada voz e tirar a amostra do Elenco (11/12)
-//   /elenco/...                    Elenco: quem aparece nas lives, apelidos, erros e amostras de voz (11/12, elenco.js)
+//   /criadores/...                 criadores: ficha única (11/12, criadores.js) + foto, amostras de voz e vozes sem nome (elenco.js)
 //   GET    /agentes                lista os PCs conectados
 //   POST   /agentes                { nome } -> gera a chave do PC (mostrada UMA vez)
 //   PATCH  /agentes/:id            { baixa_cortes?, pasta? }  pasta dos cortes desse PC (18/11)
@@ -244,8 +244,11 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
 
   if (rota === 'layouts') return await rotasLayouts({ request, env, data, u, id, metodo, json, agora });
 
+  // 11/12: foto, amostras de voz e vozes sem nome do criador em elenco.js ('/elenco' = endereço antigo)
+  if ((rota === 'criadores' || rota === 'elenco') && (id === 'sem-nome' || ['amostra', 'foto', 'voz'].includes(partes[2]))) {
+    return await rotasElenco({ request, env, data, u, id, partes, metodo, json, agora });
+  }
   if (rota === 'criadores') return await rotasCriadores({ request, env, data, u, id, metodo, json, agora });
-  if (rota === 'elenco') return await rotasElenco({ request, env, data, u, id, partes, metodo, json, agora });
 
   if (rota === 'youtube') return await rotasYoutube({ request, env, data, u, id, metodo, json, agora });
 

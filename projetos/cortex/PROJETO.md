@@ -29,7 +29,7 @@ Beta.
 | Agente do PC | `public/projetos/cortex/agente/cortex-agente.mjs` (servido pelo site para o PC baixar; roda no Windows do dono, nunca na nuvem) |
 | Envio dos Shorts ao YouTube (24/11) | `projetos/cortex/youtube.js` (fila, modelo da descrição, prévia) + seção YouTube do agente; migration `0023_cortex_youtube.sql` |
 | Sinais da live, corte colado na fala, correções de nomes (27/11) | `projetos/cortex/fala.js`, `projetos/cortex/correcoes.js`, rotas `sinais`/`fala` no `maquina.js`, seção "sinais da live" do agente; migration `0025_cortex_sinais.sql` |
-| Elenco: quem aparece nas lives e amostras de voz (11/12) | `projetos/cortex/elenco.js`, tela ☺ Elenco no `app.js`; migration `0037_cortex_elenco.sql` |
+| Criadores (ficha única: identidade, voz, foto, foco, perfil de busca; 11/12) | `projetos/cortex/criadores.js` + `projetos/cortex/elenco.js`, tela ☰ Criadores no `app.js`; migrations `0037`, `0038`, `0039` |
 | Esta ficha | `projetos/cortex/PROJETO.md` |
 
 ## Arquitetura: quem faz o quê
@@ -1073,3 +1073,25 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   Testado local: rotas (não-JPEG recusado, chave da foto não sai na lista, voz que não existe = 409),
   recorte salvo igual ao quadro, lista com nomear + amostra (PC) e "Não sei" (celular), rostos na
   gaveta preenchendo o nome, excluir ficha apaga foto e amostras do R2, sem erro no PC e no celular.
+- 11/12 (pedido do dono: "as pessoas que estão em elenco também são criadores... todos terão
+  momentos que os cortes serão deles"; o painel não pode parecer feito só para o Coringa).
+  Migration **0039**: Elenco e Criadores viram **uma ficha só** em `cortex_criadores` (novas colunas
+  apelidos, erros, quem_e, personagem, amostras, foto_chave, foto_em, **foco**). As fichas do Elenco
+  foram copiadas (mesmo nome = junta). `cortex_elenco` ficou PARADA (ninguém lê nem grava); remover só
+  com o "pode remover" do dono.
+  - Tela única **☰ Criadores** (o botão ☺ Elenco saiu do topo): identidade (nome, apelidos, erros,
+    quem é, RP, foto, amostras), **★ Foco do canal** (o público do canal vem por ele; hoje LOUD Coringa)
+    e o **perfil de busca** recolhido ("quando os cortes forem das lives dele"). Canal agora é
+    opcional: sem canal a live casa pelo nome. "👤 Vozes sem nome" fica dentro de Criadores.
+  - Rotas: `/criadores` (criadores.js, CRUD da ficha inteira; excluir apaga foto e amostras) e
+    `/criadores/:id/{amostra,foto,voz}` + `/criadores/sem-nome` (elenco.js; `/elenco/...` ainda responde).
+  - Para cada live: o criador DELA é o perfil (canal/nome; "contém" só com 5+ letras) e os OUTROS
+    criadores são quem pode aparecer. A amostra de voz do criador da live vai primeiro (marcada).
+  - Regras de título sem nome fixo: "PÚBLICO DO CANAL" agora fala do FOCO DO CANAL (vem no pedido:
+    quem é foco e se esta live é de quem está no foco; sem foco marcado = o criador da live).
+    Exemplos com nomes trocados por Fulano/Ciclana; placeholders da tela sem Coringa/Tainá.
+  - Gaveta do vídeo: "Criador desta live: X (★ foco do canal)".
+  Testado local: migração em cima das fichas de teste (foto e amostras preservadas), criar só com
+  nome, nome repetido, canal de outro criador (gabepeixe -> Gabe Peixe, foco "não"), separar vozes
+  com a amostra do criador primeiro, pedido de títulos com FOCO e OUTROS CRIADORES, tela no PC e no
+  celular sem erro.

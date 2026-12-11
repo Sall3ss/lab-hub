@@ -1,75 +1,72 @@
-// projetos/cortex/elenco.js - Elenco: cada pessoa que aparece nas lives (11/12/2026, pedido do dono).
-// Os amigos do criador (call, RP, IRL) não tinham ficha: a IA só punha nome numa voz quando alguém
-// falava o nome no áudio, e cada live pedia os participantes de novo. A ficha guarda nome certo,
-// apelidos, erros comuns da transcrição, quem é, personagem no RP, com quais criadores aparece e até
-// 2 amostras de voz (WAV curto no R2, recortado pelo navegador na gaveta "Quem fala"). Usos:
-//   - separarVozes (vozes.js): a lista + as amostras vão junto com o áudio do curto;
+// projetos/cortex/elenco.js - quem aparece em cada live: os outros criadores (11/12/2026, pedido do dono).
+// Desde 11/12 (migration 0039) o "Elenco" não é mais uma lista à parte: todo mundo é criador
+// (cortex_criadores, ficha em criadores.js). Para uma live, o criador DELA é o perfil (casado pelo
+// canal) e os demais criadores cadastrados são quem pode aparecer junto. Usos:
+//   - separarVozes (vozes.js): as fichas + as amostras de voz (a do criador da live primeiro);
 //   - roteiro (cabecalho): quem é cada um, nos títulos e descrições;
 //   - correções (correcoes.js): os erros viram "errado -> nome" e os nomes vão para o Whisper.
-//   GET    /elenco                      lista
-//   POST   /elenco                      { nome, apelidos, erros, quem_e, personagem, criadores }
-//   PATCH  /elenco/:id                  os mesmos campos
-//   DELETE /elenco/:id                  apaga também as amostras do R2
-//   POST   /elenco/:id/amostra?s=&corte=   corpo = WAV cru (até 1 MB); guarda as 2 mais novas
-//   GET    /elenco/:id/amostra/:k       ouvir a amostra k (0 = mais nova)
-//   DELETE /elenco/:id/amostra/:k
-//   POST/GET/DELETE /elenco/:id/foto     foto do rosto (JPEG 256x256, só para o dono reconhecer; não vai à IA)
-//   GET    /elenco/sem-nome             vozes sem nome nos curtos (com áudio guardado), para o dono dizer quem é
-//   POST   /elenco/sem-nome             { corte_id, voz } -> "não sei quem é": a voz sai da lista
-//   POST   /elenco/:id/voz              { corte_id, voz } -> esta voz do curto é esta pessoa
+// Rotas (também respondem em /elenco/..., o endereço antigo):
+//   POST   /criadores/:id/amostra?s=&corte=   corpo = WAV cru (até 1 MB); guarda as 2 mais novas
+//   GET    /criadores/:id/amostra/:k          ouvir a amostra k (0 = mais nova)
+//   DELETE /criadores/:id/amostra/:k
+//   POST/GET/DELETE /criadores/:id/foto       foto do rosto (JPEG 256x256, só para o dono; não vai à IA)
+//   POST   /criadores/:id/voz                 { corte_id, voz } -> esta voz do curto é este criador
+//   GET    /criadores/sem-nome                vozes sem nome nos curtos (com áudio guardado)
+//   POST   /criadores/sem-nome                { corte_id, voz } -> "não sei quem é": a voz sai da lista
 // Autoria: Claude (Opus 5.5), Lab Hub, 11/12/2026.
 import { db } from '../../lib/db.js';
 import { auditar } from '../../lib/audit.js';
 import { arquivos, chaveDe, temDeposito } from '../../lib/arquivos.js';
 
-export const AMOSTRAS_MAX = 2;          // por pessoa
+export const AMOSTRAS_MAX = 2;          // por criador
 const AMOSTRA_BYTES = 1024 * 1024;      // WAV 16 kHz mono de até ~30 s
 const FOTO_BYTES = 400 * 1024;          // JPEG 256x256 feito no navegador
-const PESSOAS_NO_AUDIO = 6;             // quantas pessoas mandam amostra junto com cada curto
+const PESSOAS_NO_AUDIO = 6;             // quantas amostras vão junto com cada curto
 
 const lista = (x) => { try { const a = JSON.parse(x || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
-const limpo = (t, max) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, max);
-const textos = (x, max, n) => [...new Set((Array.isArray(x) ? x : String(x || '').split(','))
-  .map((t) => limpo(t, max)).filter(Boolean))].slice(0, n);
 const chaveNome = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
 
-function abrir(p) {
-  return { ...p, apelidos: lista(p.apelidos), erros: lista(p.erros), criadores: lista(p.criadores).map(Number), amostras: lista(p.amostras) };
+export function abrirCriador(p) {
+  return p ? { ...p, apelidos: lista(p.apelidos), erros: lista(p.erros), amostras: lista(p.amostras) } : null;
 }
 
-// Pessoas que valem para a live deste perfil de criador (ficha sem criador = vale para todos).
-// As citadas nos participantes da live vêm primeiro; depois as que têm amostra de voz.
+// Os OUTROS criadores (menos o da live), quem pode aparecer junto. Os citados nos participantes da
+// live vêm primeiro; depois os que têm amostra de voz.
 export async function elencoDoVideo(env, usuarioId, perfil, participantes) {
-  const todas = (await db(env).all('SELECT * FROM cortex_elenco WHERE usuario_id = ? ORDER BY nome', usuarioId)).map(abrir);
-  const pid = perfil && perfil.id;
+  const pid = perfil ? perfil.id : 0;
+  const todos = (await db(env).all('SELECT * FROM cortex_criadores WHERE usuario_id = ? AND id <> ? ORDER BY nome', usuarioId, pid)).map(abrirCriador);
   const part = chaveNome(participantes);
-  const citada = (p) => !!part && [p.nome, ...p.apelidos].some((n) => { const k = chaveNome(n); return k.length >= 3 && part.includes(k); });
-  return todas.filter((p) => !p.criadores.length || (pid && p.criadores.includes(pid)))
-    .map((p) => ({ ...p, citada: citada(p) }))
+  const citado = (p) => !!part && [p.nome, ...p.apelidos].some((n) => { const k = chaveNome(n); return k.length >= 3 && part.includes(k); });
+  return todos.map((p) => ({ ...p, citada: citado(p) }))
     .sort((a, b) => (b.citada - a.citada) || ((b.amostras.length > 0) - (a.amostras.length > 0)) || a.nome.localeCompare(b.nome));
 }
 
-// Texto para a IA (títulos, descrições, quem fala).
-export function textoElenco(pessoas) {
-  if (!pessoas || !pessoas.length) return '';
-  return `\nELENCO (pessoas que aparecem com este criador, cadastradas pelo dono; escreva os nomes exatamente assim e use o "quem é" para explicar no título quando ajudar):\n` +
-    pessoas.slice(0, 20).map((p) => `- ${p.nome}${p.apelidos.length ? ` (chamada de: ${p.apelidos.join(', ')})` : ''}` +
-      `${p.quem_e ? ` - ${p.quem_e}` : ''}${p.personagem ? `; no RP: ${p.personagem}` : ''}${p.citada ? ' [nesta live]' : ''}`).join('\n');
+// Criadores marcados como FOCO do canal do dono (o público do canal vem por eles).
+export async function focosDoCanal(env, usuarioId) {
+  return (await db(env).all('SELECT nome FROM cortex_criadores WHERE usuario_id = ? AND foco = 1 ORDER BY nome', usuarioId)).map((r) => r.nome);
 }
 
-// Erros da transcrição -> nome certo (entram nas correções do canal).
+// Texto para a IA (títulos, descrições).
+export function textoElenco(pessoas) {
+  if (!pessoas || !pessoas.length) return '';
+  return `\nOUTROS CRIADORES que podem aparecer nesta live (cadastrados pelo dono; só cite quem a fala ou o contexto mostrar; escreva os nomes exatamente assim e use o "quem é" quando ajudar a entender):\n` +
+    pessoas.slice(0, 20).map((p) => `- ${p.nome}${p.apelidos.length ? ` (chamado de: ${p.apelidos.join(', ')})` : ''}` +
+      `${p.quem_e ? ` - ${p.quem_e}` : ''}${p.personagem ? `; no RP: ${p.personagem}` : ''}${p.citada ? ' [nesta live, informado pelo dono]' : ''}`).join('\n');
+}
+
+// Erros da transcrição -> nome certo (entram nas correções).
 export function errosDoElenco(pessoas) {
   const out = [];
-  for (const p of pessoas || []) for (const e of p.erros) if (e.toLowerCase() !== p.nome.toLowerCase()) out.push({ errado: e, certo: p.nome });
+  for (const p of pessoas || []) if (p) for (const e of p.erros) if (e.toLowerCase() !== p.nome.toLowerCase()) out.push({ errado: e, certo: p.nome });
   return out;
 }
 
-// Amostras de voz para mandar ao Gemini junto com o áudio do curto: a mais nova de cada pessoa
-// (até PESSOAS_NO_AUDIO pessoas). Sem R2 ou objeto sumido: segue sem aquela amostra.
+// Amostras de voz para o Gemini: a mais nova de cada criador da lista, na ordem (o criador da live
+// vem primeiro quando o chamador o põe primeiro). Sem R2 ou objeto sumido: segue sem aquela.
 export async function amostrasDoElenco(env, pessoas) {
   if (!temDeposito(env)) return [];
   const dep = arquivos(env), out = [];
-  for (const p of (pessoas || []).filter((x) => x.amostras.length).slice(0, PESSOAS_NO_AUDIO)) {
+  for (const p of (pessoas || []).filter((x) => x && x.amostras.length).slice(0, PESSOAS_NO_AUDIO)) {
     const obj = await dep.ler(p.amostras[0].chave);
     if (!obj) continue;
     out.push({ nome: p.nome, s: p.amostras[0].s, tipo: 'audio/wav', bytes: new Uint8Array(await obj.arrayBuffer()) });
@@ -77,41 +74,10 @@ export async function amostrasDoElenco(env, pessoas) {
   return out;
 }
 
-function lerFicha(c) {
-  const nome = limpo(c.nome, 40);
-  if (!nome) return { erro: 'Dê o nome da pessoa como deve sair no título.' };
-  return {
-    nome,
-    apelidos: JSON.stringify(textos(c.apelidos, 40, 10).filter((a) => chaveNome(a) !== chaveNome(nome))),
-    erros: JSON.stringify(textos(c.erros, 40, 10).map((e) => e.toLowerCase()).filter((e) => e !== nome.toLowerCase())),
-    quem_e: limpo(c.quem_e, 160) || null,
-    personagem: limpo(c.personagem, 60) || null,
-    criadores: JSON.stringify([...new Set((Array.isArray(c.criadores) ? c.criadores : []).map(Number).filter((n) => n > 0))].slice(0, 20)),
-  };
-}
-
 export async function rotasElenco({ request, env, data, u, id, partes, metodo, json, agora }) {
-  const CAMPOS = ['nome', 'apelidos', 'erros', 'quem_e', 'personagem', 'criadores'];
   if (id === 'sem-nome') return await semNome({ request, env, data, u, metodo, json });
-  if (!id && metodo === 'GET') {
-    const l = (await db(env).all('SELECT * FROM cortex_elenco WHERE usuario_id = ? ORDER BY nome', u.id)).map(abrir);
-    for (const p of l) {
-      p.amostras = p.amostras.map((a) => ({ s: a.s, corte_id: a.corte_id, em: a.em }));   // a chave não sai do servidor
-      p.tem_foto = !!p.foto_chave; delete p.foto_chave;
-    }
-    return json({ elenco: l, deposito: temDeposito(env) });
-  }
-  if (!id && metodo === 'POST') {
-    const F = lerFicha(await request.json().catch(() => ({})));
-    if (F.erro) return json({ erro: F.erro }, 400);
-    if (await db(env).first('SELECT id FROM cortex_elenco WHERE usuario_id = ? AND nome = ? COLLATE NOCASE', u.id, F.nome)) return json({ erro: `${F.nome} já está no Elenco.` }, 409);
-    const r = await db(env).run(`INSERT INTO cortex_elenco (usuario_id, ${CAMPOS.join(', ')}, amostras, criado_em, atualizado_em)
-      VALUES (?, ${CAMPOS.map(() => '?').join(', ')}, '[]', ?, ?)`, u.id, ...CAMPOS.map((k) => F[k]), agora, agora);
-    await auditar(env, { quem: u.email, acao: 'criar', entidade: 'cortex_elenco', entidade_id: r.meta.last_row_id, depois: { nome: F.nome }, ip: data.ip });
-    return json({ ok: true, id: r.meta.last_row_id }, 201);
-  }
-  const atual = id && await db(env).first('SELECT * FROM cortex_elenco WHERE id = ? AND usuario_id = ?', Number(id), u.id);
-  if (!atual) return json({ erro: 'pessoa não encontrada no Elenco' }, 404);
+  const atual = id && await db(env).first('SELECT * FROM cortex_criadores WHERE id = ? AND usuario_id = ?', Number(id), u.id);
+  if (!atual) return json({ erro: 'criador não encontrado' }, 404);
   const amostras = lista(atual.amostras);
 
   if (partes[2] === 'amostra') {
@@ -127,12 +93,12 @@ export async function rotasElenco({ request, env, data, u, id, partes, metodo, j
       const riff = String.fromCharCode(...bytes.subarray(0, 4)), wave = String.fromCharCode(...bytes.subarray(8, 12));
       if (riff !== 'RIFF' || wave !== 'WAVE') return json({ erro: 'A amostra precisa ser WAV.' }, 400);
       if (corteId && !(await db(env).first('SELECT id FROM cortex_cortes WHERE id = ? AND usuario_id = ?', corteId, u.id))) return json({ erro: 'corte não encontrado' }, 404);
-      const chave = chaveDe(u.id, `elenco${atual.id}-${Date.now()}`, 'voz.wav');
+      const chave = chaveDe(u.id, `criador${atual.id}-${Date.now()}`, 'voz.wav');
       await arquivos(env).guardar(chave, bytes, { tipo: 'audio/wav' });
       const nova = [{ chave, s, corte_id: corteId, em: agora }, ...amostras];
       for (const velha of nova.slice(AMOSTRAS_MAX)) await arquivos(env).apagar(velha.chave);   // a linha manda: o que sai da lista sai do R2
-      await db(env).run('UPDATE cortex_elenco SET amostras = ?, atualizado_em = ? WHERE id = ?', JSON.stringify(nova.slice(0, AMOSTRAS_MAX)), agora, atual.id);
-      await auditar(env, { quem: u.email, acao: 'amostra-de-voz', entidade: 'cortex_elenco', entidade_id: atual.id, depois: { s, corte_id: corteId, bytes: bytes.length }, ip: data.ip });
+      await db(env).run('UPDATE cortex_criadores SET amostras = ?, atualizado_em = ? WHERE id = ?', JSON.stringify(nova.slice(0, AMOSTRAS_MAX)), agora, atual.id);
+      await auditar(env, { quem: u.email, acao: 'amostra-de-voz', entidade: 'cortex_criadores', entidade_id: atual.id, depois: { s, corte_id: corteId, bytes: bytes.length }, ip: data.ip });
       return json({ ok: true, amostras: nova.slice(0, AMOSTRAS_MAX).length });
     }
     const a = k !== null && amostras[k];
@@ -144,8 +110,8 @@ export async function rotasElenco({ request, env, data, u, id, partes, metodo, j
     }
     if (metodo === 'DELETE') {
       await arquivos(env).apagar(a.chave);
-      await db(env).run('UPDATE cortex_elenco SET amostras = ?, atualizado_em = ? WHERE id = ?', JSON.stringify(amostras.filter((_, i) => i !== k)), agora, atual.id);
-      await auditar(env, { quem: u.email, acao: 'excluir-amostra-de-voz', entidade: 'cortex_elenco', entidade_id: atual.id, antes: { s: a.s, em: a.em }, ip: data.ip });
+      await db(env).run('UPDATE cortex_criadores SET amostras = ?, atualizado_em = ? WHERE id = ?', JSON.stringify(amostras.filter((_, i) => i !== k)), agora, atual.id);
+      await auditar(env, { quem: u.email, acao: 'excluir-amostra-de-voz', entidade: 'cortex_criadores', entidade_id: atual.id, antes: { s: a.s, em: a.em }, ip: data.ip });
       return json({ ok: true });
     }
     return json({ erro: 'método não permitido' }, 405);
@@ -162,45 +128,31 @@ export async function rotasElenco({ request, env, data, u, id, partes, metodo, j
       const bytes = new Uint8Array(await request.arrayBuffer());
       if (bytes.length < 500 || bytes.length > FOTO_BYTES) return json({ erro: 'Foto vazia ou grande demais.' }, 413);
       if (!(bytes[0] === 0xff && bytes[1] === 0xd8)) return json({ erro: 'A foto precisa ser JPEG.' }, 400);
-      const chave = chaveDe(u.id, `elenco${atual.id}`, 'rosto.jpg');
+      const chave = chaveDe(u.id, `criador${atual.id}`, 'rosto.jpg');
       await arquivos(env).guardar(chave, bytes, { tipo: 'image/jpeg' });
-      await db(env).run('UPDATE cortex_elenco SET foto_chave = ?, foto_em = ?, atualizado_em = ? WHERE id = ?', chave, agora, agora, atual.id);
-      await auditar(env, { quem: u.email, acao: atual.foto_chave ? 'trocar-foto' : 'enviar-foto', entidade: 'cortex_elenco', entidade_id: atual.id, depois: { bytes: bytes.length }, ip: data.ip });
+      if (atual.foto_chave && atual.foto_chave !== chave) await arquivos(env).apagar(atual.foto_chave);   // a que veio do Elenco antigo
+      await db(env).run('UPDATE cortex_criadores SET foto_chave = ?, foto_em = ?, atualizado_em = ? WHERE id = ?', chave, agora, agora, atual.id);
+      await auditar(env, { quem: u.email, acao: atual.foto_chave ? 'trocar-foto' : 'enviar-foto', entidade: 'cortex_criadores', entidade_id: atual.id, depois: { bytes: bytes.length }, ip: data.ip });
       return json({ ok: true, foto_em: agora });
     }
     if (metodo === 'DELETE') {
       await arquivos(env).apagar(atual.foto_chave);
-      await db(env).run('UPDATE cortex_elenco SET foto_chave = NULL, foto_em = NULL, atualizado_em = ? WHERE id = ?', agora, atual.id);
-      await auditar(env, { quem: u.email, acao: 'excluir-foto', entidade: 'cortex_elenco', entidade_id: atual.id, ip: data.ip });
+      await db(env).run('UPDATE cortex_criadores SET foto_chave = NULL, foto_em = NULL, atualizado_em = ? WHERE id = ?', agora, atual.id);
+      await auditar(env, { quem: u.email, acao: 'excluir-foto', entidade: 'cortex_criadores', entidade_id: atual.id, ip: data.ip });
       return json({ ok: true });
     }
     return json({ erro: 'método não permitido' }, 405);
   }
 
-  // Esta voz do curto é esta pessoa (lista de vozes sem nome ou gaveta).
+  // Esta voz do curto é este criador (lista de vozes sem nome).
   if (partes[2] === 'voz' && metodo === 'POST') {
     const corpo = await request.json().catch(() => ({}));
     const r = await mudarVoz(env, u.id, Number(corpo.corte_id), String(corpo.voz || ''), (v) => ({ ...v, nome: atual.nome, certeza: 'dono', fora: undefined }));
     if (r.erro) return json({ erro: r.erro }, r.status);
-    await auditar(env, { quem: u.email, acao: 'nomear-voz', entidade: 'cortex_cortes', entidade_id: Number(corpo.corte_id), depois: { voz: corpo.voz, pessoa: atual.nome }, ip: data.ip });
+    await auditar(env, { quem: u.email, acao: 'nomear-voz', entidade: 'cortex_cortes', entidade_id: Number(corpo.corte_id), depois: { voz: corpo.voz, criador: atual.nome }, ip: data.ip });
     return json({ ok: true });
   }
-
-  if (metodo === 'PATCH') {
-    const F = lerFicha(await request.json().catch(() => ({})));
-    if (F.erro) return json({ erro: F.erro }, 400);
-    if (await db(env).first('SELECT id FROM cortex_elenco WHERE usuario_id = ? AND nome = ? COLLATE NOCASE AND id <> ?', u.id, F.nome, atual.id)) return json({ erro: `${F.nome} já está no Elenco.` }, 409);
-    await db(env).run(`UPDATE cortex_elenco SET ${CAMPOS.map((c) => c + ' = ?').join(', ')}, atualizado_em = ? WHERE id = ?`, ...CAMPOS.map((c) => F[c]), agora, atual.id);
-    await auditar(env, { quem: u.email, acao: 'editar', entidade: 'cortex_elenco', entidade_id: atual.id, antes: { nome: atual.nome }, depois: { nome: F.nome }, ip: data.ip });
-    return json({ ok: true });
-  }
-  if (metodo === 'DELETE') {
-    if (temDeposito(env)) { for (const a of amostras) await arquivos(env).apagar(a.chave); await arquivos(env).apagar(atual.foto_chave); }
-    await db(env).run('DELETE FROM cortex_elenco WHERE id = ?', atual.id);
-    await auditar(env, { quem: u.email, acao: 'excluir', entidade: 'cortex_elenco', entidade_id: atual.id, antes: { nome: atual.nome, amostras: amostras.length }, ip: data.ip });
-    return json({ ok: true });
-  }
-  return json({ erro: 'método não permitido' }, 405);
+  return json({ erro: 'rota nao encontrada' }, 404);
 }
 
 // Muda uma voz do "Quem fala" de um curto do dono. `troca` recebe a voz e devolve a nova.

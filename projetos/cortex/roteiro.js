@@ -16,7 +16,7 @@
 
 import { db } from '../../lib/db.js';
 import { pedirFotos } from './cena.js';
-import { elencoDoVideo, textoElenco } from './elenco.js';
+import { elencoDoVideo, textoElenco, focosDoCanal } from './elenco.js';
 
 const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
 const TRECHO_S = 45 * 60;          // tamanho alvo do trecho lido por chamada
@@ -43,7 +43,7 @@ destaque, curiosidade sem inventar nem exagerar.
    atenção que o próprio acontecimento? o que faria um fã do criador querer assistir? que
    informação desperta curiosidade sem entregar tudo? algum detalhe do contexto deixa o título
    mais específico? O título explora o melhor gancho, não adjetivos.
-   Ex.: numa fuga da polícia, em vez de "CORINGA FEZ UMA FUGA INSANA NO GTA 6", descubra o que
+   Ex.: numa fuga da polícia, em vez de "FULANO FEZ UMA FUGA INSANA NO GTA 6", descubra o que
    tornou a fuga diferente (o caminho inesperado, a polícia quase pegando, a reação dele, algo
    que deu errado no meio) e use isso.
 
@@ -52,16 +52,16 @@ destaque, curiosidade sem inventar nem exagerar.
 - ESCRITA: frase normal (NÃO tudo em maiúsculas), na linguagem natural da comunidade de lives:
   "não tankou", "ao vivo", "deu ruim", "olha o que ele fez", "revelou", "perdeu a linha", "ficou sem
   reação", "passou vergonha". Caixa alta só em 1 ou 2 palavras-chave, quando reforça a emoção (ex.:
-  "Coringa NÃO TANKOU a resposta da Tainá").
-- PROIBIDO título descritivo/robótico ("Coringa reage a vídeo engraçado na live", "Coringa conversa
-  com a Tainá sobre o carro"): todo título abre uma lacuna que só o vídeo fecha.
+  "Fulano NÃO TANKOU a resposta da Ciclana").
+- PROIBIDO título descritivo/robótico ("Fulano reage a vídeo engraçado na live", "Fulano conversa
+  com a Ciclana sobre o carro"): todo título abre uma lacuna que só o vídeo fecha.
 - As 3 opções, NESTA ORDEM, com ângulos diferentes:
   1) GANCHO/CURIOSIDADE: a reviravolta ou a tensão, sem entregar o final ("...e o final foi pior",
      "olha o que ele fez quando...", o que estava em jogo, o plano contra o que aconteceu).
   2) HUMOR/REAÇÃO: a reação do criador. Clima cômico: pode usar "KKK" e caixa alta pontual em 1 ou 2
      palavras, sem exagerar. Sem clima cômico: a reação mais forte (susto, raiva, incredulidade).
   3) BUSCA DIRETA: o nome do criador do jeito que o público procura + o assunto, o jogo ou a pessoa
-     envolvida, de forma clara (ex.: "Coringa e Tainá discutem sobre o kibe no GTA RP").
+     envolvida, de forma clara (ex.: "Fulano e Ciclana discutem sobre o kibe no GTA RP").
 - SHORT: no celular o título aparece por cima do vídeo e é cortado perto de 40 caracteres: as
   palavras que decidem o clique vêm primeiro (ideal até 45). LONGO: até 60, o assunto principal.
 - NUNCA invente: conversa sobre aposta não é aposta cumprida; discussão não é briga; jogada boa não
@@ -75,7 +75,7 @@ destaque, curiosidade sem inventar nem exagerar.
 - Cortes da mesma live (a lista vem no pedido): cada título traz o diferencial DESTE corte, com
   gancho e estrutura diferentes dos outros.
 - VARIEDADE NO CANAL (11/12, recomendação do YouTube Studio ao canal: os títulos recentes repetiam o
-  mesmo molde, "CORINGA ... NO JAPÃO", e no feed ficavam parecidos demais). Olhe os TÍTULOS
+  mesmo molde, "FULANO ... NO JAPÃO", e no feed ficavam parecidos demais). Olhe os TÍTULOS
   RECENTES DO CANAL (vêm no pedido): não repita a estrutura, o começo nem o final deles. Nada de
   final genérico de lugar ou evento ("no Japão", "no desafio do Japão", "no parque mais insano"):
   troque pelo elemento ÚNICO deste corte - o nome da atração ou do lugar, o valor da conta, o
@@ -91,7 +91,7 @@ destaque, curiosidade sem inventar nem exagerar.
   serviria para qualquer corte.
 
 5. HASHTAGS ("hashtags": de 3 a 5), agrupamento de nicho no YouTube/Shorts:
-- Limpas: minúsculas, sem espaço, acento ou caractere especial (ex.: #loudcoringa, #cidadealta).
+- Limpas: minúsculas, sem espaço, acento ou caractere especial (ex.: #nomedocriador, #cidadealta).
 - Sempre: o núcleo do criador (as HASHTAGS FIXAS do PERFIL DO CRIADOR, quando vier no pedido; sem
   perfil, o nome do criador como o público escreve, ex.: #nomedocriador) + o formato (#cortes) + 1
   ou 2 do contexto do corte, conforme o quadro e o tema (ex.: #gtarp, #cidadealta, #react, #gta6, #irl).
@@ -117,20 +117,22 @@ destaque, curiosidade sem inventar nem exagerar.
 
 PÚBLICO DO CANAL (23/11/2026, dados do YouTube Studio do canal; vale para os títulos e para a
    escolha dos cortes):
-- Quem assiste o canal é, antes de tudo, público do CORINGA. Os cortes que mais rendem são dele:
-  fugas, susto/medo, reações, resenha e momentos de casal com a Tainá, exploração do GTA 6 e
-  conflito claro. Ex. que deram certo: "CORINGA FICOU COM MEDO DO FUNDO DO MAR NO GTA 6",
-  "TAINÁ COLOCOU KIBE NO TOP 3 E O CORINGA NÃO ACEITOU", "CORINGA EXPÕE MENTIRA DO LUPAC AO VIVO".
+- O canal corta lives de VÁRIOS criadores. O pedido diz quem é o FOCO DO CANAL (marcado pelo dono:
+  o público do canal vem por ele) e de quem é esta live. Os cortes que mais rendem: fugas,
+  susto/medo, reações, resenha, momentos de casal, exploração de jogo novo e conflito claro.
+  Ex. do formato que deu certo: "FULANO FICOU COM MEDO DO FUNDO DO MAR NO GTA 6", "CICLANA COLOCOU
+  KIBE NO TOP 3 E O FULANO NÃO ACEITOU", "FULANO EXPÕE MENTIRA DO BELTRANO AO VIVO".
   O que eles têm em comum: QUEM + um conflito, reação ou situação concreta entendida em 1 segundo.
-- Corte em que o Coringa está no momento (confirmado pela fala ou pelo contexto): o nome Coringa
-  vai no título, de preferência no começo; a Tainá também, quando faz parte do momento.
-- Corte de OUTRO criador, sem o Coringa: o público do canal não clica pelo nome dele. O título se
-  apoia na SITUAÇÃO: conflito claro, reação cômica evidente, algo absurdo, o que estava em jogo
-  ou o resultado que dá curiosidade. O nome entra como apoio, sem abrir o título se a situação
-  for mais forte. Se houver ligação REAL com o Coringa ou a Tainá (estão juntos, falam dele,
-  mesmo evento), use. Evite gameplay sem narrativa evidente (ex. fraco: "ALLAN TENTOU BANCAR O
-  JUSTICEIRO NO TRÂNSITO"): diga o conflito, a consequência ou a reação. Na escolha, com outro
-  criador seja mais exigente: só momentos com conflito, reação ou absurdo claros.
+- Corte em que um criador do FOCO está no momento (confirmado pela fala ou pelo contexto): o nome
+  dele vai no título, de preferência no começo; quem faz parte do momento com ele também.
+- Corte sem ninguém do foco: o público do canal ainda não clica pelo nome de quem aparece. O título
+  se apoia na SITUAÇÃO: conflito claro, reação cômica evidente, algo absurdo, o que estava em jogo
+  ou o resultado que dá curiosidade. O nome entra como apoio, sem abrir o título se a situação for
+  mais forte. Se houver ligação REAL com um criador do foco (estão juntos, falam dele, mesmo
+  evento), use. Evite gameplay sem narrativa evidente (ex. fraco: "BELTRANO TENTOU BANCAR O
+  JUSTICEIRO NO TRÂNSITO"): diga o conflito, a consequência ou a reação. Na escolha, sem ninguém do
+  foco seja mais exigente: só momentos com conflito, reação ou absurdo claros.
+- Sem criador marcado como foco: o foco é o criador desta live.
 - O que mais decide a descoberta é o gancho inicial e o tema: capriche no título e no começo do
   corte. Hashtags e tags de busca seguem o padrão do nicho (itens 5 e 5b).
 
@@ -246,14 +248,14 @@ Regras dos cortes:
   "mano", "para", "não acredito", "eu tô chorando", a fala que fica sem sentido de tanto rir, e os
   picos de volume/chat logo depois da punchline. Prefira um corte de 70-90 s com a graça inteira a
   um de 40 s que corta a reação; mas não estique com conversa morta depois que a reação acabou.
-- QUEM FALA (10/12, pedido do dono: títulos diziam "Coringa disse..." e quem falou foi um amigo):
+- QUEM FALA (10/12, pedido do dono: títulos diziam "<criador> disse..." e quem falou foi um amigo):
   a transcrição NÃO diz quem fala. Nas lives há o criador e outras pessoas (amigos na call,
   convidados, gente no jogo). NUNCA atribua uma fala, uma piada ou uma reação ao criador (nem a
   ninguém) sem evidência: a fala marcada com o nome da pessoa (quando vier "QUEM FALA" no pedido),
   alguém chamando a pessoa pelo nome logo antes, ou a pessoa falando de si. Sem evidência, escreva
   sem atribuir ("a resposta que ninguém esperava", "o pedido na call") ou com "o amigo", "alguém na
   call". Quando o pedido trouxer as falas marcadas por voz, siga as marcas: fala de outra pessoa
-  nunca vira "o Coringa disse".
+  nunca vira "o criador disse".
 - Tempos no formato HH:MM:SS, contados desde o começo do vídeo.
 - Personalidade principal: o dono do canal, salvo se o contexto/transcrição mostrar outra.
 
@@ -337,6 +339,7 @@ export async function passoRoteiro(env, tarefa) {
   if (!video) throw new ErroRoteiro('vídeo não existe mais', { definitivo: true });
   video.perfil = await perfilDoVideo(env, video.usuario_id, video.canal);
   video.elenco = await elencoDoVideo(env, video.usuario_id, video.perfil, video.participantes);   // 11/12
+  video.focos = await focosDoCanal(env, video.usuario_id);
   const ext = await base.first('SELECT MAX(fim_s) AS fim, COUNT(*) AS n FROM cortex_transcricao WHERE video_id = ?', video.id);
   if (!ext || !ext.n) throw new ErroRoteiro('o vídeo não tem transcrição; use "Tentar de novo" na etapa de texto', { definitivo: true });
 
@@ -706,7 +709,11 @@ export async function perfilDoVideo(env, usuarioId, canal) {
   const k = chaveCanal(canal);
   if (!k) return null;
   const perfis = await db(env).all('SELECT * FROM cortex_criadores WHERE usuario_id = ? ORDER BY id', usuarioId);
-  return perfis.find((p) => [...lista(p.canais), p.nome].some((c) => { const x = chaveCanal(c); return x && (x === k || k.includes(x) || x.includes(k)); })) || null;
+  // 11/12: todo mundo é criador (muitos sem canal, casam pelo nome): primeiro o igual; "contém" só
+  // com 5+ letras, para um nome curto não roubar a live de outro canal
+  const nomes = (p) => [...lista(p.canais), p.nome].map(chaveCanal).filter(Boolean);
+  return perfis.find((p) => nomes(p).some((x) => x === k))
+    || perfis.find((p) => nomes(p).some((x) => Math.min(x.length, k.length) >= 5 && (k.includes(x) || x.includes(k)))) || null;
 }
 function cabecalho(v) {
   const p = v.perfil;
@@ -716,12 +723,20 @@ Canal: ${v.canal || '(desconhecido)'} · Plataforma: ${v.plataforma}` +
     `\nQuadro da live: ${v.quadro && QUADROS[v.quadro] ? QUADROS[v.quadro] + ' (informado pelo dono)' : 'não informado (deduza pela fala: RP, react, GTA 6, IRL...)'}` +
     (v.participantes ? `\nParticipantes extras (informados pelo dono): ${v.participantes}` : '') +
     (p ? `\nPERFIL DO CRIADOR (cadastrado pelo dono; use nas hashtags e nas tags de busca):
-- Nome: ${p.nome}
+- Nome: ${p.nome}${lista(p.apelidos).length ? ` (chamado de: ${lista(p.apelidos).join(', ')})` : ''}${p.quem_e ? `\n- Quem é: ${p.quem_e}` : ''}${p.personagem ? `\n- Personagem no RP: ${p.personagem}` : ''}
 - Nomes de busca (camada 1 das tags, use todos): ${lista(p.nomes_busca).join(', ') || '(nenhum)'}
 - Hashtags fixas: ${lista(p.hashtags_base).join(' ') || '(nenhuma)'}` +
       (p.servidor_rp ? `\n- Servidor de RP: ${p.servidor_rp}` : '') + (p.publico ? `\n- Público: ${p.publico}` : '')
       : `\nCriador SEM perfil no painel: a identidade é o nome do canal ("${v.canal || '?'}") como o público escreve; não invente nome real, apelido nem organização.`) +
+    textoFoco(v) +
     textoElenco(v.elenco);   // 11/12: quem aparece com o criador (nome certo, apelidos, quem é)
+}
+// 11/12: o FOCO do canal (marcado pelo dono em Criadores) e se esta live é de quem está no foco.
+function textoFoco(v) {
+  const f = v.focos || [], dono = v.perfil ? v.perfil.nome : null;
+  if (!f.length) return `\nFOCO DO CANAL: nenhum criador marcado pelo dono; o foco é o criador desta live${dono ? ` (${dono})` : ''}.`;
+  return `\nFOCO DO CANAL (o público do canal vem por): ${f.join(', ')}.` +
+    (dono && f.includes(dono) ? ` Esta live é de ${dono}, que está no foco.` : ` Esta live é de ${dono || 'outro criador'}, que NÃO está no foco: veja PÚBLICO DO CANAL.`);
 }
 // 19/11: títulos já usados nesta live, para a IA não repetir a mesma estrutura (padrão do dono).
 // 21/11: vai junto o gancho que cada um usou (motivo), para este corte buscar outro ângulo.
@@ -907,6 +922,7 @@ async function contextoDoCorte(env, corte, video) {
   if (!fala) throw new ErroRoteiro('Não há texto deste trecho para a IA ler (use "Transcrever para revisar" na legenda).');
   if (video.perfil === undefined) video.perfil = await perfilDoVideo(env, corte.usuario_id, video.canal);
   if (video.elenco === undefined) video.elenco = await elencoDoVideo(env, corte.usuario_id, video.perfil, video.participantes);   // 11/12
+  if (video.focos === undefined) video.focos = await focosDoCanal(env, corte.usuario_id);
   const usados = await titulosDaLive(env, video.id, corte.id);
   const mapa = await mapaDaLive(env, video.id);
   // 21/11: a fala de ANTES (6 min) e DEPOIS (3 min) do corte, da transcrição que o painel já tem
