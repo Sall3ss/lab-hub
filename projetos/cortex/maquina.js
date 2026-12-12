@@ -27,7 +27,9 @@
 // Autoria: Claude (Opus 5.5), Lab Hub, 14/11/2026.
 
 import { db } from '../../lib/db.js';
-import { passoRoteiro } from './roteiro.js';
+import { passoRoteiro, perfilDoVideo } from './roteiro.js';
+import { elencoDoVideo } from './elenco.js';
+import { marcasDoVideo, presentesDe, creditos, textoTela } from './shorts.js';
 import { separarVozes, telasDeAviso } from './vozes.js';
 import { receberFoto, receberExtras, MAX_FOTO } from './cena.js';
 import { arquivos, chaveDe, temDeposito } from '../../lib/arquivos.js';
@@ -35,7 +37,7 @@ import { textosYoutube, configYoutube, modeloDoTipo, pcDoArquivo, sonsParaPc, LU
 import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from './correcoes.js';
 import { colarNaFala, separarPartes } from './fala.js';
 
-export const AGENTE_VERSAO = '3.10.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
+export const AGENTE_VERSAO = '3.11.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
 // 22/11 (dono: "bem devagar da Entrada até o Roteiro IA"): a fila do PC era por ordem de
 // chegada, então um vídeo novo esperava TODOS os downloads aprovados antes (cada curto hoje é
 // download + legenda + vertical + logo), e o roteiro voltava para o fim da fila depois do texto.
@@ -227,7 +229,7 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
       if (t.corte_id) {
         corte = await db(env).first(
           `SELECT id, tipo, inicio_s, fim_s, titulo, descricao, tags, hashtags, gancho, gancho_inicio_s, gancho_fim_s, baixar_fora, arquivo_local, layout_id, legenda, legenda_editada, titulos, titulo_porque, thumb,
-                  abertura, abertura_contexto, sinal
+                  abertura, abertura_contexto, sinal, texto_tela, presentes, falantes
              FROM cortex_cortes WHERE id = ?`, t.corte_id);
         if (corte) {
           // 19/11: layout vertical do curto (o do corte; senao o do video; 0 = nenhum).
@@ -250,9 +252,25 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
           } else if (t.tipo === 'baixar_corte' && corte.tipo === 'curto' && corte.layout && corte.abertura && !corte.baixar_fora) {
             // 04/12 (3.5.0): assinatura do canal nos primeiros ~2,5 s do vertical (logo da abertura + título)
             const cy = await configYoutube(env, ag.usuario_id);
-            corte.assinatura = cy.assinatura_shorts ? { titulo: String(corte.titulo || '').trim().slice(0, 80), logo: cy.logo_abertura, animacao: cy.animacao, sons: sonsParaPc(cy) } : null;
+            // 12/12: a assinatura mostra a frase do momento (texto_tela); o título do Short agora é uma
+            // reação com emoji e hashtags, que não serve escrita no vídeo
+            const fraseAss = corte.texto_tela || textoTela(corte.titulo);
+            corte.assinatura = cy.assinatura_shorts && fraseAss ? { titulo: fraseAss.slice(0, 80), logo: cy.logo_abertura, animacao: cy.animacao, sons: sonsParaPc(cy) } : null;
             corte.abertura = null;
           } else corte.abertura = null;
+          // 12/12 (agente 3.11.0): Short com layout - frase do momento fixa na tela e créditos (canal de
+          // cada criador presente: os que a IA marcou + os reconhecidos pela voz + o criador da live)
+          corte.tela = null;
+          if (t.tipo === 'baixar_corte' && corte.tipo === 'curto' && corte.layout && !corte.baixar_fora) {
+            const perfil = await perfilDoVideo(env, ag.usuario_id, video && video.canal);
+            const marcas = marcasDoVideo({ perfil, elenco: await elencoDoVideo(env, ag.usuario_id, perfil, null) });
+            let vozes = []; try { vozes = (JSON.parse(corte.falantes || 'null') || {}).vozes || []; } catch { vozes = []; }
+            let nomes = []; try { nomes = JSON.parse(corte.presentes || '[]'); } catch { nomes = []; }
+            const presentes = presentesDe([...(perfil ? [perfil.nome] : []), ...nomes, ...vozes.map((v) => v.nome).filter(Boolean)], marcas);
+            const cred = creditos(presentes, video && video.plataforma);
+            if (corte.texto_tela || cred.length) corte.tela = { texto: corte.texto_tela || null, creditos: cred };
+          }
+          delete corte.texto_tela; delete corte.presentes; delete corte.falantes;
           // 11/12 (3.9.1): longo baixado pelo PC leva as escolhas de edição (corte do "sem sinal" etc.)
           if (t.tipo === 'baixar_corte' && corte.tipo === 'longo' && !corte.baixar_fora) {
             const cy = await configYoutube(env, ag.usuario_id);

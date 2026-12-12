@@ -1271,6 +1271,13 @@
   }
 
   // Formulário de corte: novo (c = null) ou existente.
+  // 12/12: quem aparece no Short (hashtags do título e créditos no rodapé do vídeo)
+  function dicaTela(p) {
+    var l = lerLista(p) || [];
+    return 'Fica fixo no topo do vídeo, numa faixa vermelha (vazio = sem faixa). ' +
+      (l.length ? 'Créditos no rodapé e hashtags do título: <b>' + l.map(esc).join(', ') + '</b> (+ o criador da live e quem o "Quem fala" reconheceu; só quem tem canal na ficha de Criadores ganha crédito).'
+        : 'Créditos no rodapé: o criador da live e quem o "Quem fala" reconheceu (precisa do canal na ficha de Criadores).');
+  }
   function formCorte(c) {
     var v = detalhe.video, novo = !c;
     c = c || { tipo: 'curto', inicio_s: '', fim_s: '', titulo: '', descricao: '', tags: [], gancho: '', estado: 'triagem', origem: 'manual' };
@@ -1334,8 +1341,12 @@
         '<canvas class="ab-previa" id="ab-previa" width="480" height="270" title="Prévia do cartão"></canvas>' +
         '<small class="dica-layout">Sem tempo de gancho, o PC usa o pico mais forte do corte. A logo do cartão é a da tela ▲ YouTube (não a dos Shorts). Vale para o próximo download (ou "Baixar de novo").</small></div>' +
       // 04/12: assinatura do canal nos primeiros 2,5 s do Short (a mesma coluna "abertura" do longo)
+      // 12/12: frase do momento fixa por cima do vídeo + créditos de quem aparece (Short)
+      '<div class="campo abertura" id="campo-tela"' + (c.tipo === 'longo' ? ' hidden' : '') + '><span>Texto na tela (Short)</span>' +
+        '<input name="texto_tela" data-mask="upper" maxlength="48" value="' + esc(c.texto_tela || '') + '" placeholder="EX.: ENCONTROU UM R34 FAKE">' +
+        '<small class="dica-layout" id="tela-dica">' + dicaTela(c.presentes) + '</small></div>' +
       '<div class="campo abertura" id="campo-assinatura"' + (c.tipo === 'longo' ? ' hidden' : '') + '><span>Assinatura do canal (Short)</span>' +
-        '<label class="ab-liga"><input type="checkbox" name="assinatura"' + (c.abertura === 0 ? '' : ' checked') + '> Logo da abertura + título por cima dos primeiros 2,5 s (se estiver ligada em ▲ YouTube). Vale para o próximo download (ou "Baixar de novo").</label></div>' +
+        '<label class="ab-liga"><input type="checkbox" name="assinatura"' + (c.abertura === 0 ? '' : ' checked') + '> Logo da abertura + o texto na tela por cima dos primeiros 2,5 s (se estiver ligada em ▲ YouTube). Vale para o próximo download (ou "Baixar de novo").</label></div>' +
       '<label class="campo"><span>Descrição</span><textarea name="descricao" maxlength="5000">' + esc(c.descricao || '') + '</textarea></label>' +
       // 10/12: hashtags em campo próprio (linha única pronta para colar) e tags de busca com contador
       '<label class="campo"><span>Hashtags <small>3 a 5, vão na descrição do YouTube</small></span><input name="hashtags" value="' + esc(lerLista(c.hashtags) ? lerLista(c.hashtags).join(' ') : '') + '" placeholder="#nomedocriador #cortes #gtarp" autocapitalize="off"></label>' +
@@ -1370,13 +1381,14 @@
         };
         function camposAbertura() {
           return tipo === 'longo' ? { abertura: f.abertura.checked ? 1 : 0, abertura_contexto: f.abertura_contexto.value.trim() }
-            : { abertura: f.assinatura.checked ? 1 : 0 };
+            : Object.assign({ abertura: f.assinatura.checked ? 1 : 0, texto_tela: f.texto_tela.value.trim() }, presentesNovos ? { presentes: presentesNovos } : {});
         }
         function marcarTipo() {
           box.querySelectorAll('#esc-tipo button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === tipo); });
           box.querySelector('#campo-layout').hidden = tipo !== 'curto';     // vertical só para curto
           box.querySelector('#campo-abertura').hidden = tipo !== 'longo';   // 04/12: abertura só no longo
           box.querySelector('#campo-assinatura').hidden = tipo === 'longo';  // e a assinatura só no Short
+          box.querySelector('#campo-tela').hidden = tipo === 'longo';        // 12/12: texto na tela só no Short
           if (tipo === 'longo') previaAbertura();
         }
         // 04/12: prévia do cartão da abertura (fundo escuro no lugar do vídeo desfocado)
@@ -1432,6 +1444,7 @@
         // 19/11: textos da IA. `extrasIA` vai junto no Salvar/Aprovar quando o dono refez os textos.
         // 11/12: conferência gancho x título (longo): historiaS alimenta o aviso; extrasAl vai no Salvar
         var historiaS = c.historia_s == null ? null : Number(c.historia_s), extrasAl = null;
+        var presentesNovos = null;   // 12/12: quem aparece, vindo do "Refazer textos" (vai no Salvar)
         var extrasIA = null, cTextos = { titulos: c.titulos, titulo_porque: c.titulo_porque, thumb: c.thumb, duvida: c.duvida, titulo: c.titulo };
         function ligarTextos() {
           var areaT = box.querySelector('#textos-ia'); if (!areaT) return;
@@ -1448,6 +1461,8 @@
               extrasIA = { titulos: r.titulos || [], titulo_porque: r.titulo_porque, thumb: r.thumb, duvida: r.duvida, motivo: r.motivo };
               cTextos = Object.assign({}, extrasIA, { titulo: r.titulo });
               if (r.titulo) f.titulo.value = r.titulo;
+              if (r.texto_tela && f.texto_tela) f.texto_tela.value = r.texto_tela;
+              if (r.presentes) { presentesNovos = r.presentes; var td = box.querySelector('#tela-dica'); if (td) td.innerHTML = dicaTela(r.presentes); }
               if (r.descricao) f.descricao.value = r.descricao;
               if (r.tags && r.tags.length) f.tags.value = r.tags.join(', ');
               if (r.hashtags && r.hashtags.length) f.hashtags.value = r.hashtags.join(' ');
@@ -1579,9 +1594,11 @@
         // cima do vídeo e é cortado perto de 40 caracteres. Contador ao vivo: até 40 ideal, até 50 ok.
         function contarTit() {
           var el = box.querySelector('#tit-cont'); if (!el) return;
-          var n = f.titulo.value.trim().length, lim = tipo === 'curto' ? [45, 60] : [60, 60];
-          el.textContent = n ? n + ' caracteres · ' + (tipo === 'curto' ? 'Short: máximo 60 (o celular corta perto de 40: o que decide o clique vem primeiro)' : 'longo: máximo 60') : '';
-          el.className = 'tit-cont' + (n > lim[1] ? ' alto' : n > lim[0] ? ' medio' : '');
+          // 12/12: no Short conta só a frase (as hashtags do fim não contam); limite do YouTube: 100 no total
+          var tot = f.titulo.value.trim().length, n = tipo === 'curto' ? f.titulo.value.replace(/(^|\s)#\S+/g, ' ').trim().length : tot;
+          var lim = tipo === 'curto' ? [40, 50] : [60, 60];
+          el.textContent = tot ? (tipo === 'curto' ? n + ' caracteres na frase · Short: reação curta (até ~40) + as hashtags de quem aparece; máximo 100 no total' : n + ' caracteres · longo: máximo 60') : '';
+          el.className = 'tit-cont' + (n > lim[1] || tot > 100 ? ' alto' : n > lim[0] ? ' medio' : '');
         }
         f.titulo.addEventListener('input', contarTit);
         // 10/12: tags de busca - o YouTube aceita 500 caracteres (tag com espaço conta as aspas); ideal 350-480

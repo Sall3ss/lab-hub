@@ -16,6 +16,7 @@
 
 import { db } from '../../lib/db.js';
 import { pedirFotos } from './cena.js';
+import { marcasDoVideo, presentesDe, tituloShort, textoTela, TITULO_SHORT_MAX } from './shorts.js';
 import { elencoDoVideo, textoElenco, focosDoCanal } from './elenco.js';
 
 const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
@@ -47,8 +48,29 @@ destaque, curiosidade sem inventar nem exagerar.
    tornou a fuga diferente (o caminho inesperado, a polícia quase pegando, a reação dele, algo
    que deu errado no meio) e use isso.
 
-3. TÍTULOS ("titulos": exatamente 3 opções, cada uma com NO MÁXIMO 60 caracteres contando os
-   espaços; sem hashtag). Padrão de alcance do nicho de lives (10/12, pedido do dono):
+2b. SHORTS = CORTE CURTO (12/12, pedido do dono, com um canal de cortes da mesma viagem que alcança
+   mais como referência). No Short a embalagem se divide em duas peças, e o item 3 abaixo vale só
+   para os LONGOS:
+   - "texto_tela" = O QUE ACONTECEU, escrito fixo por cima do vídeo: 3 a 8 palavras, até 45
+     caracteres, concreto, entendido em 1 segundo, sem emoji (o painel põe em CAIXA ALTA). Aqui vai
+     o melhor gancho e o detalhe único (item 2): quem + o quê. Ex. do formato: "ENCONTROU UM R34
+     FAKE", "O CARRO QUASE BATEU NA VEZ DO FULANO", "ELE VAI COLOCAR 1500 CAVALOS NO CARRO",
+     "DRIFT NAS MONTANHAS". Nada inventado (as regras de NUNCA INVENTE valem igual).
+   - "titulos" = a REAÇÃO de quem está assistindo (ou uma fala marcante do próprio vídeo), como um
+     comentário de fã: 10 a 40 caracteres, frase solta, minúsculas normais, pode ter UM emoji
+     quando combinar (🤯 😂 ❤️ 😳 🔥), sem hashtag (o painel acrescenta as hashtags de quem aparece).
+     Ex. do formato: "olha isso 🤯", "tirou onda máxima", "é outra realidade", "qual a chance disso
+     acontecer de novo!", "não existe nada mais foda que isso", "que dahora, o Fulano felizão 😂",
+     "KKKKKKKKKK". Não repete o texto_tela: um conta o que foi, o outro reage. As 3 opções com
+     reações DIFERENTES (ex.: espanto, humor, a fala dita no vídeo). Expressões gastas do canal
+     continuam proibidas e emoji só um, sem exagero.
+   - "presentes" = os criadores cadastrados (PERFIL DO CRIADOR e OUTROS CRIADORES do pedido) que
+     aparecem ou falam neste corte, com o nome escrito como no pedido. Na dúvida, deixe de fora.
+     Viram as hashtags do título e os créditos do vídeo (cada um alcança o público dele).
+   No LONGO: "texto_tela" vazio; "presentes" igual.
+
+3. TÍTULOS DOS LONGOS ("titulos": exatamente 3 opções, cada uma com NO MÁXIMO 60 caracteres
+   contando os espaços; sem hashtag). Padrão de alcance do nicho de lives (10/12, pedido do dono):
 - ESCRITA: frase normal (NÃO tudo em maiúsculas), na linguagem natural da comunidade de lives. Caixa
   alta só em 1 ou 2 palavras-chave, quando reforça a emoção (ex.: "Fulano ficou SEM REAÇÃO com o
   preço do sushi").
@@ -77,8 +99,7 @@ destaque, curiosidade sem inventar nem exagerar.
   sushi e se arrependeu"); A FALA entre aspas ("'isso não é kibe' - Ciclana não aceitou o top 3");
   PERGUNTA/LACUNA ("o que o Fulano achou no fundo do mar?"); CONTRASTE plano x resultado ("Fulano
   planejou a fuga perfeita e esqueceu o carro").
-- SHORT: no celular o título aparece por cima do vídeo e é cortado perto de 40 caracteres: as
-  palavras que decidem o clique vêm primeiro (ideal até 45). LONGO: até 60, o assunto principal.
+- Até 60 caracteres, o assunto principal primeiro (o Short segue o item 2b).
 - NUNCA invente: conversa sobre aposta não é aposta cumprida; discussão não é briga; jogada boa não
   é vitória; "primeira vez" só se for confirmado. Exagere no TOM, nunca no FATO: se ele riu,
   "morreu de rir" vale; se não houve briga, "briga" não vale. Nada genérico ("momento insano",
@@ -96,7 +117,7 @@ destaque, curiosidade sem inventar nem exagerar.
   troque pelo elemento ÚNICO deste corte - o nome da atração ou do lugar, o valor da conta, o
   objeto, o que a pessoa disse, a reação específica. O título também não repete o texto da
   thumbnail.
-- Short: um acontecimento só, título que funciona sem ter visto a live. Longo: a atividade ou
+- Short: um acontecimento só (item 2b). Longo: a atividade ou
   acontecimento principal da experiência, sem virar lista de assuntos.
 
 4. DESCRIÇÃO ("descricao"), natural e específica deste corte, SEM hashtags (elas vão em "hashtags"):
@@ -161,16 +182,17 @@ CATEGORIA NOS TEXTOS (21/11; orienta a abordagem, não é fórmula de título): 
 7. ANTES DE ENTREGAR, confira e reescreva o que falhar: o título dá VONTADE de assistir (tem lacuna)?
    é específico ou serviria para dezenas de cortes? usou o melhor detalhe? o nome está bem
    posicionado? é natural (linguagem de live, não robótica)? promete algo que o vídeo não cumpre?
-   as 3 opções seguem a ordem gancho / humor-reação / busca direta? cada título tem até 60
-   caracteres? a descrição contextualiza sem inventar e sem hashtags? 3 a 5 hashtags limpas, com o
+   (longo) as 3 opções seguem a ordem gancho / humor-reação / busca direta? cada título tem até 60
+   caracteres? (curto) o texto_tela diz o que aconteceu em até 45 caracteres e os títulos são
+   reações curtas diferentes entre si, com no máximo 1 emoji? os presentes estão certos? a descrição contextualiza sem inventar e sem hashtags? 3 a 5 hashtags limpas, com o
    núcleo do criador e sem genéricas? tags de busca nas 3 camadas, entre 350 e 480 caracteres?
    o título difere dos outros cortes da live? usou alguma EXPRESSÃO GASTA ou mais de uma gíria nas 3
    opções? existe alternativa mais interessante? Gramática
    certa não basta: título genérico se reescreve.
 
 TOM: português do Brasil natural, com a energia de um canal de cortes: chamativo e provocador no
-título (exagero de tom, nunca de fato); a descrição contextualiza sem entregar o final. NENHUM emoji em título,
-descrição, hashtags, tags ou thumbnail.
+título (exagero de tom, nunca de fato); a descrição contextualiza sem entregar o final. NENHUM emoji em
+título de longo, texto_tela, descrição, hashtags, tags ou thumbnail (só o título do Short pode ter 1).
 
 "analise": 1 ou 2 frases: o acontecimento principal e o melhor gancho escolhido (e por quê).
 "duvida": se faltar algo essencial (ex.: não dá para saber quem é o convidado), diga o que falta
@@ -282,7 +304,10 @@ ${PADRAO}`;
 // Campos de texto de publicação (iguais no roteiro e no "Refazer textos").
 const TEXTOS = {
   analise: { type: 'STRING', description: 'acontecimento principal e melhor gancho, 1-2 frases' },
-  titulos: { type: 'ARRAY', items: { type: 'STRING' }, description: 'exatamente 3 títulos, máximo 60 caracteres cada, em frase normal: 1) gancho/curiosidade, 2) humor/reação, 3) busca direta' },
+  titulos: { type: 'ARRAY', items: { type: 'STRING' }, description: 'exatamente 3 títulos. CURTO: frase de reação de 10 a 40 caracteres, até 1 emoji, sem hashtag (o painel põe). LONGO: máximo 60 caracteres, 1) gancho/curiosidade, 2) humor/reação, 3) busca direta' },
+  // 12/12: Shorts no formato que alcança (ver SHORTS no padrão)
+  texto_tela: { type: 'STRING', description: 'CURTO: o acontecimento em 3 a 8 palavras, concreto (quem + o quê), até 45 caracteres, sem emoji. LONGO: vazio' },
+  presentes: { type: 'ARRAY', items: { type: 'STRING' }, description: 'nomes, exatamente como no pedido, dos criadores cadastrados que aparecem ou falam neste corte' },
   melhor: { type: 'INTEGER', description: '1, 2 ou 3' },
   porque_titulo: { type: 'STRING' },
   descricao: { type: 'STRING', description: 'sem hashtags' },
@@ -291,7 +316,7 @@ const TEXTOS = {
   thumbnail: { type: 'STRING' },
   duvida: { type: 'STRING' },
 };
-const REQ_TEXTOS = ['analise', 'titulos', 'melhor', 'porque_titulo', 'descricao', 'hashtags', 'tags', 'thumbnail'];
+const REQ_TEXTOS = ['analise', 'titulos', 'melhor', 'porque_titulo', 'texto_tela', 'presentes', 'descricao', 'hashtags', 'tags', 'thumbnail'];
 // 21/11: tipo do momento + qualidade por critério (iguais no roteiro e no "Classificar com a IA").
 const NOMES_CRITERIOS = ['forca', 'contexto', 'desenvolvimento', 'desfecho', 'retencao', 'compartilhamento', 'autonomia', 'diferencial'];
 // Peso de cada critério na nota de 0 a 100 (soma 1). Explicado ao dono em 21/11; mudar aqui muda
@@ -356,6 +381,7 @@ export async function passoRoteiro(env, tarefa) {
   video.perfil = await perfilDoVideo(env, video.usuario_id, video.canal);
   video.elenco = await elencoDoVideo(env, video.usuario_id, video.perfil, video.participantes);   // 11/12
   video.focos = await focosDoCanal(env, video.usuario_id);
+  video.marcas = marcasDoVideo(video);   // 12/12: hashtags e créditos dos Shorts
   const ext = await base.first('SELECT MAX(fim_s) AS fim, COUNT(*) AS n FROM cortex_transcricao WHERE video_id = ?', video.id);
   if (!ext || !ext.n) throw new ErroRoteiro('o vídeo não tem transcrição; use "Tentar de novo" na etapa de texto', { definitivo: true });
 
@@ -445,12 +471,13 @@ async function gravar(env, video, parte, ini, fim, r, agora) {
     lotes.push([
       `INSERT INTO cortex_cortes (video_id, usuario_id, tipo, origem, inicio_s, fim_s, titulo, descricao, tags, gancho, gancho_inicio_s, gancho_fim_s, motivo, nota,
                                   titulos, titulo_porque, thumb, duvida, categoria, categoria_porque, acontecimento, criterios, limitacao,
-                                  sinal, hashtags, estado, criado_em, atualizado_em)
-       VALUES (?, ?, ?, 'ia', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'triagem', ?, ?)`,
+                                  sinal, hashtags, texto_tela, presentes, estado, criado_em, atualizado_em)
+       VALUES (?, ?, ?, 'ia', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'triagem', ?, ?)`,
       [video.id, video.usuario_id, c.tipo, c.inicio_s, c.fim_s, c.titulo, c.descricao, JSON.stringify(c.tags), c.gancho,
        c.gancho_inicio_s, c.gancho_fim_s, c.motivo, c.nota, JSON.stringify(c.titulos), c.titulo_porque, c.thumb, c.duvida,
        c.categoria, c.categoria_porque, c.acontecimento, c.criterios, c.limitacao, sinalDe(c),
-       c.hashtags && c.hashtags.length ? JSON.stringify(c.hashtags) : null, agora, agora]]);
+       c.hashtags && c.hashtags.length ? JSON.stringify(c.hashtags) : null,
+       c.texto_tela || null, c.presentes ? JSON.stringify(c.presentes) : null, agora, agora]]);   // 12/12
   }
   await db(env).batch(lotes);
 }
@@ -506,7 +533,7 @@ ${texto || '(trecho sem fala)'}`;
   const assuntos = (Array.isArray(dados.assuntos) ? dados.assuntos : []).map((a) => ({
     i: seg(a.inicio), f: seg(a.fim), a: String(a.assunto || '').slice(0, 160), forca: limitar(a.forca),
   })).filter((a) => a.i !== null && a.f !== null && a.f > a.i && a.a).slice(0, 40);
-  const cortes = limpar(dados.curtos, 'curto', Math.max(video.base0 || 0, ini - 30), fim + 90, video.gastas)
+  const cortes = limpar(dados.curtos, 'curto', Math.max(video.base0 || 0, ini - 30), fim + 90, video.gastas, video.marcas)
     .filter((c, k, todos) => !todos.slice(0, k).some((o) => sobrepoe(o, c)));
   // Nao repetir um curto que ja saiu no trecho anterior (folga de 30 s na divisa).
   const ja = await db(env).all("SELECT inicio_s, fim_s FROM cortex_cortes WHERE video_id = ? AND tipo = 'curto' AND origem = 'ia'", video.id);
@@ -573,7 +600,7 @@ ${longosJa.map((c) => `- [${hms(c.inicio_s)} - ${hms(c.fim_s)}] ${c.titulo}`).jo
 Mapa de assuntos:
 ${linhas}`;
   const { dados, modelo } = await perguntar(env, pedido, ESQ_LONGOS);
-  const cortes = limpar(dados.longos, 'longo', ini, Math.ceil(dur) + 1, video.gastas)
+  const cortes = limpar(dados.longos, 'longo', ini, Math.ceil(dur) + 1, video.gastas, video.marcas)
     .map((c) => aparar(c, assuntos))
     .filter((c, k, todos) => !todos.slice(0, k).some((o) => sobrepoe(o, c)) && !longosJa.some((o) => sobrepoe(o, c)))
     .slice(0, max);
@@ -799,7 +826,7 @@ const FRACAS = new Set(['nao', 'sim', 'vs', 'ate', 'tudo', 'nada', 'bem', 'mal']
 const palavras = (t) => semAcento(t).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
 const temTrecho = (t, chave) => (' ' + palavras(t).join(' ') + ' ').includes(' ' + chave + ' ');
 export function gastasDe(titulos, nomes) {
-  const ts = (titulos || []).filter(Boolean);
+  const ts = (titulos || []).filter(Boolean).map((t) => String(t).replace(/(^|\s)#\S+/g, ' '));   // 12/12: as hashtags do Short não contam
   const nomeTok = new Set((nomes || []).flatMap((n) => palavras(n)));
   const out = new Map();
   for (const b of BORDOES) {
@@ -882,21 +909,30 @@ function semEmoji(t) { return String(t || '').replace(EMOJI, '').replace(/[ \t]+
 // 27/11: no Short, se a "melhor" passou de 50 caracteres (o celular corta perto de 40), vale a
 // opção mais bem colocada que cabe; se nenhuma cabe, fica a "melhor" (o dono vê o contador).
 export const TITULO_MAX = 60;   // 10/12: padrão do nicho (antes 50 só no Short)
-export function lerTextos(c, tipo, gastas) {
+// 12/12: `marcas` = criadores do vídeo (shorts.js). No CURTO o título é a reação curta (até 1 emoji)
+// + as hashtags dos presentes; o texto_tela (o que aconteceu) vai fixo no vídeo.
+export function lerTextos(c, tipo, gastas, marcas) {
+  const curto = tipo === 'curto';
+  const presentes = presentesDe(c.presentes, marcas);
   // 10/12: títulos em frase normal (caixa alta só pontual, decidida pela IA), até 60 caracteres
-  const titulos = (Array.isArray(c.titulos) ? c.titulos : []).map((t) => semEmoji(t).replace(/\s+/g, ' ').trim().slice(0, 100)).filter(Boolean).slice(0, 3);
-  let k = Math.min(titulos.length, Math.max(1, Math.round(Number(c.melhor)) || 1)) - 1;
-  if (titulos[k] && titulos[k].length > TITULO_MAX) {
-    const cabe = titulos.findIndex((t) => t.length <= TITULO_MAX);
-    if (cabe >= 0) { c = { ...c, porque_titulo: `Usei a opção ${cabe + 1}: a ${k + 1}, que a IA preferia, passava de ${TITULO_MAX} caracteres. ${semEmoji(c.porque_titulo)}`.trim() }; k = cabe; }
+  const frases = (Array.isArray(c.titulos) ? c.titulos : [])
+    .map((t) => (curto ? tituloShort(t, []) : semEmoji(t)).replace(/\s+/g, ' ').trim().slice(0, 100)).filter(Boolean).slice(0, 3);
+  const max = curto ? TITULO_SHORT_MAX : TITULO_MAX;
+  let k = Math.min(frases.length, Math.max(1, Math.round(Number(c.melhor)) || 1)) - 1;
+  if (frases[k] && frases[k].length > max) {
+    const cabe = frases.findIndex((t) => t.length <= max);
+    if (cabe >= 0) { c = { ...c, porque_titulo: `Usei a opção ${cabe + 1}: a ${k + 1}, que a IA preferia, passava de ${max} caracteres. ${semEmoji(c.porque_titulo)}`.trim() }; k = cabe; }
   }
   // 12/12: a escolhida não pode repetir expressão gasta do canal (se outra opção não repete)
-  const e = escolherTitulo(titulos, k, gastas);
+  const e = escolherTitulo(frases, k, gastas);
   if (e.porque) { c = { ...c, porque_titulo: `${e.porque} ${semEmoji(c.porque_titulo)}`.trim() }; k = e.k; }
+  const titulos = curto ? frases.map((t) => tituloShort(t, presentes)) : frases;
   return {
     titulo: titulos[k] || semEmoji(c.titulo).slice(0, 100) || null,
     titulos: titulos.length ? titulos : null,
     titulo_porque: semEmoji(c.porque_titulo).slice(0, 400) || null,
+    texto_tela: curto ? textoTela(c.texto_tela) : null,
+    presentes: presentes.length ? presentes.map((m) => m.nome) : null,
     // hashtags que a IA ainda deixe no fim da descrição saem dela (agora têm campo próprio)
     descricao: semEmoji(String(c.descricao || '').replace(/(\n|^)\s*(#[^\s#]+\s*){1,}\s*$/u, '')).slice(0, 3000) || null,
     hashtags: limparHashtags(c.hashtags),
@@ -948,7 +984,7 @@ Escreva os textos de publicação deste corte seguindo o padrão do canal.
 
 ${ctx.falas}`;
   const { dados } = await perguntar(env, pedido, ESQ_TEXTOS);
-  return lerTextos(dados, corte.tipo, video.gastas);
+  return lerTextos(dados, corte.tipo, video.gastas, video.marcas);
 }
 
 // 21/11: "Classificar com a IA" de UM corte (cortes de antes da categoria existir): devolve
@@ -1010,6 +1046,7 @@ async function contextoDoCorte(env, corte, video) {
   if (video.perfil === undefined) video.perfil = await perfilDoVideo(env, corte.usuario_id, video.canal);
   if (video.elenco === undefined) video.elenco = await elencoDoVideo(env, corte.usuario_id, video.perfil, video.participantes);   // 11/12
   if (video.focos === undefined) video.focos = await focosDoCanal(env, corte.usuario_id);
+  if (video.marcas === undefined) video.marcas = marcasDoVideo(video);   // 12/12
   const usados = await titulosDaLive(env, video, corte.id);
   const mapa = await mapaDaLive(env, video.id);
   // 21/11: a fala de ANTES (6 min) e DEPOIS (3 min) do corte, da transcrição que o painel já tem
@@ -1032,7 +1069,7 @@ ${fala.slice(0, 60000)}${depoisTx ? `\n\nContexto: fala DEPOIS do corte (não es
 // Valida o que veio da IA: tempo dentro do trecho, duracao dentro da faixa, campos aparados.
 // 12/12: gastas = expressões gastas do canal; a gíria usada por um corte vira gasta para os
 // seguintes do mesmo pedido (dois cortes da mesma leva não saem com o mesmo bordão).
-function limpar(lista, tipo, min, max, gastas) {
+function limpar(lista, tipo, min, max, gastas, marcas) {
   const [dMin, dMax] = tipo === 'curto' ? [15, 180] : [5 * 60, 90 * 60];
   const usadas = [...(gastas || [])];
   return (Array.isArray(lista) ? lista : []).map((c) => {
@@ -1040,7 +1077,7 @@ function limpar(lista, tipo, min, max, gastas) {
     if (i === null || f === null) return null;
     i = Math.max(min, Math.round(i)); f = Math.min(max, Math.round(f));
     if (f - i < dMin || f - i > dMax) return null;
-    const tx = lerTextos(c, tipo, usadas);
+    const tx = lerTextos(c, tipo, usadas, marcas);
     if (!tx.titulo) return null;
     for (const b of BORDOES) if (!usadas.includes(b) && temTrecho(tx.titulo, b)) usadas.push(b);
     const { gi, gf } = tempoGancho(c, tipo, i, f);

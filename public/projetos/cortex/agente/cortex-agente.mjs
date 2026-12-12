@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const VERSAO = '3.10.0';
+const VERSAO = '3.11.0';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ARQ_CONFIG = join(AQUI, 'config.json');
 const ARQ_LOG = join(AQUI, 'agente.log');
@@ -834,7 +834,9 @@ function filtroVertical(L) {
 // lugar e tamanho do layout (fração da tela 1080x1920), com a transparência escolhida.
 // 3.5.0: `assin` ({ pasta, logo }) = assinatura do canal nos primeiros ~2,5 s (assinatura.ass já
 // gravado na pasta; logo = PNG da abertura ou null). Fica por cima do vídeo e por baixo da legenda.
-async function gerarVertical(cfg, t, entrada, saida, L, durS, leg, logo, assin) {
+// 3.11.0: `tela` ({ pasta, ass }) = frase do momento fixa e créditos (tela.ass já gravado na pasta);
+// fica por cima de tudo, menos da legenda.
+async function gerarVertical(cfg, t, entrada, saida, L, durS, leg, logo, assin, tela) {
   log(`Gerando o vertical 1080x1920 (${L.nome})${logo ? ' com logo' : ''}${assin ? ' com assinatura' : ''}${leg ? ' com legenda' : ''}…`);
   const prog = progresso(cfg, t, 'vertical', durS);
   const cod = ['-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart'];
@@ -865,6 +867,7 @@ async function gerarVertical(cfg, t, entrada, saida, L, durS, leg, logo, assin) 
     filtro += `;[${saidaV}]ass=${assin.ass || 'assinatura.ass'}[vas]`;
     saidaV = 'vas';
   }
+  if (tela) { filtro += `;[${saidaV}]ass=${tela.ass}[vtl]`; saidaV = 'vtl'; }
   // 3.9.0 (11/12): efeito sonoro da assinatura (pop quando a logo cai) misturado ao áudio do corte
   let audio = [['-map', '0:a?'], ['-map', '0:a?']];
   if (assin && assin.som && assin.audio) {
@@ -880,7 +883,7 @@ async function gerarVertical(cfg, t, entrada, saida, L, durS, leg, logo, assin) 
     ? ['-hide_banner', '-y', ...entradas, '-filter_complex', filtro + `;[${saidaV}]split=2[vsem][vcom];[vcom]ass=legenda.ass[vleg]`,
       '-map', '[vleg]', ...audio[0], ...codV, saida, '-map', '[vsem]', ...audio[1], ...codV, leg.saidaSem]
     : ['-hide_banner', '-y', ...entradas, '-filter_complex', filtro + (audio[0][1] === '[am1]' ? ';[am2]anullsink' : ''), '-map', `[${saidaV}]`, ...audio[0], ...codV, saida];
-  await rodar('ffmpeg', args, { aoLer: prog.aoLer, cwd: leg ? leg.pasta : assin ? assin.pasta : undefined });
+  await rodar('ffmpeg', args, { aoLer: prog.aoLer, cwd: leg ? leg.pasta : assin ? assin.pasta : tela ? tela.pasta : undefined });
   if (!existsSync(saida)) throw new Error('o ffmpeg terminou mas o vertical não apareceu');
 }
 // 3.5.0 (04/12, opção A do dono): onde a assinatura fica em cada layout, longe da legenda e do rosto:
@@ -978,6 +981,31 @@ function assAssinatura(titulo, L, comLogo, est, animado) {
     `Style: Assinatura,Arial Black,62,&H00FFFFFF,&H00FFFFFF,${ASSIN_COR},${ASSIN_COR},-1,0,0,0,100,100,0,0,3,16,0,5,90,90,0,1`, '',
     '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
     `Dialogue: 0,${hAss(0)},${hAss(ASSIN_S)},Assinatura,,0,0,0,,{\\pos(540,${y})\\fad(150,300)\\fscx85\\fscy85\\t(0,180,\\fscx100\\fscy100)}${assTexto(titulo)}`, ''].join('\n');
+}
+
+// 3.11.0 (12/12, pedido do dono, com um canal de cortes que alcança mais como referência): a frase do
+// momento numa faixa vermelha fixa, em CAIXA ALTA, colada no topo do vídeo, e os créditos (canal de
+// cada criador presente) em verde no rodapé dele. A faixa entra quando a assinatura sai (a assinatura
+// já mostra a mesma frase no começo); sem assinatura, desde o primeiro quadro.
+// Posições longe da legenda (emenda webcam/jogo; sem webcam, 1340) e das faixas do app.
+function posTela(L) {
+  if (L.encaixe === 'inteiro') {
+    const h = Math.min(1920, Math.round(1080 / propInteiro(L))), topo = Math.round((1920 - h) / 2);
+    return { texto: Math.max(170, topo), cred: Math.min(1560, topo + h - 24) };
+  }
+  if (L.tipo === 'webcam') return { texto: Math.max(170, Math.round((1920 * Number(L.cam_altura)) / 2) * 2 - 120), cred: 1560 };
+  return { texto: 300, cred: 1560 };
+}
+function assTela(tela, L, iniS, durS) {
+  const p = posTela(L), ev = [];
+  if (tela.texto) ev.push(`Dialogue: 1,${hAss(iniS)},${hAss(durS + 1)},Tela,,0,0,0,,{\\an5\\pos(540,${p.texto})${iniS > 0 ? '\\fad(200,0)' : ''}}${assTexto(tela.texto)}`);
+  if (tela.creditos && tela.creditos.length) ev.push(`Dialogue: 0,${hAss(0)},${hAss(durS + 1)},Creditos,,0,0,0,,{\\an2\\pos(540,${p.cred})}${tela.creditos.map(assTexto).join('\\N')}`);
+  return ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 1080', 'PlayResY: 1920', 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    'Style: Tela,Arial Black,50,&H00FFFFFF,&H00FFFFFF,&H002A1DD9,&H002A1DD9,-1,0,0,0,100,100,0,0,3,12,0,5,120,120,0,1',
+    'Style: Creditos,Arial Black,30,&H0014FF39,&H0014FF39,&H00000000,&H00000000,-1,0,0,0,100,100,1,0,1,3,0,2,60,60,0,1', '',
+    '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text', ...ev, ''].join('\n');
 }
 
 // 2.6.0: a logo do canal fica guardada ao lado do programa (logo-<data>.png); só baixa de novo
@@ -1733,7 +1761,7 @@ async function tarefaCorte(cfg, t, pasta) {
     return resultado;
   };
   // 3.5.0: assinatura do canal (logo da abertura + título) nos primeiros ~2,5 s
-  let assin = null, assinParada = null;
+  let assin = null, assinParada = null, avisoTela = '';
   if (c.assinatura && c.assinatura.titulo) {
     let lgA = null;
     if (c.assinatura.logo) { try { lgA = await obterLogoAbertura(cfg, c.assinatura.logo); } catch (e) { log(`Assinatura: ${e.message}; sai só o título.`); } }
@@ -1757,10 +1785,24 @@ async function tarefaCorte(cfg, t, pasta) {
       } catch (e) { log(`Assinatura: sem o som (${e.message}).`); }
     }
   }
+  // 3.11.0: frase do momento + créditos (o painel manda em c.tela)
+  let tela = null;
+  if (c.tela && (c.tela.texto || (c.tela.creditos || []).length)) {
+    writeFileSync(join(pasta, 'tela.ass'), assTela(c.tela, c.layout, assin ? ASSIN_S : 0, c.fim_s - c.inicio_s), 'utf8');
+    tela = { pasta, ass: 'tela.ass' };
+  }
   try {
-    await gerarVertical(cfg, t, caminho, vertical, c.layout, c.fim_s - c.inicio_s, leg, logo, assin);
-    log(`Vertical pronto (${c.layout.nome})${logo ? ', com logo' : ''}${assin ? ', com assinatura' : ''}${leg ? ', legendado' : ''}: ${vertical}`);
-    return terminar({ caminho: vertical, qualidade: base + (logo ? ' · logo' : avisoLogo) + (assin ? (assin.anim ? ' · assinatura animada' : ' · assinatura') : '') + (leg ? ' · legendado' : avisoLeg ? ' · ' + avisoLeg : '') });
+    try {
+      await gerarVertical(cfg, t, caminho, vertical, c.layout, c.fim_s - c.inicio_s, leg, logo, assin, tela);
+    } catch (e) {
+      if (parando || !tela) throw e;
+      // a faixa não pode custar o resto: sem ela, segue o caminho de sempre (e o aviso na qualidade)
+      log(`Vertical com a frase na tela falhou (${e.message}); gerando sem ela.`);
+      tela = null; avisoTela = ' · frase na tela FALHOU';
+      await gerarVertical(cfg, t, caminho, vertical, c.layout, c.fim_s - c.inicio_s, leg, logo, assin);
+    }
+    log(`Vertical pronto (${c.layout.nome})${logo ? ', com logo' : ''}${assin ? ', com assinatura' : ''}${tela ? ', com a frase na tela' : ''}${leg ? ', legendado' : ''}: ${vertical}`);
+    return terminar({ caminho: vertical, qualidade: base + (tela ? ' · frase na tela' : avisoTela) + (logo ? ' · logo' : avisoLogo) + (assin ? (assin.anim ? ' · assinatura animada' : ' · assinatura') : '') + (leg ? ' · legendado' : avisoLeg ? ' · ' + avisoLeg : '') });
   } catch (e) {
     if (parando) throw e;
     // 3.6.0: a animação não pode custar a assinatura: tenta a versão parada primeiro

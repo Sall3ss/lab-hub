@@ -47,6 +47,7 @@
 import { db } from '../../lib/db.js';
 import { auditar } from '../../lib/audit.js';
 import { hashChave, AGENTE_VERSAO } from './maquina.js';
+import { textoTela } from './shorts.js';
 import { refazerTextos, classificarCorte, alinharLongo, limparHashtags, QUADROS } from './roteiro.js';
 import { rotasCriadores } from './criadores.js';
 import { rotasElenco } from './elenco.js';
@@ -592,6 +593,12 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
       if (corpo.hashtags !== undefined) {
         const hs = limparHashtags(corpo.hashtags);
         extras.push(['UPDATE cortex_cortes SET hashtags = ? WHERE id = ?', [hs.length ? JSON.stringify(hs) : null, corte.id]]);
+      }
+      // 12/12: Short - frase do momento fixa na tela (vazio = sem faixa) e criadores presentes
+      if (corpo.texto_tela !== undefined) extras.push(['UPDATE cortex_cortes SET texto_tela = ? WHERE id = ?', [textoTela(corpo.texto_tela), corte.id]]);
+      if (corpo.presentes !== undefined) {
+        const ps = (Array.isArray(corpo.presentes) ? corpo.presentes : []).map((x) => String(x || '').trim().slice(0, 80)).filter(Boolean).slice(0, 10);
+        extras.push(['UPDATE cortex_cortes SET presentes = ? WHERE id = ?', [ps.length ? JSON.stringify(ps) : null, corte.id]]);
       }
       // 04/12: abertura automática do longo (liga/desliga e a linha de contexto do cartão)
       if (corpo.abertura !== undefined) extras.push(['UPDATE cortex_cortes SET abertura = ? WHERE id = ?', [corpo.abertura ? 1 : 0, corte.id]]);

@@ -1126,3 +1126,21 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
     quadro todo.
   Testado: FFmpeg com vídeo de teste (zoom, quadro todo, fundo preto: 1080x1920) e a tela no PC
   (arrastar o canto e a caixa) e no celular (Zoom), salvando sem erro.
+- 12/12 (pedido do dono, com o canal de cortes "Clipei" como referência: mesma viagem, títulos e
+  cortes simples, mais alcance). Shorts com a embalagem dividida em duas peças (migration **0040**,
+  `projetos/cortex/shorts.js`, agente **3.11.0**). Gancho, assinatura, legenda e abertura mantidos.
+  - **Título do Short** = reação curta de quem assiste (10-40 caracteres, até 1 emoji, liberado pelo
+    dono "sem exagerar") + as hashtags dos criadores presentes (a 1ª hashtag fixa da ficha, ou o nome
+    junto; até 3; 100 no total). O padrão editorial (item 3) vale só para os longos; expressões
+    gastas continuam proibidas.
+  - **Texto na tela** (`texto_tela`) = o que aconteceu, 3-8 palavras, CAIXA ALTA, faixa vermelha fixa
+    no topo do vídeo (Horizontal inteiro: na borda de cima; com webcam: acima da emenda; sem webcam:
+    y 300). Entra quando a assinatura sai; a assinatura passa a mostrar esta frase. Editável na
+    gaveta ("Texto na tela"); vazio = sem faixa.
+  - **Presentes** (`presentes`) = criadores do cadastro que a IA viu no corte (nome exato da ficha ou
+    apelido). **Créditos** no rodapé do vídeo, em verde: canal de cada presente + o criador da live
+    + quem o "Quem fala" reconheceu; só quem tem canal na ficha. Plataforma = a da live.
+  - Se a faixa falhar no FFmpeg, o vertical sai sem ela (aviso na qualidade) e o resto segue.
+  Testado local: Refazer textos (emoji extra e #viral saem, hashtags dos presentes entram, nome
+  parecido não casa), Salvar, o que o PC recebe e o FFmpeg nos 3 tipos de layout; gaveta no PC e no
+  celular.
