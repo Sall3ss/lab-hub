@@ -18,7 +18,7 @@ export function marcasDoVideo(video) {
     const hb = arr(p.hashtags_base)[0];
     const hashtag = '#' + (hb ? chave(hb) : chave(p.nome));
     return { nome: p.nome, chaves: [p.nome, ...arr(p.apelidos)].map(chave).filter((k) => k.length >= 3),
-      hashtag, canal: arr(p.canais)[0] || null, daLive: i === 0 && p === video.perfil };
+      hashtag, canal: arr(p.canais)[0] || null, link: p.link_live || null, daLive: i === 0 && p === video.perfil };
   }).filter((m) => m.hashtag.length > 2 && !vistos.has(m.nome) && vistos.add(m.nome));
 }
 
@@ -41,14 +41,35 @@ export function tituloShort(frase, presentes) {
   return out.trim();
 }
 
+// 12/12: "Link live" da ficha (perfil das lives). Aceita com ou sem https://; devolve o link limpo,
+// '' (vazio) ou null (não é um endereço).
+export function lerLinkLive(t) {
+  let x = String(t || '').trim();
+  if (!x) return '';
+  if (!/^https?:\/\//i.test(x)) x = 'https://' + x;
+  let u; try { u = new URL(x); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol) || !/\.[a-z]{2,}$/i.test(u.hostname) || u.pathname.replace(/\/+$/, '').length < 2) return null;
+  return ('https://' + u.hostname.toLowerCase().replace(/^www\./, '') + u.pathname.replace(/\/+$/, '')).slice(0, 200);
+}
+// Como o link aparece nos créditos: "KICK.COM/NOME"
+export function creditoDoLink(l) {
+  const x = lerLinkLive(l);
+  return x ? decodeURIComponent(x.replace(/^https:\/\//, '')).toUpperCase().slice(0, 50) : null;
+}
+// O nome no fim do link (para casar a live com o criador): "https://kick.com/nome" -> "nome"
+export function canalDoLink(l) {
+  const x = lerLinkLive(l);
+  return x ? decodeURIComponent(x.split('/').pop()).replace(/^@/, '').toLowerCase() : null;
+}
+
 export function textoTela(t) {
   return String(t || '').replace(EMOJI, '').replace(/(^|\s)#\S+/g, ' ').replace(/\s+/g, ' ').trim()
     .toLocaleUpperCase('pt-BR').slice(0, TEXTO_TELA_MAX).trim() || null;
 }
 
-// Créditos no rodapé do vídeo: o canal de cada presente (quem não tem canal na ficha fica de fora).
-// A plataforma é a da live (a turma de uma live costuma estar na mesma plataforma).
+// Créditos no rodapé do vídeo: o "Link live" de cada presente (12/12); sem link, o canal da ficha com
+// a plataforma da live; sem nenhum dos dois, fica de fora.
 export function creditos(presentes, plataforma) {
   const base = plataforma === 'twitch' ? 'TWITCH.TV/' : plataforma === 'youtube' ? 'YOUTUBE.COM/@' : 'KICK.COM/';
-  return [...new Set((presentes || []).filter((m) => m.canal).map((m) => base + String(m.canal).toUpperCase()))].slice(0, 4);
+  return [...new Set((presentes || []).map((m) => creditoDoLink(m.link) || (m.canal ? base + String(m.canal).toUpperCase() : null)).filter(Boolean))].slice(0, 4);
 }

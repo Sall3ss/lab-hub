@@ -1275,8 +1275,8 @@
   function dicaTela(p) {
     var l = lerLista(p) || [];
     return 'Fica fixo no topo do vídeo, numa faixa vermelha (vazio = sem faixa). ' +
-      (l.length ? 'Créditos no rodapé e hashtags do título: <b>' + l.map(esc).join(', ') + '</b> (+ o criador da live e quem o "Quem fala" reconheceu; só quem tem canal na ficha de Criadores ganha crédito).'
-        : 'Créditos no rodapé: o criador da live e quem o "Quem fala" reconheceu (precisa do canal na ficha de Criadores).');
+      (l.length ? 'Créditos no rodapé e hashtags do título: <b>' + l.map(esc).join(', ') + '</b> (+ o criador da live e quem o "Quem fala" reconheceu; só quem tem o Link live (ou o canal) na ficha de Criadores ganha crédito).'
+        : 'Créditos no rodapé: o criador da live e quem o "Quem fala" reconheceu (precisa do Link live na ficha de Criadores).');
   }
   function formCorte(c) {
     var v = detalhe.video, novo = !c;
@@ -2223,7 +2223,7 @@
     var lista = CRIADORES.map(function (x) {
       var temPerfil = (x.canais || []).length || (x.nomes_busca || []).length || (x.hashtags_base || []).length;
       return '<div class="crd"><div class="crd-cab">' + rosto(x) + '<b>' + esc(x.nome) + '</b>' + (x.foco ? '<span class="crd-foco">★ foco do canal</span>' : '') +
-        '<span>' + ((x.canais || []).length ? 'canal: ' + esc(x.canais.join(', ')) : 'sem canal (casa pelo nome)') + '</span></div>' +
+        '<span>' + (x.link_live ? 'live: ' + esc(x.link_live.replace(/^https:\/\//, '')) : (x.canais || []).length ? 'canal: ' + esc(x.canais.join(', ')) : 'sem link da live (casa pelo nome)') + '</span></div>' +
         (x.quem_e || x.personagem ? '<div class="crd-det">' + esc(x.quem_e || '') + (x.personagem ? (x.quem_e ? ' · ' : '') + 'RP: ' + esc(x.personagem) : '') + '</div>' : '') +
         ((x.apelidos || []).length || (x.erros || []).length ? '<div class="crd-det">' + ((x.apelidos || []).length ? 'chamado de: ' + esc(x.apelidos.join(', ')) : '') +
           ((x.erros || []).length ? ((x.apelidos || []).length ? ' · ' : '') + 'corrige: ' + esc(x.erros.join(', ')) : '') + '</div>' : '') +
@@ -2249,6 +2249,8 @@
       '<label class="campo"><span>Como a transcrição erra o nome <small>(vira correção automática; vírgula)</small></span><input name="erros" maxlength="300" autocapitalize="off" value="' + esc((v.erros || []).join(', ')) + '" placeholder="como o texto escreve errado"></label>' +
       '<div class="dupla"><label class="campo"><span>Quem é</span><input name="quem_e" maxlength="160" value="' + esc(v.quem_e || '') + '" placeholder="ex.: streamer de GTA RP, dupla de outro criador"></label>' +
       '<label class="campo"><span>Personagem no RP <small>(se tiver)</small></span><input name="personagem" maxlength="60" value="' + esc(v.personagem || '') + '"></label></div>' +
+      // 12/12: perfil das lives - aparece nos créditos dos Shorts (KICK.COM/NOME)
+      '<label class="campo"><span>Link live <small>(perfil das lives; aparece nos créditos dos Shorts)</small></span><input name="link_live" type="url" inputmode="url" maxlength="200" autocapitalize="off" autocorrect="off" spellcheck="false" value="' + esc(v.link_live || '') + '" placeholder="https://kick.com/nome"></label>' +
       '<label class="el-chip el-foco"><input type="checkbox" name="foco"' + (v.foco ? ' checked' : '') + '> ★ Foco do canal <small>o público do seu canal vem por este criador: o nome dele abre os títulos (troque quando o foco mudar)</small></label>' +
       '<div class="campo"><span>Foto do rosto <small>(só para você reconhecer; não vai para a IA)</small></span>' +
         '<div class="el-foto"><div class="el-quadro" id="el-quadro">' + (p && p.tem_foto ? rosto(p) : '<span class="el-vazio">sem foto</span>') + '</div>' +
@@ -2346,7 +2348,7 @@
         f.onsubmit = function (ev) {
           ev.preventDefault();
           if (window.Campos && !Campos.tudoValido(f)) return;
-          var corpo = { nome: f.nome.value, apelidos: f.apelidos.value.split(','), erros: f.erros.value.split(','), quem_e: f.quem_e.value, personagem: f.personagem.value, foco: f.foco.checked,
+          var corpo = { nome: f.nome.value, apelidos: f.apelidos.value.split(','), erros: f.erros.value.split(','), quem_e: f.quem_e.value, personagem: f.personagem.value, foco: f.foco.checked, link_live: f.link_live.value.trim(),
             canais: f.canais.value, nomes_busca: f.nomes_busca.value, hashtags_base: f.hashtags_base.value.split(/[\s,]+/), servidor_rp: f.servidor_rp.value, publico: f.publico.value };
           var b = f.querySelector('[type=submit]'); b.disabled = true; msg.textContent = '';
           api(p ? '/criadores/' + p.id : '/criadores', { metodo: p ? 'PATCH' : 'POST', corpo: corpo }).then(function (j) { return salvarFoto(p ? p.id : j.id); }).then(carregarCriadores).then(function () {

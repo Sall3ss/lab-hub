@@ -5,6 +5,7 @@
 //     foto do rosto (só para o dono) e até 2 amostras de voz (a IA reconhece quem fala);
 //   - perfil de busca, usado quando os cortes forem das lives DELE: canal nas lives, nomes de busca,
 //     hashtags fixas, servidor de RP, público. Sem canal, a live casa com a ficha pelo nome;
+//   - link da live (12/12): o perfil das lives, que aparece nos créditos dos Shorts;
 //   - foco: o público do canal do dono vem por este criador (o nome dele abre os títulos).
 //   GET    /criadores            lista (sem as chaves do R2)
 //   POST   /criadores            a ficha (só o nome é obrigatório)
@@ -16,6 +17,7 @@ import { db } from '../../lib/db.js';
 import { auditar } from '../../lib/audit.js';
 import { arquivos, temDeposito } from '../../lib/arquivos.js';
 import { limparHashtags } from './roteiro.js';
+import { lerLinkLive } from './shorts.js';
 
 const minusculas = (x, max, n) => [...new Set((Array.isArray(x) ? x : String(x || '').split(','))
   .map((t) => String(t).replace(/^#/, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, max)).filter(Boolean))].slice(0, n);
@@ -28,7 +30,10 @@ function lerFicha(c) {
   const nome = limpo(c.nome, 80);
   if (!nome) return { erro: 'Dê o nome do criador como deve sair no título.' };
   const baixo = nome.toLowerCase();
+  const link = lerLinkLive(c.link_live);   // 12/12: perfil das lives (créditos dos Shorts)
+  if (link === null) return { erro: 'O link da live não parece um endereço. Ex.: https://kick.com/nome' };
   return {
+    link_live: link || null,
     nome,
     canais: JSON.stringify(minusculas(c.canais, 60, 10)),
     nomes_busca: JSON.stringify(minusculas(c.nomes_busca, 60, 25)),
@@ -44,7 +49,7 @@ function lerFicha(c) {
 }
 
 export async function rotasCriadores({ request, env, data, u, id, metodo, json, agora }) {
-  const CAMPOS = ['nome', 'canais', 'nomes_busca', 'hashtags_base', 'servidor_rp', 'publico', 'apelidos', 'erros', 'quem_e', 'personagem', 'foco'];
+  const CAMPOS = ['nome', 'link_live', 'canais', 'nomes_busca', 'hashtags_base', 'servidor_rp', 'publico', 'apelidos', 'erros', 'quem_e', 'personagem', 'foco'];
   if (!id && metodo === 'GET') {
     const l = await db(env).all('SELECT * FROM cortex_criadores WHERE usuario_id = ? ORDER BY foco DESC, nome', u.id);
     for (const p of l) {

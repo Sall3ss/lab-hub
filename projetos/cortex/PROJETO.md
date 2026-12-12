@@ -1144,3 +1144,9 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   Testado local: Refazer textos (emoji extra e #viral saem, hashtags dos presentes entram, nome
   parecido não casa), Salvar, o que o PC recebe e o FFmpeg nos 3 tipos de layout; gaveta no PC e no
   celular.
+- 12/12 (pedido do dono): campo **Link live** na ficha do criador (migration **0041**,
+  `cortex_criadores.link_live`), logo abaixo de "Quem é". Aceita com ou sem https:// (fica
+  `https://kick.com/nome`); endereço inválido é recusado. Os créditos do Short usam o link
+  (KICK.COM/NOME, TWITCH.TV/NOME, YOUTUBE.COM/@NOME); sem link, o canal da ficha + a plataforma da
+  live, como antes. O nome no fim do link também casa a live com o criador (`perfilDoVideo`).
+  O cartão mostra "live: kick.com/nome". Sem mudança no agente.

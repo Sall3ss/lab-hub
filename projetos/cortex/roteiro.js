@@ -16,7 +16,7 @@
 
 import { db } from '../../lib/db.js';
 import { pedirFotos } from './cena.js';
-import { marcasDoVideo, presentesDe, tituloShort, textoTela, TITULO_SHORT_MAX } from './shorts.js';
+import { marcasDoVideo, presentesDe, tituloShort, textoTela, canalDoLink, TITULO_SHORT_MAX } from './shorts.js';
 import { elencoDoVideo, textoElenco, focosDoCanal } from './elenco.js';
 
 const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
@@ -754,7 +754,7 @@ export async function perfilDoVideo(env, usuarioId, canal) {
   const perfis = await db(env).all('SELECT * FROM cortex_criadores WHERE usuario_id = ? ORDER BY id', usuarioId);
   // 11/12: todo mundo é criador (muitos sem canal, casam pelo nome): primeiro o igual; "contém" só
   // com 5+ letras, para um nome curto não roubar a live de outro canal
-  const nomes = (p) => [...lista(p.canais), p.nome].map(chaveCanal).filter(Boolean);
+  const nomes = (p) => [...lista(p.canais), canalDoLink(p.link_live), p.nome].map(chaveCanal).filter(Boolean);   // 12/12: + o nome do "Link live"
   return perfis.find((p) => nomes(p).some((x) => x === k))
     || perfis.find((p) => nomes(p).some((x) => Math.min(x.length, k.length) >= 5 && (k.includes(x) || x.includes(k)))) || null;
 }
