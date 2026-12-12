@@ -1095,3 +1095,19 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   nome, nome repetido, canal de outro criador (gabepeixe -> Gabe Peixe, foco "não"), separar vozes
   com a amostra do criador primeiro, pedido de títulos com FOCO e OUTROS CRIADORES, tela no PC e no
   celular sem erro.
+- 12/12 (pedido do dono: "'CORINGA NÃO TANKOU' tá se repetindo quase o tempo todo, e muitas vezes
+  nem faz sentido no corte"). Causa: o padrão editorial listava "não tankou" como a 1ª gíria e o
+  único exemplo de caixa alta era "Fulano NÃO TANKOU...": a IA copiava o exemplo.
+  - Padrão (roteiro.js, `PADRAO`): "GÍRIA É TEMPERO, NÃO MOLDE" - no máximo 1 das 3 opções com
+    gíria, gíria só quando descreve literalmente o que aparece, nenhuma gíria repetida entre cortes
+    do mesmo pedido, teste "troque o nome e o assunto: se ainda serve, está genérico", e fórmulas sem
+    gíria (quem + ação concreta + detalhe, a fala entre aspas, pergunta, plano x resultado).
+  - Expressões gastas (`gastasDe`): dos últimos 80 títulos do dono (todas as lives, menos
+    descartados), bordão conhecido em 2+ títulos ou sequência de 2-4 palavras em 3+ títulos (sem
+    nomes de criadores). Vão no pedido como PROIBIDAS e o código confere: se a "melhor" usa uma,
+    vale a opção mais bem colocada que não usa (`escolherTitulo`; o motivo fica no "por que este
+    título"). Numa leva de cortes, a gíria usada por um vira gasta para os seguintes.
+  - Títulos recentes do canal: agora de todas as lives do dono (o canal é um só), não só do mesmo
+    criador.
+  Não mexe nos cortes que já existem: para trocar um título velho, "Refazer textos" na gaveta.
+  Testado local (Refazer textos com a IA falsa preferindo "NÃO TANKOU": ficou a opção 2).

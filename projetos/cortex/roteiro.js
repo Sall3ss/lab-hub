@@ -49,10 +49,21 @@ destaque, curiosidade sem inventar nem exagerar.
 
 3. TÍTULOS ("titulos": exatamente 3 opções, cada uma com NO MÁXIMO 60 caracteres contando os
    espaços; sem hashtag). Padrão de alcance do nicho de lives (10/12, pedido do dono):
-- ESCRITA: frase normal (NÃO tudo em maiúsculas), na linguagem natural da comunidade de lives:
-  "não tankou", "ao vivo", "deu ruim", "olha o que ele fez", "revelou", "perdeu a linha", "ficou sem
-  reação", "passou vergonha". Caixa alta só em 1 ou 2 palavras-chave, quando reforça a emoção (ex.:
-  "Fulano NÃO TANKOU a resposta da Ciclana").
+- ESCRITA: frase normal (NÃO tudo em maiúsculas), na linguagem natural da comunidade de lives. Caixa
+  alta só em 1 ou 2 palavras-chave, quando reforça a emoção (ex.: "Fulano ficou SEM REAÇÃO com o
+  preço do sushi").
+- GÍRIA É TEMPERO, NÃO MOLDE (12/12, pedido do dono: "não tankou" saía em quase todo corte, até onde
+  não fazia sentido). O que prende é o DETALHE CONCRETO deste corte (o objeto, o valor, a frase dita,
+  o lugar, o que deu errado), não a gíria. Regras:
+  a) no máximo UMA das 3 opções usa gíria/bordão de live ("não tankou", "deu ruim", "perdeu a linha",
+     "passou vergonha", "ficou sem reação", "surtou", "olha o que ele fez", "ao vivo"...);
+  b) gíria só quando descreve LITERALMENTE o que aparece: "não tankou" = alguém não aguentou algo
+     concreto (riu na hora errada, desistiu, fugiu, saiu da call); sem isso no vídeo, não use;
+  c) EXPRESSÕES GASTAS NO CANAL (a lista vem no pedido, calculada dos títulos recentes): PROIBIDAS
+     nos 3 títulos, mesmo que "combinem". Ache outro jeito de dizer;
+  d) cortes do mesmo pedido: nenhuma gíria se repete entre eles.
+  Teste: troque o nome e o assunto do título por outros. Se ele ainda serve para outro corte, está
+  genérico: reescreva com o detalhe que só este corte tem.
 - PROIBIDO título descritivo/robótico ("Fulano reage a vídeo engraçado na live", "Fulano conversa
   com a Ciclana sobre o carro"): todo título abre uma lacuna que só o vídeo fecha.
 - As 3 opções, NESTA ORDEM, com ângulos diferentes:
@@ -62,6 +73,10 @@ destaque, curiosidade sem inventar nem exagerar.
      palavras, sem exagerar. Sem clima cômico: a reação mais forte (susto, raiva, incredulidade).
   3) BUSCA DIRETA: o nome do criador do jeito que o público procura + o assunto, o jogo ou a pessoa
      envolvida, de forma clara (ex.: "Fulano e Ciclana discutem sobre o kibe no GTA RP").
+  Fórmulas que funcionam sem gíria: QUEM + AÇÃO CONCRETA + DETALHE ("Fulano pagou 800 reais num
+  sushi e se arrependeu"); A FALA entre aspas ("'isso não é kibe' - Ciclana não aceitou o top 3");
+  PERGUNTA/LACUNA ("o que o Fulano achou no fundo do mar?"); CONTRASTE plano x resultado ("Fulano
+  planejou a fuga perfeita e esqueceu o carro").
 - SHORT: no celular o título aparece por cima do vídeo e é cortado perto de 40 caracteres: as
   palavras que decidem o clique vêm primeiro (ideal até 45). LONGO: até 60, o assunto principal.
 - NUNCA invente: conversa sobre aposta não é aposta cumprida; discussão não é briga; jogada boa não
@@ -149,7 +164,8 @@ CATEGORIA NOS TEXTOS (21/11; orienta a abordagem, não é fórmula de título): 
    as 3 opções seguem a ordem gancho / humor-reação / busca direta? cada título tem até 60
    caracteres? a descrição contextualiza sem inventar e sem hashtags? 3 a 5 hashtags limpas, com o
    núcleo do criador e sem genéricas? tags de busca nas 3 camadas, entre 350 e 480 caracteres?
-   o título difere dos outros cortes da live? existe alternativa mais interessante? Gramática
+   o título difere dos outros cortes da live? usou alguma EXPRESSÃO GASTA ou mais de uma gíria nas 3
+   opções? existe alternativa mais interessante? Gramática
    certa não basta: título genérico se reescreve.
 
 TOM: português do Brasil natural, com a energia de um canal de cortes: chamativo e provocador no
@@ -461,7 +477,7 @@ NÃO conta. Um momento bom sem pico continua valendo.`;
 async function lerTrecho(env, video, linhas, ini, fim, i, n) {
   const texto = linhas.map((l) => `[${hms(l.inicio_s)}] ${l.texto}`).join('\n');
   const picos = await picosDe(env, video.id, Math.max(0, ini - 30), fim, 15);
-  const usados = await titulosDaLive(env, video.id);
+  const usados = await titulosDaLive(env, video);
   const antes = i > 0 ? await mapaDaLive(env, video.id, ini) : '';
   const pedido = `${cabecalho(video)}${antes}${usados}
 Trecho ${i + 1} de ${n}: de ${hms(ini)} a ${hms(fim)}.
@@ -490,7 +506,7 @@ ${texto || '(trecho sem fala)'}`;
   const assuntos = (Array.isArray(dados.assuntos) ? dados.assuntos : []).map((a) => ({
     i: seg(a.inicio), f: seg(a.fim), a: String(a.assunto || '').slice(0, 160), forca: limitar(a.forca),
   })).filter((a) => a.i !== null && a.f !== null && a.f > a.i && a.a).slice(0, 40);
-  const cortes = limpar(dados.curtos, 'curto', Math.max(video.base0 || 0, ini - 30), fim + 90)
+  const cortes = limpar(dados.curtos, 'curto', Math.max(video.base0 || 0, ini - 30), fim + 90, video.gastas)
     .filter((c, k, todos) => !todos.slice(0, k).some((o) => sobrepoe(o, c)));
   // Nao repetir um curto que ja saiu no trecho anterior (folga de 30 s na divisa).
   const ja = await db(env).all("SELECT inicio_s, fim_s FROM cortex_cortes WHERE video_id = ? AND tipo = 'curto' AND origem = 'ia'", video.id);
@@ -510,7 +526,7 @@ async function escolherLongos(env, video, assuntos, ini, dur) {
   const linhas = assuntos.map((a) => `[${hms(a.i)} - ${hms(a.f)}] (força ${a.forca}) ${a.a}`).join('\n');
   const picosSom = await picosDe(env, video.id, ini, Math.ceil(dur) + 1, 25);
   // 11/12: títulos recentes do canal (outras lives), para o longo não repetir o molde
-  const recentes = (await titulosDaLive(env, video.id, -1)).split('TÍTULOS RECENTES DO CANAL')[1];
+  const recentes = (await titulosDaLive(env, video, -1)).split('TÍTULOS RECENTES DO CANAL')[1];
   const pedido = `${cabecalho(video)}${recentes ? '\nTÍTULOS RECENTES DO CANAL' + recentes : ''}
 ${ini > 0 ? `Parte analisada: de ${hms(ini)} a ${hms(dur)} (o começo do vídeo ficou de fora, de propósito).` : `Duração total: ${hms(dur)}.`}
 
@@ -557,7 +573,7 @@ ${longosJa.map((c) => `- [${hms(c.inicio_s)} - ${hms(c.fim_s)}] ${c.titulo}`).jo
 Mapa de assuntos:
 ${linhas}`;
   const { dados, modelo } = await perguntar(env, pedido, ESQ_LONGOS);
-  const cortes = limpar(dados.longos, 'longo', ini, Math.ceil(dur) + 1)
+  const cortes = limpar(dados.longos, 'longo', ini, Math.ceil(dur) + 1, video.gastas)
     .map((c) => aparar(c, assuntos))
     .filter((c, k, todos) => !todos.slice(0, k).some((o) => sobrepoe(o, c)) && !longosJa.some((o) => sobrepoe(o, c)))
     .slice(0, max);
@@ -650,7 +666,7 @@ ${ctx.falas}`;
   if (gi == null) throw new ErroRoteiro('A IA não apontou o tempo do pico dentro do longo. Tente de novo.');
   let h = seg(d.historia_inicio);
   h = h == null ? gi : Math.min(gi, Math.max(corte.inicio_s, Math.round(h)));
-  const tx = lerTextos(d, 'longo');
+  const tx = lerTextos(d, 'longo', video.gastas);
   const rel = ['bate', 'parcial', 'nao_bate'].includes(d.titulo_atual) ? d.titulo_atual : 'parcial';
   const novoIni = comecoPelaHistoria({ inicio_s: corte.inicio_s, fim_s: corte.fim_s, historia_s: h });
   return {
@@ -740,22 +756,90 @@ function textoFoco(v) {
 }
 // 19/11: títulos já usados nesta live, para a IA não repetir a mesma estrutura (padrão do dono).
 // 21/11: vai junto o gancho que cada um usou (motivo), para este corte buscar outro ângulo.
-async function titulosDaLive(env, videoId, menos) {
+// 12/12: recebe o vídeo e deixa em video.gastas as EXPRESSÕES GASTAS do canal (ver gastasDe).
+async function titulosDaLive(env, video, menos) {
+  const videoId = video.id;
   // 21/11: com a categoria e o acontecimento, para a IA variar o tipo e não repetir o mesmo momento.
   const l = await db(env).all("SELECT inicio_s, fim_s, titulo, motivo, categoria, acontecimento FROM cortex_cortes WHERE video_id = ? AND estado <> 'descartado' AND id <> ? ORDER BY inicio_s LIMIT 40", videoId, menos || 0);
-  // 11/12 (YouTube Studio): títulos recentes do MESMO canal em outras lives (ex.: a viagem ao Japão
+  // 11/12 (YouTube Studio): títulos recentes do canal em outras lives (ex.: a viagem ao Japão
   // inteira), para não repetir o molde entre vídeos que aparecem juntos no feed.
+  // 12/12: o canal do dono é UM só (todos os criadores saem nele): vale de todas as lives dele.
   const r = await db(env).all(
     `SELECT c.titulo FROM cortex_cortes c JOIN cortex_videos v ON v.id = c.video_id
       WHERE c.video_id <> ? AND c.estado IN ('edicao', 'publicado') AND v.usuario_id = (SELECT usuario_id FROM cortex_videos WHERE id = ?)
-        AND COALESCE(v.canal, '') = (SELECT COALESCE(canal, '') FROM cortex_videos WHERE id = ?)
-      ORDER BY c.atualizado_em DESC LIMIT 25`, videoId, videoId, videoId);
+      ORDER BY c.atualizado_em DESC LIMIT 25`, videoId, videoId);
+  // 12/12: expressões gastas = o que se repete nos títulos recentes de QUALQUER estado (menos
+  // descartado), desta live e das outras; os nomes dos criadores não contam (repetir nome é normal).
+  const amostra = await db(env).all(
+    `SELECT c.titulo FROM cortex_cortes c JOIN cortex_videos v ON v.id = c.video_id
+      WHERE v.usuario_id = (SELECT usuario_id FROM cortex_videos WHERE id = ?) AND c.estado <> 'descartado' AND c.id <> ? AND c.titulo IS NOT NULL
+      ORDER BY c.criado_em DESC LIMIT 80`, videoId, menos || 0);
+  const nomes = await db(env).all('SELECT nome, apelidos FROM cortex_criadores WHERE usuario_id = (SELECT usuario_id FROM cortex_videos WHERE id = ?)', videoId);
+  video.gastas = gastasDe(amostra.map((x) => x.titulo), [video.canal, ...nomes.flatMap((n) => [n.nome, ...lista(n.apelidos)])]);
   return (l.length ? '\nOutros cortes desta live (não repita o acontecimento, o gancho nem a estrutura do título):\n' +
     l.map((x) => `- [${hms(x.inicio_s)} - ${hms(x.fim_s)}]${x.categoria ? ' ' + x.categoria.toUpperCase() : ''} · ${x.titulo}` +
       (x.acontecimento ? ' · acontecimento: ' + String(x.acontecimento).slice(0, 160) : '') +
       (x.motivo ? ' · gancho: ' + String(x.motivo).slice(0, 140) : '')).join('\n') : '') +
-    (r.length ? '\nTÍTULOS RECENTES DO CANAL, de outras lives (NÃO repita a estrutura, o começo nem o final deles):\n' + r.map((x) => '- ' + x.titulo).join('\n') : '');
+    (r.length ? '\nTÍTULOS RECENTES DO CANAL, de outras lives (NÃO repita a estrutura, o começo nem o final deles):\n' + r.map((x) => '- ' + x.titulo).join('\n') : '') +
+    textoGastas(video.gastas);
 }
+
+// 12/12 (dono: "'CORINGA NÃO TANKOU' tá se repetindo quase o tempo todo, e muitas vezes nem faz
+// sentido no corte"). Expressões gastas, calculadas dos títulos recentes:
+//   - gíria/bordão conhecido usado em 2 ou mais títulos;
+//   - qualquer sequência de 2 a 4 palavras repetida em 3 ou mais títulos (e em ao menos 6% deles),
+//     sem contar nomes de criadores e palavras vazias ("de", "o", "que"...).
+// Vão no pedido como PROIBIDAS e o código confere a resposta (escolherTitulo).
+export const BORDOES = ['tankou', 'deu ruim', 'perdeu a linha', 'passou vergonha', 'ficou sem reacao',
+  'olha o que', 'ao vivo', 'revelou', 'surtou', 'morreu de rir', 'nao acreditou', 'humilhou', 'destruiu', 'expos',
+  'e o final foi pior', 'ficou chocado', 'nao aguentou', 'insano', 'inacreditavel', 'em choque', 'chorou de rir', 'pistolou'];
+const VAZIAS = new Set(('a o as os um uma uns umas de da do das dos e em no na nos nas ao aos com por pra pro para que se ' +
+  'ele ela eles elas isso esse essa foi e ja mais muito so sua seu the of').split(' '));
+const FRACAS = new Set(['nao', 'sim', 'vs', 'ate', 'tudo', 'nada', 'bem', 'mal']);
+const palavras = (t) => semAcento(t).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+const temTrecho = (t, chave) => (' ' + palavras(t).join(' ') + ' ').includes(' ' + chave + ' ');
+export function gastasDe(titulos, nomes) {
+  const ts = (titulos || []).filter(Boolean);
+  const nomeTok = new Set((nomes || []).flatMap((n) => palavras(n)));
+  const out = new Map();
+  for (const b of BORDOES) {
+    const n = ts.filter((t) => temTrecho(t, b)).length;
+    if (n >= 2) out.set(b, n);
+  }
+  const conta = new Map();
+  for (const t of ts) {
+    const p = palavras(t), vistos = new Set();
+    for (let k = 2; k <= 4; k++) for (let i = 0; i + k <= p.length; i++) {
+      const g = p.slice(i, i + k);
+      // nome de criador fora (repetir o nome é normal); precisa de ao menos uma palavra com conteúdo
+      if (g.some((w) => nomeTok.has(w)) || !g.some((w) => !VAZIAS.has(w) && !FRACAS.has(w) && !/^k+$/.test(w) && w.length > 2)) continue;
+      if (VAZIAS.has(g[0]) || VAZIAS.has(g[g.length - 1])) continue;
+      vistos.add(g.join(' '));
+    }
+    for (const g of vistos) conta.set(g, (conta.get(g) || 0) + 1);
+  }
+  const min = Math.max(3, Math.ceil(ts.length * 0.06));
+  const reps = [...conta].filter(([, n]) => n >= min).sort((x, y) => y[0].split(' ').length - x[0].split(' ').length || y[1] - x[1]);
+  for (const [g, n] of reps) {
+    // fica só a maior: "nao tankou a" não precisa aparecer se "nao tankou" já está
+    if ([...out.keys()].some((o) => (' ' + o + ' ').includes(' ' + g + ' ') || (' ' + g + ' ').includes(' ' + o + ' '))) continue;
+    out.set(g, n);
+  }
+  return [...out].sort((x, y) => y[1] - x[1]).slice(0, 15).map(([g]) => g);
+}
+function textoGastas(g) {
+  return g && g.length ? `\nEXPRESSÕES GASTAS NO CANAL (repetidas nos títulos recentes; PROIBIDAS nos 3 títulos, ache outro jeito de dizer): ${g.map((x) => '"' + x + '"').join(', ')}.` : '';
+}
+// Qual das opções vale: a "melhor" da IA, se não usa expressão gasta; senão a mais bem colocada
+// que não usa (a ordem da IA é gancho / humor / busca). Devolve o índice e o motivo da troca.
+export function escolherTitulo(titulos, k, gastas) {
+  const usa = (t) => (gastas || []).find((g) => temTrecho(t, g));
+  const g = titulos[k] && usa(titulos[k]);
+  if (!g) return { k };
+  const livre = titulos.findIndex((t) => !usa(t));
+  return livre >= 0 ? { k: livre, porque: `Usei a opção ${livre + 1}: a ${k + 1}, que a IA preferia, repetia "${g}", expressão gasta no canal.` } : { k };
+}
+
 // 21/11 (novo padrão editorial): mapa de assuntos da live INTEIRA, que o roteiro já resumiu por
 // trechos (cortex_roteiro_partes). Dá o contexto de antes e depois sem reler a transcrição toda.
 async function mapaDaLive(env, videoId, antesDe) {
@@ -798,7 +882,7 @@ function semEmoji(t) { return String(t || '').replace(EMOJI, '').replace(/[ \t]+
 // 27/11: no Short, se a "melhor" passou de 50 caracteres (o celular corta perto de 40), vale a
 // opção mais bem colocada que cabe; se nenhuma cabe, fica a "melhor" (o dono vê o contador).
 export const TITULO_MAX = 60;   // 10/12: padrão do nicho (antes 50 só no Short)
-export function lerTextos(c, tipo) {
+export function lerTextos(c, tipo, gastas) {
   // 10/12: títulos em frase normal (caixa alta só pontual, decidida pela IA), até 60 caracteres
   const titulos = (Array.isArray(c.titulos) ? c.titulos : []).map((t) => semEmoji(t).replace(/\s+/g, ' ').trim().slice(0, 100)).filter(Boolean).slice(0, 3);
   let k = Math.min(titulos.length, Math.max(1, Math.round(Number(c.melhor)) || 1)) - 1;
@@ -806,6 +890,9 @@ export function lerTextos(c, tipo) {
     const cabe = titulos.findIndex((t) => t.length <= TITULO_MAX);
     if (cabe >= 0) { c = { ...c, porque_titulo: `Usei a opção ${cabe + 1}: a ${k + 1}, que a IA preferia, passava de ${TITULO_MAX} caracteres. ${semEmoji(c.porque_titulo)}`.trim() }; k = cabe; }
   }
+  // 12/12: a escolhida não pode repetir expressão gasta do canal (se outra opção não repete)
+  const e = escolherTitulo(titulos, k, gastas);
+  if (e.porque) { c = { ...c, porque_titulo: `${e.porque} ${semEmoji(c.porque_titulo)}`.trim() }; k = e.k; }
   return {
     titulo: titulos[k] || semEmoji(c.titulo).slice(0, 100) || null,
     titulos: titulos.length ? titulos : null,
@@ -861,7 +948,7 @@ Escreva os textos de publicação deste corte seguindo o padrão do canal.
 
 ${ctx.falas}`;
   const { dados } = await perguntar(env, pedido, ESQ_TEXTOS);
-  return lerTextos(dados, corte.tipo);
+  return lerTextos(dados, corte.tipo, video.gastas);
 }
 
 // 21/11: "Classificar com a IA" de UM corte (cortes de antes da categoria existir): devolve
@@ -923,7 +1010,7 @@ async function contextoDoCorte(env, corte, video) {
   if (video.perfil === undefined) video.perfil = await perfilDoVideo(env, corte.usuario_id, video.canal);
   if (video.elenco === undefined) video.elenco = await elencoDoVideo(env, corte.usuario_id, video.perfil, video.participantes);   // 11/12
   if (video.focos === undefined) video.focos = await focosDoCanal(env, corte.usuario_id);
-  const usados = await titulosDaLive(env, video.id, corte.id);
+  const usados = await titulosDaLive(env, video, corte.id);
   const mapa = await mapaDaLive(env, video.id);
   // 21/11: a fala de ANTES (6 min) e DEPOIS (3 min) do corte, da transcrição que o painel já tem
   // (nada é transcrito de novo), para entender o que levou ao momento e o desfecho.
@@ -943,15 +1030,19 @@ ${fala.slice(0, 60000)}${depoisTx ? `\n\nContexto: fala DEPOIS do corte (não es
 }
 
 // Valida o que veio da IA: tempo dentro do trecho, duracao dentro da faixa, campos aparados.
-function limpar(lista, tipo, min, max) {
+// 12/12: gastas = expressões gastas do canal; a gíria usada por um corte vira gasta para os
+// seguintes do mesmo pedido (dois cortes da mesma leva não saem com o mesmo bordão).
+function limpar(lista, tipo, min, max, gastas) {
   const [dMin, dMax] = tipo === 'curto' ? [15, 180] : [5 * 60, 90 * 60];
+  const usadas = [...(gastas || [])];
   return (Array.isArray(lista) ? lista : []).map((c) => {
     let i = seg(c.inicio), f = seg(c.fim);
     if (i === null || f === null) return null;
     i = Math.max(min, Math.round(i)); f = Math.min(max, Math.round(f));
     if (f - i < dMin || f - i > dMax) return null;
-    const tx = lerTextos(c, tipo);
+    const tx = lerTextos(c, tipo, usadas);
     if (!tx.titulo) return null;
+    for (const b of BORDOES) if (!usadas.includes(b) && temTrecho(tx.titulo, b)) usadas.push(b);
     const { gi, gf } = tempoGancho(c, tipo, i, f);
     // 23/11 (dados do Studio: o Short se decide nos 2 primeiros segundos): curto cujo gancho cai
     // mais de 3 s depois do começo passa a começar 1 s antes do gancho ("entrada fria" cortada),
