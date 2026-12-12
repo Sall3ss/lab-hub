@@ -35,7 +35,7 @@ import { textosYoutube, configYoutube, modeloDoTipo, pcDoArquivo, sonsParaPc, LU
 import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from './correcoes.js';
 import { colarNaFala, separarPartes } from './fala.js';
 
-export const AGENTE_VERSAO = '3.9.2';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
+export const AGENTE_VERSAO = '3.10.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
 // 22/11 (dono: "bem devagar da Entrada até o Roteiro IA"): a fila do PC era por ordem de
 // chegada, então um vídeo novo esperava TODOS os downloads aprovados antes (cada curto hoje é
 // download + legenda + vertical + logo), e o roteiro voltava para o fim da fila depois do texto.
@@ -56,6 +56,7 @@ const VERSAO_AGENDA = [3, 8, 0];       // 11/12: envio ao YouTube agendado (publ
 const VERSAO_VOZES = [3, 7, 0];        // 10/12: quem fala em cada curto (áudio -> Gemini)
 const VERSAO_ABERTURA = [3, 4, 0];     // 04/12: abertura automática dos longos
 const VERSAO_INTEIRO = [3, 2, 0];      // 27/11: layout "Horizontal inteiro" (vídeo todo no meio do vertical)
+const VERSAO_ENQUADRAMENTO = [3, 10, 0];   // 12/12: "Horizontal inteiro" com enquadramento (a velha usaria o quadro todo)
 const VERSAO_FALA = [3, 1, 0];          // 27/11: o PC ouve o começo e o fim do curto (corte colado na fala)
 const VERSAO_LIVE = [1, 8, 2];          // 18/11: live da Kick (link do canal, m3u8, "Puxar o resto" com "ate") so a 1.8.2+
 const MAX_TENTATIVAS = 3;
@@ -195,6 +196,12 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
     if (!versaoMin(ag.versao, VERSAO_INTEIRO)) {
       semTrecho += ` AND NOT (tipo = 'baixar_corte' AND EXISTS (SELECT 1 FROM cortex_cortes c JOIN cortex_videos v ON v.id = c.video_id
         JOIN cortex_layouts l ON l.id = COALESCE(c.layout_id, v.layout_id) WHERE c.id = corte_id AND c.tipo = 'curto' AND l.encaixe = 'inteiro'))`;
+    }
+    // 12/12: com enquadramento, só a 3.10.0+ (a velha sairia com o quadro todo, calada).
+    if (!versaoMin(ag.versao, VERSAO_ENQUADRAMENTO)) {
+      semTrecho += ` AND NOT (tipo = 'baixar_corte' AND EXISTS (SELECT 1 FROM cortex_cortes c JOIN cortex_videos v ON v.id = c.video_id
+        JOIN cortex_layouts l ON l.id = COALESCE(c.layout_id, v.layout_id) WHERE c.id = corte_id AND c.tipo = 'curto' AND l.encaixe = 'inteiro'
+          AND (l.jogo_w < 0.999 OR l.jogo_h < 0.999)))`;
     }
     if (!versaoMin(ag.versao, VERSAO_FICHA)) {
       semTrecho += " AND NOT (tipo = 'baixar_corte' AND EXISTS (SELECT 1 FROM cortex_cortes c WHERE c.id = corte_id AND c.baixar_fora = 1))";

@@ -124,8 +124,20 @@
     w = Math.max(w, 0.04); h = w / r;
     return { x: limitar(cx - w / 2, 0, 1 - w), y: limitar(cy - h / 2, 0, 1 - h), w: w, h: h };
   }
+  // 12/12 (pedido do dono): no "Horizontal inteiro" a caixa ENQUADRAMENTO tem tamanho livre: o que
+  // ficar dentro dela ocupa a largura toda do Short (caixa menor = vídeo maior). Não pode ficar mais
+  // estreita que 9:16 (aí já não é horizontal: use "Sem webcam").
+  var ENQ_MIN = 0.15, ENQ_PROP_MIN = 9 / 16;
+  function propEnq(L) { return (L.proporcao || 16 / 9) * (L.jogo_w || 1) / (L.jogo_h || 1); }   // largura/altura em pixels
+  function enqCheio(L) { return !(L.jogo_w < 0.999 || L.jogo_h < 0.999); }
+  function prenderEnq(L) {
+    var w = limitar(Number(L.jogo_w) || 1, ENQ_MIN, 1), h = limitar(Number(L.jogo_h) || 1, ENQ_MIN, 1);
+    var hMax = w * (L.proporcao || 16 / 9) / ENQ_PROP_MIN; if (h > hMax) h = hMax;
+    L.jogo_w = w; L.jogo_h = h;
+    L.jogo_x = limitar(Number(L.jogo_x) || 0, 0, 1 - w); L.jogo_y = limitar(Number(L.jogo_y) || 0, 0, 1 - h);
+  }
   function reenquadrar(L) {
-    if (L.encaixe === 'inteiro') { L.jogo_x = 0; L.jogo_y = 0; L.jogo_w = 1; L.jogo_h = 1; return; }
+    if (L.encaixe === 'inteiro') { prenderEnq(L); return; }
     // gameplay: mantém a altura quando der (é o que centraliza o personagem sem perder a cena)
     var jh = Math.min(1, L.jogo_h || 1), jw = jh * proporcaoJogo(L);
     if (jw > 1) { jw = 1; jh = jw / proporcaoJogo(L); }
@@ -207,7 +219,7 @@
   function desenharLista() {
     $('lay-itens').innerHTML = lista.map(function (l) {
       return '<button type="button" class="lay-item' + (atual && atual.id === l.id ? ' on' : '') + '" data-lay="' + l.id + '">' +
-        '<b>' + dep.esc(l.nome) + '</b><span>' + (l.tipo === 'webcam' ? 'webcam ' + Math.round(l.cam_altura * 100) + '% + gameplay' : l.encaixe === 'inteiro' ? 'vídeo inteiro, fundo ' + (l.fundo === 'preto' ? 'preto' : 'desfocado') : 'só gameplay') +
+        '<b>' + dep.esc(l.nome) + '</b><span>' + (l.tipo === 'webcam' ? 'webcam ' + Math.round(l.cam_altura * 100) + '% + gameplay' : l.encaixe === 'inteiro' ? (enqCheio(l) ? 'vídeo inteiro' : 'horizontal com zoom') + ', fundo ' + (l.fundo === 'preto' ? 'preto' : 'desfocado') : 'só gameplay') +
           (l.cena ? ' · auto: ' + (l.cena === 'fullcam' ? 'full cam' : 'só o jogo') : '') + '</span></button>';
     }).join('') || '<p class="lay-vazio">Nenhum layout ainda.</p>';
     $('lay-itens').querySelectorAll('[data-lay]').forEach(function (b) {
@@ -232,6 +244,10 @@
       '<div class="lay-campos">' +
       '<label class="campo"><span>Nome</span><input id="lay-nome" maxlength="60" value="' + dep.esc(L.nome) + '"></label>' +
       '<div class="campo"><span>Tipo</span><div class="escolha" id="lay-tipo"><button type="button" data-v="webcam">Com webcam</button><button type="button" data-v="sem_webcam">Sem webcam</button><button type="button" data-v="inteiro">Horizontal inteiro</button></div></div>' +
+      // 12/12: enquadramento livre do "Horizontal inteiro"
+      '<div class="campo" id="lay-enq-campo"><span>Enquadramento: <b id="lay-enq-txt"></b></span><div class="lay-enq-acoes">' +
+        '<button type="button" class="btn btn-fino" id="lay-enq-todo">↺ Quadro todo</button>' +
+        '<label class="lay-enq-zoom">Zoom <input type="range" id="lay-enq-zoom" min="100" max="400" step="5"></label></div></div>' +
       '<div class="campo" id="lay-fundo-campo"><span>Fundo em cima e embaixo</span><div class="escolha" id="lay-fundo-esc"><button type="button" data-v="desfocado">Vídeo desfocado</button><button type="button" data-v="preto">Preto</button></div></div>' +
       // 19/11: a IA olha a foto de cada curto; o layout marcado aqui entra sozinho quando a cena bate.
       '<label class="campo"><span>Usar sozinho quando a foto do corte mostrar</span><select id="lay-cena">' +
@@ -240,7 +256,7 @@
       '<label class="campo" id="lay-alt-campo"><span>Webcam ocupa <b id="lay-alt-txt"></b> da altura</span><input type="range" id="lay-alt" min="20" max="60" step="1"></label>' +
       '</div>' +
       '<div class="lay-area">' +
-      '<div class="lay-palco-col"><p class="lay-dica">' + (L.encaixe === 'inteiro' ? 'O vídeo entra <b>inteiro</b> no meio do vertical: nada é cortado. ' : 'Arraste as caixas. O canto ◢ muda o tamanho (a proporção fica travada). <b>Gameplay</b>: deixe o personagem no meio. ') +
+      '<div class="lay-palco-col"><p class="lay-dica">' + (L.encaixe === 'inteiro' ? 'O vídeo entra na horizontal, no meio do vertical. Arraste a caixa <b>ENQUADRAMENTO</b> para o que importa; o canto ◢ muda o tamanho livremente (ou use o Zoom). <b>Caixa menor = vídeo maior no Short.</b> ' : 'Arraste as caixas. O canto ◢ muda o tamanho (a proporção fica travada). <b>Gameplay</b>: deixe o personagem no meio. ') +
       (fotoCorte && L.print === fotoCorte.foto ? 'Fundo: <b>' + dep.esc(fotoCorte.rotulo) + '</b>. Para usar outro print: <b>Ctrl+V</b> ou ' : 'Para ver a live por trás: <b>Ctrl+V</b> com um print dela ou ') +
       '<label class="lay-arq">escolha a imagem<input type="file" accept="image/*" id="lay-arq" hidden></label>.</p>' +
       '<div class="lay-palco" id="lay-palco"><div class="lay-fundo" id="lay-fundo"></div>' +
@@ -259,7 +275,7 @@
     $('lay-cena').onchange = function () { L.cena = this.value || null; sujo = true; };
     $('lay-tipo').onclick = function (ev) {
       var b = ev.target.closest('button'); if (!b || b.dataset.v === tipoUI(L)) return;
-      if (b.dataset.v === 'inteiro') { L.tipo = 'sem_webcam'; L.encaixe = 'inteiro'; L.fundo = L.fundo || 'desfocado'; }
+      if (b.dataset.v === 'inteiro') { L.tipo = 'sem_webcam'; L.encaixe = 'inteiro'; L.fundo = L.fundo || 'desfocado'; L.jogo_x = 0; L.jogo_y = 0; L.jogo_w = 1; L.jogo_h = 1; }
       else {
         if (L.encaixe === 'inteiro') { L.encaixe = null; L.jogo_h = 1; L.jogo_w = 0.3; L.jogo_x = 0.35; L.jogo_y = 0; }
         L.tipo = b.dataset.v;
@@ -270,6 +286,15 @@
     $('lay-fundo-esc').onclick = function (ev) {
       var b = ev.target.closest('button'); if (!b || b.dataset.v === L.fundo) return;
       L.fundo = b.dataset.v; sujo = true; desenhar();
+    };
+    $('lay-enq-todo').onclick = function () { L.jogo_x = 0; L.jogo_y = 0; L.jogo_w = 1; L.jogo_h = 1; sujo = true; desenhar(); };
+    // Zoom: muda o tamanho da caixa mantendo o centro e o formato dela
+    $('lay-enq-zoom').oninput = function () {
+      var z = Number(this.value) / 100, r = L.jogo_w / L.jogo_h, cx = L.jogo_x + L.jogo_w / 2, cy = L.jogo_y + L.jogo_h / 2;
+      var w = 1 / z, h = w / r; if (h > 1) { h = 1; w = h * r; }
+      if (w < ENQ_MIN || h < ENQ_MIN) return;
+      L.jogo_w = w; L.jogo_h = h; L.jogo_x = cx - w / 2; L.jogo_y = cy - h / 2; prenderEnq(L);
+      sujo = true; desenhar();
     };
     $('lay-alt').oninput = function () { L.cam_altura = Number(this.value) / 100; reenquadrar(L); sujo = true; desenhar(); };
     $('lay-arq').onchange = function () { receberArquivo(this.files[0]); this.value = ''; };
@@ -293,6 +318,15 @@
     $('lay-tipo').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === tipoUI(L)); });
     $('lay-alt-campo').hidden = L.tipo !== 'webcam';
     $('lay-fundo-campo').hidden = L.encaixe !== 'inteiro';
+    $('lay-enq-campo').hidden = L.encaixe !== 'inteiro';
+    if (L.encaixe === 'inteiro') {
+      // quanto da altura do Short o vídeo ocupa (largura toda: 1080 / formato da caixa)
+      var alt = Math.min(1920, 1080 / propEnq(L));
+      $('lay-enq-txt').textContent = enqCheio(L) ? 'quadro todo · ' + Math.round(alt / 19.2) + '% da altura do Short'
+        : (100 / L.jogo_w / 100).toFixed(1).replace('.', ',') + 'x de zoom · ' + Math.round(alt / 19.2) + '% da altura do Short';
+      var zz = $('lay-enq-zoom'); if (document.activeElement !== zz) zz.value = Math.round(100 / L.jogo_w);
+      $('lay-enq-todo').disabled = enqCheio(L);
+    }
     $('lay-fundo-esc').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === (L.fundo || 'desfocado')); });
     if (L.tipo === 'webcam') { $('lay-alt').value = Math.round(L.cam_altura * 100); $('lay-alt-txt').textContent = Math.round(L.cam_altura * 100) + '%'; }
     var palco = $('lay-palco');
@@ -302,8 +336,8 @@
     function pos(el, x, y, w, h) { el.style.left = x * 100 + '%'; el.style.top = y * 100 + '%'; el.style.width = w * 100 + '%'; el.style.height = h * 100 + '%'; }
     var jg = palco.querySelector('[data-caixa="jogo"]');
     pos(jg, L.jogo_x, L.jogo_y, L.jogo_w, L.jogo_h);
-    jg.classList.toggle('fixa', L.encaixe === 'inteiro');      // o quadro todo: nada para arrastar
-    jg.querySelector('span').textContent = L.encaixe === 'inteiro' ? 'VÍDEO INTEIRO' : 'GAMEPLAY';
+    jg.classList.remove('fixa');      // 12/12: o "Horizontal inteiro" também se arrasta (enquadramento livre)
+    jg.querySelector('span').textContent = L.encaixe === 'inteiro' ? 'ENQUADRAMENTO' : 'GAMEPLAY';
     var cam = palco.querySelector('[data-caixa="cam"]');
     cam.hidden = L.tipo !== 'webcam';
     if (L.tipo === 'webcam') pos(cam, L.cam_x, L.cam_y, L.cam_w, L.cam_h);
@@ -348,19 +382,23 @@
 
   // 27/11: prévia do "Horizontal inteiro" (a mesma conta do FFmpeg: largura toda, no meio; fundo
   // = o quadro ampliado, desfocado e escurecido, ou preto). Também usada pela gaveta do corte.
+  // 12/12: com enquadramento (jogo_*), só a área da caixa entra; o fundo desfocado é dela também.
   function previaInteiro(g, im, L, W, H) {
-    var prop = im ? im.naturalWidth / im.naturalHeight : (L.proporcao || 16 / 9);
+    var bx = Number(L.jogo_x) || 0, by = Number(L.jogo_y) || 0, bw = Number(L.jogo_w) || 1, bh = Number(L.jogo_h) || 1;
+    var sx = 0, sy = 0, sw = 0, sh = 0;
+    if (im) { sx = bx * im.naturalWidth; sy = by * im.naturalHeight; sw = bw * im.naturalWidth; sh = bh * im.naturalHeight; }
+    var prop = im ? sw / sh : (L.proporcao || 16 / 9) * bw / bh;
     var w = W, h = W / prop; if (h > H) { h = H; w = H * prop; }
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     if (im && L.fundo !== 'preto') {
-      var s = Math.max(W / im.naturalWidth, H / im.naturalHeight), bw = im.naturalWidth * s, bh = im.naturalHeight * s;
+      var s = Math.max(W / sw, H / sh), fw = sw * s, fh = sh * s;
       g.save(); g.filter = 'blur(' + Math.round(W / 30) + 'px) brightness(.85)';
-      g.drawImage(im, (W - bw) / 2, (H - bh) / 2, bw, bh); g.restore();
+      g.drawImage(im, sx, sy, sw, sh, (W - fw) / 2, (H - fh) / 2, fw, fh); g.restore();
     } else if (!im && L.fundo !== 'preto') { g.fillStyle = '#3a2412'; g.fillRect(0, 0, W, H); }
-    if (im) g.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+    if (im) g.drawImage(im, sx, sy, sw, sh, (W - w) / 2, (H - h) / 2, w, h);
     else {
       g.fillStyle = '#6b3416'; g.fillRect((W - w) / 2, (H - h) / 2, w, h);
-      g.fillStyle = 'rgba(255,255,255,.85)'; g.font = '600 ' + Math.round(W / 18) + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('VÍDEO INTEIRO', W / 2, H / 2 + 5);
+      g.fillStyle = 'rgba(255,255,255,.85)'; g.font = '600 ' + Math.round(W / 18) + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('VÍDEO', W / 2, H / 2 + 5);
     }
   }
 
@@ -378,6 +416,12 @@
       palco.setPointerCapture(ev.pointerId);
       palco.onpointermove = function (e) {
         var dx = (e.clientX - x0) / r.width, dy = (e.clientY - y0) / r.height, n;
+        if (redim && L.encaixe === 'inteiro') {
+          // 12/12: enquadramento com tamanho livre (largura e altura independentes)
+          L.jogo_w = limitar(b0.w + dx, ENQ_MIN, 1 - b0.x); L.jogo_h = limitar(b0.h + dy, ENQ_MIN, 1 - b0.y);
+          L.jogo_x = b0.x; L.jogo_y = b0.y; prenderEnq(L);
+          sujo = true; desenhar(); return;
+        }
         if (redim) {
           var w = Math.max(0.04, b0.w + Math.max(dx, dy * prop));
           w = Math.min(w, 1 - b0.x, (1 - b0.y) * prop);

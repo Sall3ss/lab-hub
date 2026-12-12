@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const VERSAO = '3.9.2';
+const VERSAO = '3.10.0';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ARQ_CONFIG = join(AQUI, 'config.json');
 const ARQ_LOG = join(AQUI, 'agente.log');
@@ -803,16 +803,22 @@ function adotarPasta(cfg, nova) {
 function tempoExato(s) { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return ((h ? h + ' h ' : '') + (m ? m + ' min ' : '') + (x || (!h && !m) ? x + ' s' : '')).trim(); }
 // 2.0.0: o vertical. Coordenadas do layout em fração do quadro (valem para qualquer resolução).
 // Webcam em cima (cam_altura da tela), gameplay embaixo; 'sem_webcam' = só a gameplay.
+const enquadramento = (L) => Number(L.jogo_w) < 0.999 || Number(L.jogo_h) < 0.999;
+// formato (largura/altura) do que entra no "Horizontal inteiro": o quadro todo ou o enquadramento
+const propInteiro = (L) => (Number(L.proporcao) || 16 / 9) * (enquadramento(L) ? Number(L.jogo_w) / Number(L.jogo_h) : 1);
 function filtroVertical(L) {
   const f = (x) => Math.min(1, Math.max(0, Number(x))).toFixed(5);
   const corte = (x, y, w, h) => `crop=trunc(iw*${f(w)}/2)*2:trunc(ih*${f(h)}/2)*2:trunc(iw*${f(x)}):trunc(ih*${f(y)})`;
   // 3.2.0 (27/11, pedido do dono): "Horizontal inteiro" - o quadro todo, sem cortar nada, na
   // largura do vertical e no meio; em cima e embaixo, o próprio vídeo desfocado (ou preto).
   // O fundo é desfocado em tamanho pequeno (270x480) e ampliado: fica leve para o PC.
+  // 3.10.0 (12/12, pedido do dono): com ENQUADRAMENTO (jogo_* menor que o quadro), só essa área entra,
+  // na largura toda (caixa menor = vídeo maior); o fundo desfocado sai dela também.
   if (L.encaixe === 'inteiro') {
     const frente = 'scale=1080:1920:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1';
-    if (L.fundo === 'preto') return `[0:v]${frente},pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black,format=yuv420p[v]`;
-    return `[0:v]split=2[a][b];[b]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,boxblur=12:2,eq=brightness=-0.12,` +
+    const enq = enquadramento(L) ? corte(L.jogo_x, L.jogo_y, L.jogo_w, L.jogo_h) + ',' : '';
+    if (L.fundo === 'preto') return `[0:v]${enq}${frente},pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black,format=yuv420p[v]`;
+    return `[0:v]${enq}split=2[a][b];[b]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,boxblur=12:2,eq=brightness=-0.12,` +
       `scale=1080:1920,setsar=1[fd];[a]${frente}[fr];[fd][fr]overlay=(W-w)/2:(H-h)/2,format=yuv420p[v]`;
   }
   const jogo = corte(L.jogo_x, L.jogo_y, L.jogo_w, L.jogo_h);
@@ -950,7 +956,7 @@ function geoLogoAnim(L) {
 function posAssinatura(L) {
   let y;
   if (L.tipo === 'webcam') y = Math.round((1920 * Number(L.cam_altura)) / 2) * 2 + 330;
-  else if (L.encaixe === 'inteiro') y = Math.max(300, Math.round((1920 - 1080 / (Number(L.proporcao) || 16 / 9)) / 4) + 60);
+  else if (L.encaixe === 'inteiro') y = Math.max(300, Math.round(Math.max(0, 1920 - 1080 / propInteiro(L)) / 4) + 60);   // 3.10.0: com o enquadramento
   else y = 640;
   return { tituloY: y, logoY: Math.max(110, y - ASSIN_LOGO_H - 70) };
 }

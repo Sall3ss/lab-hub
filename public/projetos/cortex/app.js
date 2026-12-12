@@ -634,7 +634,11 @@
   }
   // 29/11: layout "Horizontal inteiro" (o quadro todo, sem cortar)
   function ehInteiro(id) { var l = id && estado.layouts.find(function (x) { return x.id === id; }); return !!(l && l.encaixe === 'inteiro'); }
-  function layoutInteiro() { return estado.layouts.find(function (x) { return x.encaixe === 'inteiro'; }) || null; }
+  // 12/12: com enquadramento o "inteiro" também corta: para troca de cena, o de quadro todo vem primeiro
+  function layoutInteiro() {
+    var l = estado.layouts.filter(function (x) { return x.encaixe === 'inteiro'; });
+    return l.find(function (x) { return !(x.jogo_w < 0.999 || x.jogo_h < 0.999); }) || l[0] || null;
+  }
   // ---------- foto e cena do corte curto (19/11) ----------
   var CENAS = { fullcam: 'Full cam', jogo_webcam: 'Jogo com webcam', jogo: 'Só o jogo', aviso: 'Tela de sem sinal' };
   function blocoCena(c) {
@@ -679,7 +683,7 @@
     pos(j, L.jogo_x, L.jogo_y, L.jogo_w, L.jogo_h);
     j.querySelector('span').textContent = L.tipo === 'webcam' ? 'GAMEPLAY' : 'RECORTE';
     if (L.tipo === 'webcam') pos(cam, L.cam_x, L.cam_y, L.cam_w, L.cam_h);
-    if (L.encaixe === 'inteiro') j.querySelector('span').textContent = 'VÍDEO INTEIRO';
+    if (L.encaixe === 'inteiro') j.querySelector('span').textContent = L.jogo_w < 0.999 || L.jogo_h < 0.999 ? 'ENQUADRAMENTO' : 'VÍDEO INTEIRO';   // 12/12
     if (!img.naturalWidth) return;
     // 27/11: "Horizontal inteiro" - o quadro todo no meio do vertical (prévia do layouts.js)
     if (L.encaixe === 'inteiro' && window.CortexLayouts) { CortexLayouts.previaInteiro(g, img, L, 135, 240); return; }

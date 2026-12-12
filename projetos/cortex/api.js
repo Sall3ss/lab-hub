@@ -917,9 +917,13 @@ function lerLayout(c) {
   // 27/11: "Horizontal inteiro" - o quadro todo entra no vertical (só sem webcam).
   L.encaixe = tipo === 'sem_webcam' && c.encaixe === 'inteiro' ? 'inteiro' : null;
   L.fundo = L.encaixe ? (c.fundo === 'preto' ? 'preto' : 'desfocado') : null;
-  if (L.encaixe) Object.assign(c, { jogo_x: 0, jogo_y: 0, jogo_w: 1, jogo_h: 1 });
+  // 12/12 (pedido do dono): o "Horizontal inteiro" pode ter ENQUADRAMENTO (jogo_*) de tamanho livre: a
+  // área escolhida ocupa a largura do Short. Sem caixa = o quadro todo, como antes.
+  if (L.encaixe && ![c.jogo_x, c.jogo_y, c.jogo_w, c.jogo_h].every((v) => Number.isFinite(n(v)))) Object.assign(c, { jogo_x: 0, jogo_y: 0, jogo_w: 1, jogo_h: 1 });
   for (const k of ['jogo_x', 'jogo_y', 'jogo_w', 'jogo_h']) L[k] = +n(c[k]).toFixed(4);
-  if (!caixa(L.jogo_x, L.jogo_y, L.jogo_w, L.jogo_h)) return { erro: 'O recorte da gameplay saiu do quadro.' };
+  if (!caixa(L.jogo_x, L.jogo_y, L.jogo_w, L.jogo_h)) return { erro: L.encaixe ? 'O enquadramento saiu do quadro.' : 'O recorte da gameplay saiu do quadro.' };
+  if (L.encaixe && (L.jogo_w < 0.149 || L.jogo_h < 0.149)) return { erro: 'O enquadramento ficou pequeno demais (mínimo 15% do quadro).' };
+  if (L.encaixe && (L.proporcao * L.jogo_w) / L.jogo_h < 0.56) return { erro: 'O enquadramento ficou mais estreito que o vertical: use o tipo "Sem webcam".' };
   // 19/11: logo do canal (posição em fração da tela 1080x1920). Desligada = campos vazios.
   L.logo_on = c.logo_on ? 1 : 0;
   if (L.logo_on) {

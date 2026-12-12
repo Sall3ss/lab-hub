@@ -1111,3 +1111,18 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
     criador.
   Não mexe nos cortes que já existem: para trocar um título velho, "Refazer textos" na gaveta.
   Testado local (Refazer textos com a IA falsa preferindo "NÃO TANKOU": ficou a opção 2).
+- 12/12 (pedido do dono: "um layout para o Horizontal inteiro onde eu consigo dimensionar livremente,
+  para deixar mais centralizado no que eu quero e não ficar muito pequeno no Short"). O "Horizontal
+  inteiro" ganhou **ENQUADRAMENTO**: a caixa `jogo_*` (antes travada no quadro todo) tem tamanho
+  livre; só a área dela entra no Short, na largura toda (caixa menor = vídeo maior). Fundo desfocado
+  sai da mesma área. Sem caixa = quadro todo, como antes (o layout que já existe não muda).
+  - Editor (layouts.js): arrastar, canto ◢ sem proporção travada, Zoom (mantém centro e formato),
+    "↺ Quadro todo" e quanto do Short o vídeo ocupa. Mínimo 15% do quadro; não pode ficar mais
+    estreito que 9:16 (aí é "Sem webcam"). Servidor confere o mesmo (api.js, lerLayout).
+  - Agente **3.10.0**: `crop` antes do encaixe e a assinatura posicionada pelo formato real. Corte com
+    layout enquadrado só vai para PC 3.10.0+ (`VERSAO_ENQUADRAMENTO` em maquina.js); o PC atualiza
+    sozinho ao ver a versão nova.
+  - Gaveta do corte: prévia com o enquadramento; a sugestão de troca de cena prefere o layout de
+    quadro todo.
+  Testado: FFmpeg com vídeo de teste (zoom, quadro todo, fundo preto: 1080x1920) e a tela no PC
+  (arrastar o canto e a caixa) e no celular (Zoom), salvando sem erro.
