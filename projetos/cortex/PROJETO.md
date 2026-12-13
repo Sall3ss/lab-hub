@@ -1164,3 +1164,10 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   pede H.264/AAC; o motivo da falha sai inteiro (ex.: "o vídeo veio em VP9 (o site não ofereceu
   H.264)"). Migration **0042** (`baixado_em`): a gaveta mostra "Baixado: 13/12 14:05" e o aviso diz o
   último download, para ver que o "Baixar de novo" rodou. Qualidade guarda até 600 caracteres.
+- 13/12 (dono mandou o print do aviso: "marca d'água FALHOU: o vídeo emendado não conferiu (1845.2 s,
+  esperado 1846.1 s)"). Causa real: a conferência da emenda (só a imagem) comparava com a duração do
+  ARQUIVO, que conta o áudio; o áudio do recorte baixado passa ~1 s da imagem, então falhava em todo
+  download (a marca estava certa). Agente **3.12.1**: compara imagem com imagem (duração da faixa de
+  vídeo). Reproduzido aqui com vídeo de 200 s e áudio de 201 s: a 3.12.0 falhava igual ao dono; a
+  3.12.1 passa e a marca aparece no tempo certo. Abertura e "sem sinal" já comparavam arquivo com
+  arquivo (sem esse defeito).

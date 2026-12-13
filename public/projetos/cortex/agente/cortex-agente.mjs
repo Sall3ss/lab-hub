@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const VERSAO = '3.12.0';
+const VERSAO = '3.12.1';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ARQ_CONFIG = join(AQUI, 'config.json');
 const ARQ_LOG = join(AQUI, 'agente.log');
@@ -1513,7 +1513,11 @@ async function marcasLongo(cfg, t, original, ed, pasta) {
   const novo = original.replace(/\.mp4$/i, '') + '.com-marca.mp4', soVideo = join(dir, 'video.mp4');
   await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', join(dir, 'lista.txt'), '-map', '0:v', '-c', 'copy', soVideo]);
   const fv = await formatoDe(soVideo).catch(() => ({ dur: 0 }));
-  if (Math.abs(fv.dur - f.dur) > 0.5) throw new Error(`o vídeo emendado não conferiu (${fv.dur.toFixed(1)} s, esperado ${f.dur.toFixed(1)} s)`);
+  // 3.12.1 (13/12, erro no corte do dono: "1845,2 s, esperado 1846,1 s"): a emenda é SÓ da imagem e
+  // era comparada com a duração do arquivo, que conta o áudio - e o áudio do recorte baixado costuma
+  // passar ~1 s da imagem. Agora compara imagem com imagem (a duração da faixa de vídeo do original).
+  const durImagem = Number((await rodar('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=duration', '-of', 'csv=p=0', caminho])).trim()) || f.dur;
+  if (Math.abs(fv.dur - durImagem) > 0.5) throw new Error(`o vídeo emendado não conferiu (${fv.dur.toFixed(1)} s de imagem, esperado ${durImagem.toFixed(1)} s)`);
   // áudio: o original inteiro (cópia) ou, com "ding", o original + os dings (recodifica só o áudio, rápido)
   let audioArgs = [];
   if (f.a && dings.length) {
