@@ -48,7 +48,7 @@ import { db } from '../../lib/db.js';
 import { auditar } from '../../lib/audit.js';
 import { hashChave, AGENTE_VERSAO } from './maquina.js';
 import { textoTela } from './shorts.js';
-import { refazerTextos, classificarCorte, alinharLongo, limparHashtags, QUADROS } from './roteiro.js';
+import { refazerTextos, classificarCorte, alinharLongo, limparHashtags, MAX_HASHTAGS_DONO, QUADROS } from './roteiro.js';
 import { rotasCriadores } from './criadores.js';
 import { rotasElenco } from './elenco.js';
 import { pedirFotos, apagarFotos } from './cena.js';
@@ -393,12 +393,16 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
       layoutId = Number(layoutId);
       if (layoutId !== 0 && !(await layoutDoDono(env, u.id, layoutId))) return json({ erro: 'layout não encontrado' }, 404);
     }
+    // 13/12: as hashtags digitadas no corte novo também ficam (antes se perdiam)
+    const brutasH = String(Array.isArray(corpo.hashtags) ? corpo.hashtags.join(' ') : corpo.hashtags || '').split(/[\s,]+/).filter((h) => h.replace(/#/g, '').trim());
+    if (new Set(brutasH.map((h) => h.toLowerCase())).size > MAX_HASHTAGS_DONO) return json({ erro: `Até ${MAX_HASHTAGS_DONO} hashtags (com mais que isso o YouTube passa a ignorar). Tire algumas.` }, 400);
+    const hsNovo = limparHashtags(corpo.hashtags, true);
     const r = await db(env).run(
       `INSERT INTO cortex_cortes (video_id, usuario_id, tipo, origem, inicio_s, fim_s, titulo, descricao, tags, gancho,
-                                  gancho_inicio_s, gancho_fim_s, layout_id, estado, criado_em, atualizado_em)
-       VALUES (?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'triagem', ?, ?)`,
+                                  gancho_inicio_s, gancho_fim_s, layout_id, hashtags, estado, criado_em, atualizado_em)
+       VALUES (?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'triagem', ?, ?)`,
       video.id, u.id, c.tipo, c.inicio_s, c.fim_s, c.titulo, c.descricao, JSON.stringify(c.tags), c.gancho,
-      c.gancho_inicio_s, c.gancho_fim_s, layoutId, agora, agora);
+      c.gancho_inicio_s, c.gancho_fim_s, layoutId, hsNovo.length ? JSON.stringify(hsNovo) : null, agora, agora);
     if (c.tipo === 'curto') await db(env).batch([pedirFotos(u.id, video.id, agora)]);   // 19/11: foto + cena
     await auditar(env, { quem: u.email, acao: 'criar', entidade: 'cortex_cortes', entidade_id: r.meta.last_row_id, depois: c, ip: data.ip });
     return json({ ok: true, id: r.meta.last_row_id }, 201);
@@ -591,7 +595,10 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
       }
       // 10/12: hashtags do corte (campo próprio, limpas como as da IA)
       if (corpo.hashtags !== undefined) {
-        const hs = limparHashtags(corpo.hashtags);
+        // 13/12: as do dono ficam (antes passava de 5 e o resto sumia calado); mais de 15, avisa
+        const brutas = (Array.isArray(corpo.hashtags) ? corpo.hashtags : String(corpo.hashtags || '').split(/[\s,]+/)).filter((h) => String(h).replace(/#/g, '').trim());
+        if (new Set(brutas.map((h) => String(h).toLowerCase())).size > MAX_HASHTAGS_DONO) return json({ erro: `Até ${MAX_HASHTAGS_DONO} hashtags (com mais que isso o YouTube passa a ignorar). Tire algumas.` }, 400);
+        const hs = limparHashtags(corpo.hashtags, true);
         extras.push(['UPDATE cortex_cortes SET hashtags = ? WHERE id = ?', [hs.length ? JSON.stringify(hs) : null, corte.id]]);
       }
       // 12/12: Short - frase do momento fixa na tela (vazio = sem faixa) e criadores presentes
@@ -1147,8 +1154,13 @@ function validarCorte(c, video) {
   if (dur < min || dur > max) return { erro: `Corte ${tipo} precisa ter entre ${fmt(min)} e ${fmt(max)} (este tem ${fmt(dur)}).` };
   const titulo = String(c.titulo || '').trim().slice(0, 150);
   if (!titulo) return { erro: 'Dê um título ao corte.' };
-  const tags = (Array.isArray(c.tags) ? c.tags : String(c.tags || '').split(','))
-    .map((t) => String(t).replace(/^#/, '').trim().slice(0, 40)).filter(Boolean).slice(0, 30);   // 19/11: grafia normal ("GTA 6"), pronta para o Studio
+  // 13/12 (dono: "adiciono mais tags, salvo e a alteração sumiu"): antes ficavam só as 30 primeiras,
+  // cortadas em 40 letras, sem aviso. Agora fica tudo o que cabe no limite do YouTube (500 caracteres,
+  // tag com espaço conta 2 a mais); passou, o Salvar avisa em vez de apagar.
+  const tags = [...new Set((Array.isArray(c.tags) ? c.tags : String(c.tags || '').split(','))
+    .map((t) => String(t).replace(/^#/, '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 100)).filter(Boolean))];   // 19/11: grafia normal ("GTA 6"), pronta para o Studio
+  const tamTags = tags.reduce((s, t, i) => s + t.length + (/\s/.test(t) ? 2 : 0) + (i ? 1 : 0), 0);
+  if (tamTags > 500) return { erro: `As tags somam ${tamTags} caracteres e o YouTube aceita até 500. Tire algumas.` };
   // Tempo do gancho (15/11): opcional; se vier, os dois juntos e dentro do corte.
   const vazio = (x) => x === undefined || x === null || x === '';
   let gi = null, gf = null;

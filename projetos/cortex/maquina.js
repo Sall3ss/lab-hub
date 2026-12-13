@@ -37,7 +37,7 @@ import { textosYoutube, configYoutube, modeloDoTipo, pcDoArquivo, sonsParaPc, LU
 import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from './correcoes.js';
 import { colarNaFala, separarPartes } from './fala.js';
 
-export const AGENTE_VERSAO = '3.11.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
+export const AGENTE_VERSAO = '3.12.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
 // 22/11 (dono: "bem devagar da Entrada até o Roteiro IA"): a fila do PC era por ordem de
 // chegada, então um vídeo novo esperava TODOS os downloads aprovados antes (cada curto hoje é
 // download + legenda + vertical + logo), e o roteiro voltava para o fim da fila depois do texto.
@@ -694,9 +694,10 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
         [corpo.arquivo_local ? `${ag.nome}: ${String(corpo.arquivo_local).slice(0, 400)}` : null, iso, tarefa.corte_id]]);
     } else if (tarefa.tipo === 'baixar_corte' && tarefa.corte_id) {
       lotes.push([
-        "UPDATE cortex_cortes SET estado = 'edicao', arquivo_local = ?, qualidade = ?, erro = NULL, atualizado_em = ? WHERE id = ? AND estado = 'download'",
+        // 13/12: baixado_em = quando terminou (a gaveta mostra: dá para ver que o "Baixar de novo" rodou)
+        "UPDATE cortex_cortes SET estado = 'edicao', arquivo_local = ?, qualidade = ?, baixado_em = ?, erro = NULL, atualizado_em = ? WHERE id = ? AND estado = 'download'",
         [corpo.arquivo_local ? `${ag.nome}: ${String(corpo.arquivo_local).slice(0, 400)}` : null,
-         corpo.qualidade ? String(corpo.qualidade).slice(0, 200) : null, iso, tarefa.corte_id]]);
+         corpo.qualidade ? String(corpo.qualidade).slice(0, 600) : null, iso, iso, tarefa.corte_id]]);
     } else if (tarefa.tipo === 'enviar_youtube' && tarefa.corte_id) {
       // 24/11: o ID do vídeo no YouTube. O primeiro que chegar fica (nunca troca um ID por outro).
       // 25/11 (pedido do dono): enviado ao YouTube = publicado; o corte sai da Edição para Publicado.

@@ -945,13 +945,16 @@ export function lerTextos(c, tipo, gastas, marcas) {
 // 10/12: hashtags limpas do nicho - minúsculas, sem acento/espaço/caractere especial, sem as
 // genéricas vazias, sem #shorts (o envio põe nos Shorts), de 3 a 5.
 const HASHTAGS_VAZIAS = new Set(['viral', 'fyp', 'foryou', 'foryoupage', 'fy', 'gaming', 'trending', 'shorts', 'short', 'youtube']);
-export function limparHashtags(lista) {
+// 13/12 (dono: "adiciono mais hashtags, salvo e a alteração sumiu"): o padrão de 3 a 5 vale para a IA;
+// o que o DONO digita fica (só o formato é limpo; #shorts sai porque o envio põe sozinho), até 15.
+export const MAX_HASHTAGS_DONO = 15;
+export function limparHashtags(lista, dono = false) {
   const out = [];
   for (const h of Array.isArray(lista) ? lista : String(lista || '').split(/[\s,]+/)) {
     const k = String(h || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
-    if (k.length < 2 || HASHTAGS_VAZIAS.has(k) || out.includes('#' + k)) continue;
+    if (k.length < 2 || out.includes('#' + k) || (dono ? k === 'shorts' || k === 'short' : HASHTAGS_VAZIAS.has(k))) continue;
     out.push('#' + k);
-    if (out.length >= 5) break;
+    if (out.length >= (dono ? MAX_HASHTAGS_DONO : 5)) break;
   }
   return out;
 }

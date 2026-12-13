@@ -1302,6 +1302,8 @@
             : '<dl class="info"><dt>Estado</dt><dd>' + nomes[c.estado] + '</dd><dt>Origem</dt><dd>' + (c.origem === 'ia' ? 'Sugerido pela IA' : 'Marcado à mão') + '</dd>' +
               (c.arquivo_local ? '<dt>No PC</dt><dd style="font-family:var(--mono);font-size:.78rem">' + esc(c.arquivo_local) + '</dd>' : '') +
               (c.qualidade ? '<dt>Qualidade</dt><dd style="font-family:var(--mono);font-size:.78rem">' + esc(c.qualidade) + '</dd>' : '') +
+              // 13/12: quando o PC terminou o último download (mostra que o "Baixar de novo" rodou)
+              (c.baixado_em ? '<dt>Baixado</dt><dd>' + esc(quandoTxt(c.baixado_em)) + '</dd>' : '') +
               (c.erro ? '<dt>Falha</dt><dd style="color:var(--perigo)">' + esc(c.erro) + '</dd>' : '') +
               // 27/11: reação medida pelo PC (volume/chat) e o ajuste para não cortar no meio da frase
               (textoSinal(c.sinal) ? '<dt>Reação</dt><dd>' + textoSinal(c.sinal) + '</dd>' : '') +
@@ -1349,7 +1351,7 @@
         '<label class="ab-liga"><input type="checkbox" name="assinatura"' + (c.abertura === 0 ? '' : ' checked') + '> Logo da abertura + o texto na tela por cima dos primeiros 2,5 s (se estiver ligada em ▲ YouTube). Vale para o próximo download (ou "Baixar de novo").</label></div>' +
       '<label class="campo"><span>Descrição</span><textarea name="descricao" maxlength="5000">' + esc(c.descricao || '') + '</textarea></label>' +
       // 10/12: hashtags em campo próprio (linha única pronta para colar) e tags de busca com contador
-      '<label class="campo"><span>Hashtags <small>3 a 5, vão na descrição do YouTube</small></span><input name="hashtags" value="' + esc(lerLista(c.hashtags) ? lerLista(c.hashtags).join(' ') : '') + '" placeholder="#nomedocriador #cortes #gtarp" autocapitalize="off"></label>' +
+      '<label class="campo"><span>Hashtags <small>a IA sugere 3 a 5; você pode pôr até 15. Vão na descrição do YouTube</small></span><input name="hashtags" value="' + esc(lerLista(c.hashtags) ? lerLista(c.hashtags).join(' ') : '') + '" placeholder="#nomedocriador #cortes #gtarp" autocapitalize="off"></label>' +
       '<label class="campo"><span>Tags de busca (separadas por vírgula)</span><input name="tags" value="' + esc((c.tags || []).join(', ')) + '" placeholder="nome do criador, cortes do criador, gta rp"><small class="tit-cont" id="tags-cont"></small></label>' +
       // 19/11: pronto para colar no YouTube (o que está nos campos agora, mesmo antes de salvar)
       (novo ? '' : '<div class="pub"><b class="pub-tit">PARA PUBLICAR · COPIE E COLE</b>' +
@@ -1734,7 +1736,7 @@
   // ---------- YouTube: envio dos Shorts ao canal (24/11) ----------
   // O painel só pede: quem envia é o PC que tem o arquivo, com o acesso ao canal guardado nele.
   var PRIV = { private: 'Privado', unlisted: 'Não listado', public: 'Público' };
-  var MARCA_TXT = { descricao: 'texto da IA, sem as hashtags', hashtags: 'até 5 (o #Shorts entra só nos Shorts)', titulo: 'título do corte', criador: 'canal da live', link_live: 'link da live original' };
+  var MARCA_TXT = { descricao: 'texto da IA, sem as hashtags', hashtags: 'as do corte, até 15 (o #Shorts entra só nos Shorts)', titulo: 'título do corte', criador: 'canal da live', link_live: 'link da live original' };
   function cfgYoutube() { return api('/youtube'); }
   // 05/12 (pedido do dono): o PC anota "FALHOU" no que deu errado (abertura, animação, legenda...).
   // Vídeo assim não vai ao YouTube pelo botão normal: o cartão avisa e a gaveta explica.
@@ -1916,7 +1918,9 @@
         // 05/12: vídeo com falha anotada pelo PC - não sobe pelo botão normal
         h = '<div class="yt-alerta"><b>⚠ Este vídeo saiu com problema e não vai ao YouTube automaticamente</b><ul>' +
           problemasYT(c).map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' +
-          '<small>O melhor é corrigir e usar <b>Baixar de novo</b>. Se você abriu o arquivo e ele está bom assim, dá para enviar mesmo assim.</small></div>' +
+          '<small>' + (c.baixado_em ? 'Último download: <b>' + esc(quandoTxt(c.baixado_em)) + '</b>. ' : '') +
+            'Use <b>Baixar de novo</b>: o PC baixa e refaz tudo. Se o aviso voltar com a data nova, o PC tentou e o erro se repetiu: mande o texto do aviso para corrigir. ' +
+            'Se você abriu o arquivo e ele está bom assim, dá para enviar mesmo assim.</small></div>' +
           '<div class="campo"><span>Privacidade</span>' + escolhaPriv('yt-priv', cfg.privacidade) + '</div>' + caixaAgendar('yt-agendar', cfg) +
           '<div class="fora-acoes"><button type="button" class="btn btn-perigo btn-fino" id="yt-forcar">Conferi o arquivo: enviar mesmo assim</button></div>';
       } else if (podeEnviarYT(c)) {

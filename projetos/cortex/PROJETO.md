@@ -1150,3 +1150,17 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   (KICK.COM/NOME, TWITCH.TV/NOME, YOUTUBE.COM/@NOME); sem link, o canal da ficha + a plataforma da
   live, como antes. O nome no fim do link também casa a live com o criador (`perfilDoVideo`).
   O cartão mostra "live: kick.com/nome". Sem mudança no agente.
+- 13/12 (dono: "adiciono mais tags/hashtags, salvo e ao abrir de novo a alteração sumiu"). Causa: o
+  Salvar cortava CALADO - hashtags passavam por `limparHashtags` (máx. 5, tirava #viral etc.) e as
+  tags por `validarCorte` (só as 30 primeiras, cada uma cortada em 40 letras); o corte criado à mão
+  nem gravava as hashtags. Agora: o que o dono digita fica (formato limpo; #shorts sai porque o
+  envio põe), até 15 hashtags, e as tags até o limite do YouTube (500 caracteres); passou, o Salvar
+  AVISA e não grava. O envio ao YouTube também leva até 15 hashtags (antes 5). A IA continua
+  sugerindo 3 a 5.
+- 13/12 (dono: aviso de marca d'água voltava igual depois de "Baixar de novo", sem saber se o PC
+  tentou). O PC sempre tenta de novo, mas só pedia o vídeo em H.264/AAC quando a abertura estava
+  ligada; sem ela, o site podia mandar VP9/AV1 e a marca d'água (que emenda sem recodificar) falhava
+  igual a cada vez. Agente **3.12.0**: longo com marca d'água, like ou corte do "sem sinal" também
+  pede H.264/AAC; o motivo da falha sai inteiro (ex.: "o vídeo veio em VP9 (o site não ofereceu
+  H.264)"). Migration **0042** (`baixado_em`): a gaveta mostra "Baixado: 13/12 14:05" e o aviso diz o
+  último download, para ver que o "Baixar de novo" rodou. Qualidade guarda até 600 caracteres.

@@ -20,7 +20,7 @@ import { arquivos, chaveDe, temDeposito } from '../../lib/arquivos.js';
 export const MARCADORES = ['descricao', 'hashtags', 'titulo', 'criador', 'link_live'];
 export const MODELO_PADRAO = '{{descricao}}\n\n{{hashtags}}';
 const PRIVACIDADES = ['private', 'unlisted', 'public'];
-const MAX_HASHTAGS = 5;    // padrão editorial (21/11): poucas; o YouTube mostra as 3 primeiras acima do título
+const MAX_HASHTAGS = 15;   // 13/12: as que o dono deixou no corte (a IA sugere 3 a 5); o YouTube mostra as 3 primeiras acima do título
 
 // "GTA 6" -> #GTA6 (sem espaço nem pontuação; acento fica). Igual à do agente e à da tela.
 function hashtag(t) { return '#' + String(t).replace(/^#/, '').replace(/[^\p{L}\p{N}_]+/gu, ''); }

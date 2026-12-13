@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const VERSAO = '3.11.0';
+const VERSAO = '3.12.0';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ARQ_CONFIG = join(AQUI, 'config.json');
 const ARQ_LOG = join(AQUI, 'agente.log');
@@ -1424,7 +1424,8 @@ async function logoParada(anim) {
 async function marcasLongo(cfg, t, original, ed, pasta) {
   let caminho = original, f = await formatoDe(caminho);
   if (!f.v || f.dur < 90) return null;
-  if (f.v.codec_name !== 'h264' || (f.a && f.a.codec_name !== 'aac')) throw new Error('formato que não dá para emendar (precisa H.264/AAC)');
+  if (f.v.codec_name !== 'h264') throw new Error(`o vídeo veio em ${CODECS[f.v.codec_name] || f.v.codec_name} (o site não ofereceu H.264); a marca d'água só emenda em H.264`);
+  if (f.a && f.a.codec_name !== 'aac') throw new Error(`o áudio veio em ${f.a.codec_name} (o site não ofereceu AAC); a marca d'água só emenda em AAC`);
   const W = f.v.width, H = f.v.height, fps = f.v.r_frame_rate || '30/1', escala = (f.v.time_base || '').split('/')[1] || '90000';
   // peças: logo animada (ou a logo parada da abertura), animação de like e o "ding"
   let anim = null, parada = null;
@@ -1664,7 +1665,11 @@ async function tarefaCorte(cfg, t, pasta) {
       ...(c.tipo === 'curto' ? ['--force-keyframes-at-cuts'] : []),
       // 3.4.0: longo com abertura prefere H.264 + AAC (a abertura é emendada sem recodificar o
       // longo, e para isso ela sai no mesmo formato dele; o VP9/AV1 do YouTube não serve).
-      '-f', c.tipo === 'longo' && c.abertura ? 'bv*[height<=1080][vcodec^=avc1]+ba[acodec^=mp4a]/bv*[height<=1080][vcodec^=avc1]+ba/bv*[height<=1080]+ba/b[height<=1080]/b'
+      // 3.12.0 (13/12): vale também para a marca d'água, o like e o corte do "sem sinal" (todos emendam
+      // sem recodificar); antes só a abertura pedia H.264 e a marca d'água falhava igual a cada
+      // "Baixar de novo" quando o site mandava VP9/AV1.
+      '-f', c.tipo === 'longo' && (c.abertura || (c.edicao && (c.edicao.marca || c.edicao.like || c.edicao.sem_sinal)))
+        ? 'bv*[height<=1080][vcodec^=avc1]+ba[acodec^=mp4a]/bv*[height<=1080][vcodec^=avc1]+ba/bv*[height<=1080]+ba/b[height<=1080]/b'
         : 'bv*[height<=1080]+ba/b[height<=1080]/b',
       '--merge-output-format', 'mp4',
       // 1.8.0: vídeo de live da Kick baixa pelo m3u8 (o link normal falha enquanto a live roda).
@@ -1699,16 +1704,16 @@ async function tarefaCorte(cfg, t, pasta) {
           }
           if (c.abertura) c.abertura.sobraFixa = sobra0;
         }
-      } catch (e) { if (parando) throw e; extra += ' · sem sinal: não conferido (' + String(e.message).slice(0, 50) + ')'; log(`Sem sinal: ${e.message}; o longo segue inteiro.`); }
+      } catch (e) { if (parando) throw e; extra += ' · sem sinal: não conferido (' + String(e.message).slice(0, 110) + ')'; log(`Sem sinal: ${e.message}; o longo segue inteiro.`); }
     }
     // 3.9.2 (11/12): marca d'água de tempos em tempos e "curta e se inscreva" (só os trechos são refeitos)
     if (c.tipo === 'longo' && c.edicao && (c.edicao.marca || c.edicao.like)) {
       try { const r = await marcasLongo(cfg, t, caminho, c.edicao, pasta); if (r) extra += r; }
-      catch (e) { if (parando) throw e; extra += ' · marca d\'água FALHOU: ' + String(e.message).slice(0, 60); log(`Marca d'água: ${e.message}; o longo segue sem ela.`); }
+      catch (e) { if (parando) throw e; extra += ' · marca d\'água FALHOU: ' + String(e.message).slice(0, 130); log(`Marca d'água: ${e.message}; o longo segue sem ela.`); }
     }
     if (c.tipo === 'longo' && c.abertura) {
       try { const r = await gerarAbertura(cfg, t, caminho, c, pasta); extra += ' · com abertura' + (r ? ' (' + r + ')' : ''); log('Abertura gravada no começo do longo.'); }
-      catch (e) { if (parando) throw e; extra += ' · abertura FALHOU: ' + String(e.message).slice(0, 70); log(`Abertura falhou (${e.message}); o longo fica sem ela.`); }
+      catch (e) { if (parando) throw e; extra += ' · abertura FALHOU: ' + String(e.message).slice(0, 130); log(`Abertura falhou (${e.message}); o longo fica sem ela.`); }
     }
     escreverFicha(destino + '.txt', v, c, qualidade);
     log(`Pronto: ${caminho}${qualidade ? ' · ' + qualidade : ''}${extra}`);
