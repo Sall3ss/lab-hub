@@ -232,6 +232,8 @@ body {
 @keyframes disparo { from { transform: translateX(-100%); opacity: 1; } to { transform: translateX(100%); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
+.cartao h2.titulo-longo { font-size: 1.55rem; }
+
 @media (max-width: 30rem) {
   .topo h1 { font-size: 1.9rem; }
   .telemetria { width: 100%; }

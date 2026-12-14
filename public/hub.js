@@ -73,6 +73,26 @@
       '<path class="eg" d="M26 62 L12 50"/><text class="et" x="2" y="46">SLATE</text>' +
       '<path class="eg" d="M60 118 L72 112 L110 112"/><text class="et" x="80" y="109">CUT</text>' +
       '<path class="eg" d="M4 124 L4 138 M1 124 L7 124 M1 138 L7 138"/>',
+    // Barbearia: poste de barbeiro listrado, tesoura aberta e pente (14/12/2026).
+    'nova-era-barbershop':
+      '<line class="eg" x1="8" y1="140" x2="112" y2="140"/>' +
+      '<circle class="ez" cx="40" cy="9" r="2.6"/>' +
+      '<path class="el" d="M30 22 Q40 7 50 22"/><ellipse class="el" cx="40" cy="22" rx="12" ry="3"/>' +
+      '<path class="el" d="M32 25 L32 104 M48 25 L48 104"/>' +
+      '<path class="el" d="M32 32 L48 42 M32 46 L48 56 M32 60 L48 70 M32 74 L48 84 M32 88 L48 98"/>' +
+      '<path class="eg" d="M32 39 L48 49 M32 53 L48 63 M32 67 L48 77 M32 81 L48 91 M32 95 L48 104"/>' +
+      '<ellipse class="el" cx="40" cy="106" rx="12" ry="3"/><path class="el" d="M30 107 L27 117 L53 117 L50 107"/>' +
+      '<path class="eg" d="M20 25 L20 104 M17 25 L23 25 M17 104 L23 104"/><text class="et" x="6" y="68" transform="rotate(-90 14 66)">80 cm</text>' +
+      '<path class="el" d="M85 76 L73 33 L78 32 Z M85 76 L96 31 L101 33 Z"/>' +
+      '<path class="el" d="M85 76 L77 100 M85 76 L94 100"/>' +
+      '<circle class="el" cx="75" cy="107" r="7"/><circle class="el" cx="96" cy="107" r="7"/>' +
+      '<circle class="ez" cx="85" cy="76" r="1.9"/>' +
+      '<path class="el" d="M60 123 L112 123 L112 128 L60 128 Z"/>' +
+      '<path class="el" d="M64 128 V135 M68 128 V135 M72 128 V135 M76 128 V135 M80 128 V135 M84 128 V135 M88 128 V133 M92 128 V133 M96 128 V133 M100 128 V133 M104 128 V133 M108 128 V133"/>' +
+      '<path class="eg" d="M48 34 L58 20 L74 20"/><text class="et" x="58" y="17">POLE</text>' +
+      '<path class="eg" d="M99 36 L104 24 L118 24"/><text class="et" x="98" y="21">SHEAR</text>' +
+      '<path class="eg" d="M88 76 L110 70"/><text class="et" x="98" y="66">PIVÔ</text>' +
+      '<text class="et" x="76" y="148">COMB</text>',
     // Módulo genérico (cubo em perspectiva) para projeto sem desenho próprio.
     padrao:
       '<line class="eg" x1="14" y1="140" x2="106" y2="140"/>' +
@@ -127,7 +147,9 @@
       esquema(p.slug) +
       '<div class="hud-topo"><span class="sec">' + codigo(p) + '</span><span class="sep"></span>' +
       '<span class="fase fase-' + fase + '"><i></i>' + FASES[fase] + '</span></div>' +
-      '<h2><a class="cartao-link" href="' + esc(destinoDe(p)) + '">' + esc(titulo) + '</a></h2>' +
+      // Palavra de 10+ letras (ex.: BARBERSHOP) não quebra e invadiria o desenho: fonte menor.
+      '<h2' + (Math.max.apply(null, titulo.split(/\s+/).map(function (w) { return w.length; })) >= 10 ? ' class="titulo-longo"' : '') + '>' +
+      '<a class="cartao-link" href="' + esc(destinoDe(p)) + '">' + esc(titulo) + '</a></h2>' +
       '<p class="meta"><span>ID ' + esc(String(p.slug || '').toUpperCase()) + '</span>' +
       (p.criado_em ? ' · <span>INIT ' + esc(p.criado_em) + '</span>' : '') + '</p>' +
       '<span class="abrir">' + (p.endereco ? 'Abrir no endereço próprio' : 'Abrir módulo') + ' <span aria-hidden="true">▸</span></span>' +
