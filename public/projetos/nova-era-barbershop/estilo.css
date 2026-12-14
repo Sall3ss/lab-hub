@@ -173,6 +173,9 @@ body.menu-aberto .topo.no-escuro .abre-menu span { background: var(--tinta); }
 @keyframes gira { to { transform: rotate(360deg); } }
 .arco { border-radius: 999px 999px var(--raio) var(--raio); overflow: hidden; aspect-ratio: 4 / 5; background: var(--papel-2); box-shadow: 0 30px 60px -30px rgba(20, 20, 20, .45); }
 .arco img { width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+/* Foto da equipe inteira: moldura na proporcao da foto e arco mais baixo, para ninguem ficar cortado (Claude, 14/12) */
+.sobre-foto .arco { aspect-ratio: 900 / 958; border-radius: 50% 50% var(--raio) var(--raio) / 20% 20% var(--raio) var(--raio); }
+.sobre-foto .arco img { object-position: center; }
 
 /* Faixa corrida */
 .faixa { background: var(--tinta); color: var(--papel); overflow: hidden; padding: 1.1rem 0; }
