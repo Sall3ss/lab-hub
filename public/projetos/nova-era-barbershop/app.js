@@ -31,6 +31,13 @@
     });
   });
 
+  // Avisos com data (ex.: fim de ano por ordem de chegada): so aparecem entre data-de e data-ate.
+  var d = new Date();
+  var hojeTexto = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  document.querySelectorAll('[data-de][data-ate]').forEach(function (el) {
+    el.hidden = !(hojeTexto >= el.getAttribute('data-de') && hojeTexto <= el.getAttribute('data-ate'));
+  });
+
   // Horario: marca o dia de hoje.
   var hoje = document.querySelector('.horarios tr[data-dia="' + new Date().getDay() + '"]');
   if (hoje) hoje.classList.add('hoje');
@@ -58,9 +65,12 @@
   var topo = document.getElementById('topo');
   var fixo = document.querySelector('.agendar-fixo');
   var visite = document.getElementById('visite');
+  var abertura = document.getElementById('inicio');
   function aoRolar() {
     var y = window.scrollY;
     topo.classList.toggle('rolou', y > 10);
+    // topo escuro enquanto estiver por cima da abertura (que e escura)
+    topo.classList.toggle('no-escuro', abertura.getBoundingClientRect().bottom > topo.offsetHeight);
     var noFim = visite.getBoundingClientRect().top < window.innerHeight * 0.8;
     fixo.classList.toggle('mostra', y > window.innerHeight * 0.7 && !noFim);
   }
@@ -81,7 +91,7 @@
 
   // Blocos aparecem suavemente ao entrar na tela.
   if ('IntersectionObserver' in window) {
-    var alvos = document.querySelectorAll('.titulo-secao, .sobre-colunas, .cardapio-grupo, .equipe-lista li, .galeria-grade figure, .noivo-texto, .noivo-midia, .avaliacoes blockquote, .visite-cartao');
+    var alvos = document.querySelectorAll('.titulo-secao, .sobre-texto, .sobre-foto, .fachada, .cardapio-grupo, .equipe-lista li, .galeria-grade figure, .noivo-texto, .noivo-midia, .avaliacoes blockquote, .visite-cartao');
     var olho = new IntersectionObserver(function (itens) {
       itens.forEach(function (it) {
         if (it.isIntersecting) { it.target.classList.add('visivel'); olho.unobserve(it.target); }

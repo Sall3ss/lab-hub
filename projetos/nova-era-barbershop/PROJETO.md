@@ -52,6 +52,17 @@ Beta.
   **da barbearia** (12) 98287-8997, decisão do dono (o site deles usava outro número,
   (12) 98259-3721). Conferido em print no PC (1280), tablet (820) e celular (390).
 
+- 14/12 (4a rodada), pedido do dono: **abertura só da marca**. Fundo escuro na cor exata do
+  fundo do logo (#1a1a1a) com brilho vermelho e azul de letreiro aceso; logo grande no centro
+  (mix-blend-mode lighten: o fundo dele some), anel de texto girando, "NOVA ERA" gigante vazado
+  ao fundo, "American Barbershop" em neon que acende ao abrir, botões e números (2020, 50 mil+,
+  4,8 no Google). O topo fica escuro enquanto está por cima da abertura. A foto da equipe foi
+  para o "Sobre nós" (com o selo girando) e a fachada para o "Visite".
+- **Aviso de fim de ano** (confirmado pelo dono: 14 a 31/12/2026 só por ordem de chegada):
+  faixa vermelha no topo e linha no horário. Aparece e some sozinho pelas datas
+  (`data-de`/`data-ate` no HTML, conferido no `app.js`); para outro ano, trocar as datas.
+- Conferido em print no PC (1280) e no celular (390).
+
 ## Para pensar depois (anotado a pedido do dono, 14/12)
 
 1. **Agendamento próprio**, no lugar do WhatsApp. Ideia a amadurecer; nada decidido. Tem que
@@ -64,8 +75,6 @@ Beta.
    conferem pelo GPS que o cliente está na barbearia), "plano fixo" (mesmo horário toda
    semana, 4 semanas reservadas), "adicionar à tela de início" (site como app) e cliente
    lembrado no aparelho para não digitar nome e telefone de novo.
-4. O agendamento do site deles bloqueia 14 a 31/12/2026 (provável fim de ano só por ordem de
-   chegada). Se o dono confirmar, pôr um aviso no site.
 
 ## Decisões
 

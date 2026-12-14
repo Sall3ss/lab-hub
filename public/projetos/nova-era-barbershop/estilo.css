@@ -89,24 +89,81 @@ h1, h2, h3 { font-family: var(--titulo); font-weight: 900; text-transform: upper
 .titulo-secao h2 { font-size: clamp(3rem, 7vw, 5.5rem); }
 .assinatura { font-family: var(--script); color: var(--vermelho); font-size: 1.7rem; line-height: 1; margin: 0 0 .5rem; }
 
-/* Abertura */
+/* Abertura: a marca. Fundo = cor do fundo do logo (#1a1a1a), com brilho vermelho e azul
+   de letreiro aceso, "NOVA ERA" gigante vazado ao fundo e o logo no centro. */
 .abertura {
-  max-width: var(--largura); margin: 0 auto; padding: 3.5rem 1.25rem 5rem;
-  display: grid; grid-template-columns: 1.15fr 1fr; gap: 3.5rem; align-items: center;
+  position: relative; overflow: hidden; isolation: isolate;
+  background:
+    radial-gradient(ellipse 45% 55% at 18% 45%, rgba(179, 38, 30, .22), transparent 70%),
+    radial-gradient(ellipse 45% 55% at 82% 55%, rgba(46, 91, 255, .16), transparent 70%),
+    #1a1a1a;
+  color: var(--papel);
+  min-height: calc(100svh - 70px);
+  display: flex; flex-direction: column; justify-content: center;
+  padding: 3rem 1.25rem 0; margin-top: -1px;
 }
-.abertura h1 { font-size: clamp(4.2rem, 10.5vw, 8.6rem); margin: .2rem 0 1.4rem; }
-.contorno { color: transparent; -webkit-text-stroke: 2px var(--tinta); }
-.lead { font-size: 1.15rem; color: var(--tinta-2); max-width: 34rem; margin: 0 0 2rem; }
-.acoes { display: flex; flex-wrap: wrap; gap: .75rem; }
-.numeros { display: flex; gap: 2.5rem; margin: 3rem 0 0; padding-top: 1.6rem; border-top: 1px solid var(--linha); }
-.numeros div { display: flex; flex-direction: column-reverse; }
-.numeros dt { font-size: .72rem; letter-spacing: .2em; text-transform: uppercase; color: var(--cinza); }
-.numeros dd { margin: 0; font-family: var(--titulo); font-weight: 900; font-size: 2.4rem; line-height: 1; }
-.numeros dd span { color: var(--vermelho); font-size: 1.6rem; }
+.abertura::after { /* granulado leve, como o papel do logo */
+  content: ""; position: absolute; inset: 0; z-index: -1; opacity: .07; pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+.letreiro {
+  position: absolute; inset: 0; z-index: -1; display: flex; justify-content: space-between; align-items: center;
+  padding: 0 1vw; pointer-events: none;
+  font-family: var(--titulo); font-weight: 900; text-transform: uppercase; line-height: .8;
+  font-size: clamp(7rem, 24vw, 24rem); color: transparent; -webkit-text-stroke: 1.5px rgba(243, 238, 228, .1);
+}
+.abertura-centro { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.emblema { position: relative; width: min(78vw, 25rem); aspect-ratio: 1; display: grid; place-items: center; }
+.emblema h1 { margin: 0; width: 84%; }
+.emblema img {
+  width: 100%;
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 88%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, #000 88%, transparent 100%);
+  animation: entra .9s cubic-bezier(.2, .8, .2, 1) both;
+  mix-blend-mode: lighten; /* o fundo escuro do logo some e fica so o desenho */
+}
+@keyframes entra { from { opacity: 0; transform: scale(.92); } }
+.anel { position: absolute; inset: 0; width: 100%; height: 100%; animation: gira 40s linear infinite; }
+.anel circle { fill: none; stroke: rgba(243, 238, 228, .18); stroke-width: 1; }
+.anel circle + circle { stroke-dasharray: 2 6; }
+.anel text { fill: rgba(243, 238, 228, .75); font: 700 13px var(--texto); letter-spacing: .32em; }
+.neon {
+  font-family: var(--script); font-size: clamp(2.4rem, 6vw, 3.6rem); line-height: 1; margin: .4rem 0 .6rem;
+  color: #ffd9d4;
+  text-shadow: 0 0 4px #fff, 0 0 12px #ff4d3d, 0 0 28px #e0261b, 0 0 52px #b3261e;
+  animation: acende 2.4s ease-out .4s both;
+}
+@keyframes acende {
+  0%, 8%, 14%, 22% { opacity: .15; text-shadow: none; }
+  6%, 12%, 18%, 100% { opacity: 1; }
+}
+.abertura-lead { color: #cfc8bb; font-size: 1.1rem; margin: 0 0 1.8rem; }
+.abertura .acoes { justify-content: center; }
+.abertura .numeros {
+  display: flex; justify-content: center; gap: clamp(1.5rem, 6vw, 5rem);
+  margin: 3rem -1.25rem 0; padding: 1.4rem 1.25rem; border-top: 1px solid rgba(243, 238, 228, .12);
+  background: rgba(0, 0, 0, .25);
+}
+.numeros div { display: flex; flex-direction: column-reverse; align-items: center; }
+.numeros dt { font-size: .7rem; letter-spacing: .2em; text-transform: uppercase; color: #a39b8e; }
+.numeros dt a { color: inherit; text-decoration: none; border-bottom: 1px solid rgba(243, 238, 228, .25); }
+.numeros dt a:hover { color: #fff; }
+.numeros dd { margin: 0; font-family: var(--titulo); font-weight: 900; font-size: 2.2rem; line-height: 1; }
+.numeros dd span { color: #ff5a4e; font-size: 1.5rem; }
 
-.abertura-foto { position: relative; margin: 0; }
-.arco { border-radius: 999px 999px var(--raio) var(--raio); overflow: hidden; aspect-ratio: 4 / 5; background: var(--papel-2); box-shadow: 0 30px 60px -30px rgba(20, 20, 20, .45); }
-.arco img { width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+/* Topo por cima da abertura escura */
+.topo.no-escuro { background: #1a1a1a; color: var(--papel); }
+.topo.no-escuro .marca small { color: #a39b8e; }
+.topo.no-escuro .botao-pequeno { background: var(--papel); color: var(--tinta); border-color: var(--papel); }
+.topo.no-escuro .botao-pequeno:hover { background: var(--vermelho); color: #fff; border-color: var(--vermelho); }
+.topo.no-escuro .abre-menu span { background: var(--papel); }
+body.menu-aberto .topo.no-escuro { background: var(--papel); color: var(--tinta); }
+body.menu-aberto .topo.no-escuro .abre-menu span { background: var(--tinta); }
+
+/* Aviso de fim de ano */
+.aviso { margin: 0; padding: .7rem 1.25rem; padding-top: calc(.7rem + 6px); background: var(--vermelho); color: #fff; text-align: center; font-size: .92rem; }
+
+/* Selo girando (agora na foto da equipe, no Sobre) */
 .selo { position: absolute; left: -2.2rem; bottom: 2rem; width: 9rem; height: 9rem; animation: gira 22s linear infinite; }
 .selo circle { fill: var(--tinta); }
 .selo text { fill: var(--papel); font: 700 15.5px var(--texto); letter-spacing: .18em; }
@@ -114,6 +171,8 @@ h1, h2, h3 { font-family: var(--titulo); font-weight: 900; text-transform: upper
 .selo-poste rect { fill: var(--papel); }
 .selo-poste path { stroke: var(--vermelho); stroke-width: 4; fill: none; }
 @keyframes gira { to { transform: rotate(360deg); } }
+.arco { border-radius: 999px 999px var(--raio) var(--raio); overflow: hidden; aspect-ratio: 4 / 5; background: var(--papel-2); box-shadow: 0 30px 60px -30px rgba(20, 20, 20, .45); }
+.arco img { width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
 
 /* Faixa corrida */
 .faixa { background: var(--tinta); color: var(--papel); overflow: hidden; padding: 1.1rem 0; }
@@ -122,11 +181,12 @@ h1, h2, h3 { font-family: var(--titulo); font-weight: 900; text-transform: upper
 .faixa span::after { content: "✂"; color: var(--vermelho); font-size: 1.1rem; }
 @keyframes corre { to { transform: translateX(-50%); } }
 
-/* Sobre */
-.sobre-colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: start; }
-.destaque { font-size: clamp(1.4rem, 2.6vw, 1.9rem); line-height: 1.35; font-weight: 500; margin: 0; }
+/* Sobre: texto + foto da equipe */
+.sobre-grade { display: grid; grid-template-columns: 1.1fr 1fr; gap: 4rem; align-items: center; }
+.sobre-foto { position: relative; margin: 0; }
+.destaque { font-size: clamp(1.4rem, 2.6vw, 1.8rem); line-height: 1.35; font-weight: 500; margin: 0 0 1.5rem; }
 .destaque strong { color: var(--vermelho); }
-.sobre-colunas p { margin-top: 0; color: var(--tinta-2); }
+.sobre-texto > p:not(.destaque) { color: var(--tinta-2); margin: 0 0 1rem; max-width: 34rem; }
 
 /* Servicos: quadro de precos */
 .servicos { background: var(--tinta); color: var(--papel); max-width: none; }
@@ -211,10 +271,10 @@ h1, h2, h3 { font-family: var(--titulo); font-weight: 900; text-transform: upper
 
 /* Celular e tablet */
 @media (max-width: 900px) {
-  .abertura { grid-template-columns: 1fr; gap: 2.5rem; padding-top: 2rem; }
-  .abertura-foto { max-width: 26rem; margin: 0 auto; width: 100%; }
+  .sobre-foto { max-width: 26rem; margin: 0 auto; width: 100%; }
   .selo { left: -.5rem; width: 7rem; height: 7rem; }
-  .sobre-colunas, .cardapio, .visite-cartao { grid-template-columns: 1fr; }
+  .sobre-grade, .cardapio, .visite-cartao { grid-template-columns: 1fr; }
+  .sobre-grade { gap: 3rem; }
   .equipe-lista { grid-template-columns: repeat(2, 1fr); }
   .avaliacoes-lista { grid-template-columns: 1fr 1fr; }
   .av-grande { grid-column: span 2; grid-row: auto; }
@@ -238,8 +298,13 @@ h1, h2, h3 { font-family: var(--titulo); font-weight: 900; text-transform: upper
   body.menu-aberto .abre-menu span:first-child { transform: translateY(4px) rotate(45deg); }
   body.menu-aberto .abre-menu span:last-child { transform: translateY(-4px) rotate(-45deg); }
   .secao { padding: 4.5rem 1.25rem; }
-  .numeros { gap: 1.5rem; }
-  .numeros dd { font-size: 1.9rem; }
+  .topo.no-escuro { background: #1a1a1a; }
+  body.menu-aberto .topo.no-escuro { background: var(--papel); }
+  .abertura { min-height: auto; padding-top: 2.5rem; }
+  .letreiro { flex-direction: column; justify-content: center; gap: 2rem; font-size: 38vw; }
+  .abertura .acoes { flex-direction: column; flex-wrap: nowrap; align-items: stretch; width: 100%; max-width: 20rem; }
+  .abertura .acoes .botao { justify-content: center; width: 100%; }
+  .numeros dd { font-size: 1.8rem; }
   .avaliacoes-lista { grid-template-columns: 1fr; }
   .av-grande { grid-column: auto; }
   .cardapio li { grid-template-columns: auto 1fr auto; }
@@ -259,12 +324,11 @@ h1, h2, h3 { font-family: var(--titulo); font-weight: 900; text-transform: upper
   *, *::before, *::after { animation: none !important; transition: none !important; }
   html { scroll-behavior: auto; }
   .surge { opacity: 1; transform: none; }
+  .neon { opacity: 1; }
 }
 
 /* 14/12 (2a rodada): fotos reais do site novo da barbearia e nota do Google */
-.numeros dt a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--linha); }
-.numeros dt a:hover { color: var(--vermelho); border-color: var(--vermelho); }
-.fachada { margin: 3.5rem 0 0; }
+.fachada { margin: 0 0 1.5rem; }
 .fachada img { width: 100%; aspect-ratio: 21 / 9; object-fit: cover; object-position: center 35%; border-radius: var(--raio); }
 .fachada figcaption { font-size: .88rem; color: var(--cinza); margin-top: .7rem; }
 .nota-google { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .4rem .8rem; margin-top: 1.4rem; text-decoration: none; padding: .6rem 1.1rem; border: 1px solid var(--linha); border-radius: 999px; background: #fbf8f2; transition: border-color .2s; }
