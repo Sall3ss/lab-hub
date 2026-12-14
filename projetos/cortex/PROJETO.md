@@ -1180,3 +1180,13 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   "trecho 3 de 6 · cota diária do Gemini acabou, volta ~05:02". Agente **3.12.2**: essa espera não
   conta nas 8 h (confere a cada 30 min). Limite por minuto e Groq seguem como antes (a Groq manda o
   tempo certo no `retry-after`). Testado local com Gemini falso devolvendo 429 diário.
+- 14/12 (2): **texto parado em "limite da Groq: retoma em 30 min (parte 1/6)" por horas** (print do
+  dono; o "3/6" da conversa anterior provavelmente era isto, e não o roteiro). A parte de áudio tem
+  30 min e só passava quando sobravam 30 min livres na cota de áudio da Groq grátis (8 h/dia, 2 h/hora);
+  as legendas dos Shorts, feitas na espera, gastavam a sobra antes. Agente **3.12.3**: depois do 1º
+  limite, o resto vai em pedaços de 10 min (`sub`/`mais` na rota `audio`; só o 1º pedaço da parte 0
+  limpa o texto e só o último pedaço da última parte fecha). Pedaço com `reserva=1` e a Groq mandando
+  esperar 10 min ou mais: o painel transcreve pelo Gemini (`transcreverGemini`, frases com tempo; o
+  roteiro lê em blocos de 10 s, então serve; a legenda dos Shorts continua Whisper). O aviso agora diz
+  o motivo da Groq (`limiteGroq`: "Groq: áudio do dia esgotado (7h55 de 8h00)"). Testado local com Groq
+  e Gemini falsos.

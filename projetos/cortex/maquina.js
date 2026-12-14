@@ -27,7 +27,7 @@
 // Autoria: Claude (Opus 5.5), Lab Hub, 14/11/2026.
 
 import { db } from '../../lib/db.js';
-import { passoRoteiro, perfilDoVideo } from './roteiro.js';
+import { passoRoteiro, perfilDoVideo, perguntar } from './roteiro.js';
 import { elencoDoVideo } from './elenco.js';
 import { marcasDoVideo, presentesDe, creditos, textoTela } from './shorts.js';
 import { separarVozes, telasDeAviso } from './vozes.js';
@@ -37,7 +37,7 @@ import { textosYoutube, configYoutube, modeloDoTipo, pcDoArquivo, sonsParaPc, LU
 import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from './correcoes.js';
 import { colarNaFala, separarPartes } from './fala.js';
 
-export const AGENTE_VERSAO = '3.12.2';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
+export const AGENTE_VERSAO = '3.12.3';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
 // 22/11 (dono: "bem devagar da Entrada até o Roteiro IA"): a fila do PC era por ordem de
 // chegada, então um vídeo novo esperava TODOS os downloads aprovados antes (cada curto hoje é
 // download + legenda + vertical + logo), e o roteiro voltava para o fim da fila depois do texto.
@@ -414,10 +414,24 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
       const audio = await request.arrayBuffer();
       if (!audio.byteLength) return json({ erro: 'áudio vazio' }, 400);
       if (audio.byteLength > MAX_AUDIO) return json({ erro: 'parte de áudio maior que 24 MB', definitivo: true }, 413);
-      const r = await transcreverGroq(env, audio, request.headers.get('content-type') || 'audio/ogg');
-      if (r.erro) return json({ erro: r.erro, esperar_s: r.esperar_s, definitivo: !!r.definitivo }, r.status || 502);
-      segmentos = r.segmentos.map((s) => ({ i: s.i + inicio, f: s.f + inicio, t: s.t }));
-      fonte = 'whisper';
+      const tipoAudio = request.headers.get('content-type') || 'audio/ogg';
+      const r = await transcreverGroq(env, audio, tipoAudio);
+      // 14/12: Groq mandou esperar 10 min ou mais e o PC mandou um pedaço pequeno (reserva=1, agente
+      // 3.12.3): o Gemini transcreve no lugar, para o vídeo não ficar horas parado na mesma parte.
+      const dur = Number(url.searchParams.get('dur')) || 0;
+      if (r.status === 429 && r.esperar_s >= 600 && url.searchParams.get('reserva') === '1' && env.GEMINI_API_KEY && dur > 0 && dur <= 760) {
+        try {
+          segmentos = (await transcreverGemini(env, audio, tipoAudio, dur)).map((s) => ({ i: s.i + inicio, f: s.f + inicio, t: s.t }));
+          fonte = 'gemini';
+        } catch (e) {
+          const esp = Math.min(r.esperar_s, Number(e.esperar_s) || r.esperar_s);
+          return json({ erro: r.erro, esperar_s: esp, motivo: (r.motivo || 'limite da Groq') + (e.esperar_s ? ' e Gemini' : '') }, 429);
+        }
+      } else if (r.erro) return json({ erro: r.erro, esperar_s: r.esperar_s, motivo: r.motivo, definitivo: !!r.definitivo }, r.status || 502);
+      else {
+        segmentos = r.segmentos.map((s) => ({ i: s.i + inicio, f: s.f + inicio, t: s.t }));
+        fonte = 'whisper';
+      }
     }
 
     // 27/11: correções de nomes do canal ("GT6" -> "GTA 6") já no texto que a IA vai ler.
@@ -428,7 +442,11 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
     // 18/11: "Puxar o resto" (continuar_de_s): o texto antigo fica; sai so o que vier dali em diante.
     const vid = await db(env).first('SELECT continuar_de_s FROM cortex_videos WHERE id = ?', tarefa.video_id);
     const cont = vid ? vid.continuar_de_s : null;
-    if (parte === 0) {
+    // 14/12 (agente 3.12.3): a parte pode ir em pedaços; só o 1º pedaço da parte 0 limpa o texto
+    // antigo, e só o último pedaço da última parte fecha o texto.
+    const sub = Math.max(0, Number(url.searchParams.get('sub')) || 0);
+    const mais = url.searchParams.get('mais') === '1';
+    if (parte === 0 && sub === 0) {
       if (cont !== null) lotes.push(['DELETE FROM cortex_transcricao WHERE video_id = ? AND inicio_s >= ?', [tarefa.video_id, cont]]);
       else lotes.push(['DELETE FROM cortex_transcricao WHERE video_id = ?', [tarefa.video_id]]);
       lotes.push(["UPDATE cortex_videos SET etapa = 'transcricao', atualizado_em = ? WHERE id = ? AND etapa = 'entrada'", [iso, tarefa.video_id]]);
@@ -441,7 +459,7 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
         fatia.flatMap((b) => [tarefa.video_id, b.i, b.f, b.t]),
       ]);
     }
-    const ultima = parte >= total - 1;
+    const ultima = parte >= total - 1 && !mais;
     if (ultima) {
       // A IA le a partir de roteiro_de_s: no "Puxar o resto", so a parte nova (cortes antigos ficam).
       lotes.push(["UPDATE cortex_videos SET etapa = 'roteiro', fonte_texto = ?, roteiro_de_s = ?, continuar_de_s = NULL, erro = NULL, atualizado_em = ? WHERE id = ?",
@@ -455,7 +473,7 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
     } else {
       const prazo = new Date(agora.getTime() + PRAZO_MIN.texto * 60000).toISOString();
       lotes.push(['UPDATE cortex_tarefas SET pega_ate = ?, progresso = ?, atualizada_em = ? WHERE id = ?',
-        [prazo, `transcrevendo ${parte + 1}/${total}`, iso, tarefa.id]]);
+        [prazo, `transcrevendo ${parte + 1}/${total}${mais || sub ? ` (pedaço ${sub + 1}${fonte === 'gemini' ? ', pelo Gemini' : ''})` : ''}`, iso, tarefa.id]]);
     }
     await db(env).batch(lotes);
     return json({ ok: true, blocos: blocos.length, concluido: ultima });
@@ -834,6 +852,41 @@ function nomesDoContexto(ctx) {
   return out.join(', ').slice(0, 160);
 }
 
+// 14/12: "Rate limit reached for model `whisper-large-v3-turbo` ... on seconds of audio per day (ASD):
+// Limit 28800, Used 28100, Requested 1800. Please try again in 23m20s." -> motivo curto + espera.
+export function limiteGroq(txt) {
+  let msg = '';
+  try { msg = String((JSON.parse(txt).error || {}).message || ''); } catch { msg = String(txt || ''); }
+  const h = (n) => { n = Math.round(n / 60); return n >= 60 ? `${Math.floor(n / 60)}h${String(n % 60).padStart(2, '0')}` : `${n} min`; };
+  const t = msg.match(/try again in\s*((?:[\d.]+h)?(?:[\d.]+m(?!s))?(?:[\d.]+s)?)/i);
+  let esperar_s = 0;
+  if (t) for (const [, n, u] of t[1].matchAll(/([\d.]+)([hms])/g)) esperar_s += Number(n) * ({ h: 3600, m: 60, s: 1 })[u];
+  const u = msg.match(/Used\s*(\d+)/i), l = msg.match(/Limit\s*(\d+)/i);
+  const uso = u && l ? ` (${h(Number(u[1]))} de ${h(Number(l[1]))})` : '';
+  const motivo = /\(ASD\)|audio per day/i.test(msg) ? 'Groq: áudio do dia esgotado' + uso
+    : /\(ASH\)|audio per hour/i.test(msg) ? 'Groq: áudio da hora esgotado' + uso
+    : /\(RPD\)|requests per day/i.test(msg) ? 'Groq: pedidos do dia esgotados'
+    : 'limite da Groq';
+  return { motivo, esperar_s: Math.ceil(esperar_s) };
+}
+
+// 14/12: reserva quando a Groq manda esperar muito: o Gemini (grátis) ouve o pedaço (até ~12 min)
+// e devolve as frases com tempo. Menos preciso no tempo que o Whisper, mas o roteiro lê em blocos
+// de ~10 s, então serve; a legenda dos Shorts continua sendo do Whisper (outra etapa).
+const ESQ_FALAS = { type: 'object', properties: { segmentos: { type: 'array', items: { type: 'object',
+  properties: { i: { type: 'number' }, f: { type: 'number' }, t: { type: 'string' } }, required: ['i', 'f', 't'] } } }, required: ['segmentos'] };
+function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+export async function transcreverGemini(env, audio, tipo, dur) {
+  const { dados } = await perguntar(env,
+    `Transcreva o áudio (trecho de live, ${Math.round(dur || 600)} s). Uma entrada por frase falada, até ~10 s cada, ` +
+    'com "i" e "f" = segundos desde o início DESTE áudio e "t" = o que foi dito, em português do Brasil, como foi falado ' +
+    '(gírias e palavrões inclusive). Não invente fala: música, barulho de jogo ou silêncio ficam de fora. Áudio sem fala = lista vazia.',
+    ESQ_FALAS, { sistema: 'Você é um transcritor fiel de áudio de lives. Responde só o JSON pedido.', partes: [{ tipo, base64: b64(new Uint8Array(audio)) }] });
+  const max = Number(dur) || 900;
+  return (dados.segmentos || []).map((x) => ({ i: Math.min(Math.max(0, Number(x.i) || 0), max), f: Math.min(Math.max(0, Number(x.f) || 0), max + 5), t: String(x.t || '') }))
+    .filter((x) => x.t.trim() && x.f >= x.i);
+}
+
 async function transcreverGroq(env, audio, tipo, opc = {}) {
   const pedir = (comPalavras) => {
     const form = new FormData();
@@ -861,7 +914,11 @@ async function transcreverGroq(env, audio, tipo, opc = {}) {
     return { erro: 'Groq fora do ar (rede). O PC tenta de novo.', status: 502 };
   }
   if (r.status === 429) {
-    return { erro: 'Limite da Groq atingido; o PC espera e tenta de novo.', status: 429, esperar_s: Number(r.headers.get('retry-after')) || 120 };
+    // 14/12: a mensagem da Groq diz QUAL limite (áudio por hora/dia, pedidos) e quanto falta; vai ao painel.
+    const txt = await r.text().catch(() => '');
+    const lim = limiteGroq(txt);
+    const esperar = Math.max(Number(r.headers.get('retry-after')) || 0, lim.esperar_s || 0) || 120;
+    return { erro: 'Limite da Groq atingido; o PC espera e tenta de novo.', status: 429, esperar_s: esperar, motivo: lim.motivo };
   }
   if (!r.ok) {
     const txt = (await r.text().catch(() => '')).slice(0, 200);

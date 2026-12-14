@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const VERSAO = '3.12.2';
+const VERSAO = '3.12.3';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ARQ_CONFIG = join(AQUI, 'config.json');
 const ARQ_LOG = join(AQUI, 'agente.log');
@@ -308,33 +308,43 @@ async function tarefaTexto(cfg, t, pasta) {
   iniciarSinais(join(pasta, arq), ateEf || de + dur);   // 3.1.0: o volume sai do próprio áudio (sem baixar de novo)
   // (- 5 s: um resto de meio segundo no fim não vira uma parte quase vazia para a Groq)
   const total = Math.max(1, Math.ceil((dur - 5) / PARTE_AUDIO_S));
+  // 3.12.3 (14/12): depois do 1º "limite da Groq", o resto vai em pedaços de 10 min. Uma parte de 30 min
+  // só passava quando sobravam 30 min livres na cota da Groq (as legendas gastavam antes) e ficava
+  // horas na mesma parte. Pedaço pequeno cabe na sobra, e com espera longa o painel usa o Gemini.
+  let pedaco = PARTE_AUDIO_S;
   for (let i = 0; i < total; i++) {
     const local = i * PARTE_AUDIO_S;
-    const inicio = de + local;
-    const parte = join(pasta, `parte_${i}.ogg`);
-    await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(local), '-t', String(PARTE_AUDIO_S),
-      '-i', join(pasta, arq), '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libopus', '-b:a', '24k', parte]);
-    const dados = readFileSync(parte);
-    log(`Transcrevendo parte ${i + 1}/${total} (${(dados.length / 1048576).toFixed(1)} MB)…`);
+    const durParte = i === total - 1 ? Math.max(1, dur - local) : PARTE_AUDIO_S;
     if (i === total - 1) await esperarSinais();   // os picos chegam antes do texto terminar
-    // Limite do plano grátis da Groq (horas de áudio por hora/dia): espera o tempo que ela
-    // pede e manda de novo a MESMA parte, sem recomeçar a live. Desiste só depois de 8 h.
-    let esperado = 0;
-    for (;;) {
+    let pos = 0, sub = 0, esperado = 0;
+    while (pos < durParte - 1) {
+      const len = Math.min(pedaco, durParte - pos);
+      const parte = join(pasta, `parte_${i}_${sub}.ogg`);
+      await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(local + pos), '-t', String(len),
+        '-i', join(pasta, arq), '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libopus', '-b:a', '24k', parte]);
+      const dados = readFileSync(parte);
+      const mais = pos + len < durParte - 1;
+      log(`Transcrevendo parte ${i + 1}/${total}${len < PARTE_AUDIO_S || sub ? `, pedaço ${sub + 1} (${tc(pos)}-${tc(pos + len)})` : ''} (${(dados.length / 1048576).toFixed(1)} MB)…`);
       try {
-        await painel(cfg, `/tarefas/${t.id}/audio?parte=${i}&total=${total}&inicio=${inicio}`, { bruto: dados, tipo: 'audio/ogg' });
-        break;
+        await painel(cfg, `/tarefas/${t.id}/audio?parte=${i}&total=${total}&inicio=${de + local + pos}&sub=${sub}&mais=${mais ? 1 : 0}&dur=${Math.round(len)}${len <= 760 ? '&reserva=1' : ''}`,
+          { bruto: dados, tipo: 'audio/ogg' });
       } catch (e) {
+        // Limite (horas de áudio por hora/dia): espera o que a Groq pede e manda de novo o MESMO
+        // pedaço, sem recomeçar a live. Desiste só depois de 8 h na mesma parte.
         if (e.status !== 429 || esperado > 8 * 3600) throw e;
+        try { unlinkSync(parte); } catch { /* */ }
+        if (pedaco > 600) { pedaco = 600; log('Groq no limite: sigo em pedaços de 10 min.'); continue; }   // tenta já, menor
         const s = Math.min(Math.max(Number(e.dados.esperar_s) || 120, 30), 1800);
         esperado += s;
-        const aviso = `limite da Groq: retoma em ${Math.ceil(s / 60)} min (parte ${i + 1}/${total})`;
+        const aviso = `${e.dados.motivo || 'limite da Groq'}: retoma em ${Math.ceil(s / 60)} min (parte ${i + 1}/${total})`;
         log(aviso[0].toUpperCase() + aviso.slice(1) + '.');
         await painel(cfg, `/tarefas/${t.id}/prorrogar`, { corpo: { progresso: aviso } }).catch(() => {});
         await aproveitarEspera(cfg, s * 1000);
+        continue;
       }
+      try { unlinkSync(parte); } catch { /* */ }
+      pos += len; sub++; esperado = 0;
     }
-    unlinkSync(parte);
   }
   log('Áudio transcrito. O vídeo segue para o roteiro.');
 }
