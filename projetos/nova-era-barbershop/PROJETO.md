@@ -22,6 +22,7 @@ Beta.
 | Servidor (rotas `/api/p/nova-era-barbershop/...`) | `projetos/nova-era-barbershop/api.js` |
 | Tabelas | prefixo `nova_era_barbershop_`, migrations `migrations/NNNN_nova_era_barbershop_*.sql` |
 | Esta ficha | `projetos/nova-era-barbershop/PROJETO.md` |
+| Material da barbearia (logo, fotos e vídeos originais, preços e contatos conferidos) | `_arquivos/Nova Era/` (fora do repo; ver `LEIA.md` lá) |
 
 ## Estado
 
