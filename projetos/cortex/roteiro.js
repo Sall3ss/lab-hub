@@ -369,7 +369,7 @@ const ESQ_TRECHO = {
 const ESQ_LONGOS = { type: 'OBJECT', properties: { longos: { type: 'ARRAY', items: CORTE } }, required: ['longos'] };
 
 export class ErroRoteiro extends Error {
-  constructor(msg, { esperar_s, definitivo, aviso } = {}) { super(msg); this.esperar_s = esperar_s; this.definitivo = definitivo; this.aviso = aviso; }
+  constructor(msg, { esperar_s, definitivo, aviso, diario } = {}) { super(msg); this.esperar_s = esperar_s; this.definitivo = definitivo; this.aviso = aviso; this.diario = diario; }
 }
 
 // Faz o proximo passo do roteiro deste video. Devolve { concluido, progresso }.
@@ -1155,7 +1155,9 @@ export async function perguntar(env, pedido, esquema, opc = {}) {
   ];
   // 18/11: "ocupado" = falha passageira do Google (503 alta demanda, 500/502/504, rede, demora).
   // Antes contava como falha e, depois de 3, o video parava com erro; agora o PC espera e repete.
-  let esperar = 0, ultimoErro = '', ocupado = false;
+  // 14/12: 429 de cota DIÁRIA (o Google manda "tente em 40 s" mesmo assim) espera até a virada
+  // da cota; o PC repetia a cada minuto por horas e o roteiro parava no mesmo trecho.
+  let esperar = 0, ultimoErro = '', ocupado = false, soDiario = true;
   for (const modelo of modelos) {
     for (let c = 0; c < configs.length; c++) {
       const corpo = {
@@ -1194,15 +1196,46 @@ export async function perguntar(env, pedido, esquema, opc = {}) {
       const msg = String((j.error && j.error.message) || r.status).slice(0, 160);
       if (r.status === 400 && c < configs.length - 1) continue;          // tenta a config mais simples
       if (r.status === 401 || r.status === 403) throw new ErroRoteiro('O Google recusou a chave GEMINI_API_KEY. Confira no Cloudflare.', { definitivo: true });
-      if (r.status === 429) { esperar = Math.max(esperar, atrasoPedido(j) || 60); ultimoErro = `${modelo}: limite do plano grátis`; break; }
+      if (r.status === 429) {
+        const dia = cotaDiaria(j);
+        if (!dia) soDiario = false;
+        esperar = Math.max(esperar, atrasoPedido(j) || 60);
+        ultimoErro = `${modelo}: ${dia ? 'cota diária' : 'limite'} do plano grátis`;
+        break;
+      }
       if ([500, 502, 503, 504].includes(r.status)) ocupado = true;
       ultimoErro = `${modelo}: ${r.status} ${msg}`;
       break;
     }
   }
+  if (esperar && soDiario) {
+    const s = segAteViradaGemini();
+    throw new ErroRoteiro(`A cota diária do Gemini grátis acabou nos dois modelos; volta por volta das ${horaBrasilia(s)}.`,
+      { esperar_s: s, aviso: `cota diária do Gemini acabou, volta ~${horaBrasilia(s)}`, diario: true });
+  }
   if (esperar) throw new ErroRoteiro('Limite do plano grátis do Gemini; o PC espera e tenta de novo.', { esperar_s: esperar, aviso: 'limite do Gemini grátis' });
   if (ocupado) throw new ErroRoteiro('Gemini sobrecarregado agora (' + ultimoErro.slice(0, 120) + '); o PC espera e tenta de novo.', { esperar_s: 90, aviso: 'Gemini sobrecarregado' });
   throw new ErroRoteiro('Gemini não respondeu: ' + ultimoErro);
+}
+
+// 14/12: o 429 diz qual cota estourou (QuotaFailure.violations[].quotaId), ex.:
+// "GenerateRequestsPerDayPerProjectPerModel-FreeTier". Só é diária se TODAS as violações forem.
+export function cotaDiaria(j) {
+  const v = ((j.error || {}).details || []).filter((d) => String(d['@type'] || '').includes('QuotaFailure'))
+    .flatMap((d) => d.violations || []).map((x) => String(x.quotaId || x.quotaMetric || ''));
+  return v.length > 0 && v.every((q) => /PerDay/i.test(q));
+}
+// A cota diária do Gemini vira à meia-noite do Pacífico (05:00 de Brasília no horário de inverno
+// de lá). Segundos até a virada + 2 min de folga.
+export function segAteViradaGemini(agora = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour12: false,
+    hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(agora).map((x) => [x.type, x.value]));
+  const passou = (Number(p.hour) % 24) * 3600 + Number(p.minute) * 60 + Number(p.second);
+  return 86400 - passou + 120;
+}
+export function horaBrasilia(s, agora = new Date()) {
+  return new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
+    .format(new Date(agora.getTime() + s * 1000));
 }
 
 function atrasoPedido(j) {

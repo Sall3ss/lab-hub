@@ -1171,3 +1171,12 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   vídeo). Reproduzido aqui com vídeo de 200 s e áudio de 201 s: a 3.12.0 falhava igual ao dono; a
   3.12.1 passa e a marca aparece no tempo certo. Abertura e "sem sinal" já comparavam arquivo com
   arquivo (sem esse defeito).
+- 14/12: **roteiro parado em "trecho 3 de 6" esperando o limite** (relato do dono). Causa: quando a
+  cota DIÁRIA do Gemini grátis acaba nos dois modelos, o Google responde 429 com "tente em ~40 s";
+  o PC repetia a cada minuto por até 8 h (nunca passava) e o aviso no painel trocava "trecho 3 de 6"
+  por "limite do Gemini grátis: retoma em 1 min", parecendo travado. Agora `perguntar` lê o
+  `QuotaFailure.quotaId` (PerDay) e, se for cota diária nos dois modelos, devolve `diario` e a espera
+  até a virada (meia-noite do Pacífico = ~05:02 de Brasília); o aviso fica
+  "trecho 3 de 6 · cota diária do Gemini acabou, volta ~05:02". Agente **3.12.2**: essa espera não
+  conta nas 8 h (confere a cada 30 min). Limite por minuto e Groq seguem como antes (a Groq manda o
+  tempo certo no `retry-after`). Testado local com Gemini falso devolvendo 429 diário.

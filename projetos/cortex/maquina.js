@@ -37,7 +37,7 @@ import { textosYoutube, configYoutube, modeloDoTipo, pcDoArquivo, sonsParaPc, LU
 import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from './correcoes.js';
 import { colarNaFala, separarPartes } from './fala.js';
 
-export const AGENTE_VERSAO = '3.12.1';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
+export const AGENTE_VERSAO = '3.12.2';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
 // 22/11 (dono: "bem devagar da Entrada até o Roteiro IA"): a fila do PC era por ordem de
 // chegada, então um vídeo novo esperava TODOS os downloads aprovados antes (cada curto hoje é
 // download + legenda + vertical + logo), e o roteiro voltava para o fim da fila depois do texto.
@@ -473,7 +473,12 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
     const trabalho = (async () => {
       let res;
       try { res = { ok: true, ...(await passoRoteiro(env, tarefa)) }; }
-      catch (e) { res = { erro: String(e.message || e).slice(0, 300), esperar_s: e.esperar_s, aviso: e.aviso, definitivo: !!e.definitivo }; }
+      catch (e) {
+        res = { erro: String(e.message || e).slice(0, 300), esperar_s: e.esperar_s, aviso: e.aviso, diario: !!e.diario, definitivo: !!e.definitivo };
+        // 14/12: o aviso da espera carrega o passo ("trecho 3 de 6"), senão o painel só mostrava o limite
+        const passo = /trecho \d+ de \d+|escolhendo os cortes longos|gancho e título dos longos/.exec(tarefa.progresso || '');
+        if (e.esperar_s && passo && res.aviso) res.aviso = passo[0] + ' · ' + res.aviso;
+      }
       clearInterval(bate);
       try { await w.write(enc.encode(JSON.stringify(res))); await w.close(); } catch { /* o PC desligou no meio */ }
     })();
