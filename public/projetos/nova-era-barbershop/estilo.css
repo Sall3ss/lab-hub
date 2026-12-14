@@ -260,3 +260,15 @@ h1, h2, h3 { font-family: var(--titulo); font-weight: 900; text-transform: upper
   html { scroll-behavior: auto; }
   .surge { opacity: 1; transform: none; }
 }
+
+/* 14/12 (2a rodada): fotos reais do site novo da barbearia e nota do Google */
+.numeros dt a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--linha); }
+.numeros dt a:hover { color: var(--vermelho); border-color: var(--vermelho); }
+.fachada { margin: 3.5rem 0 0; }
+.fachada img { width: 100%; aspect-ratio: 21 / 9; object-fit: cover; object-position: center 35%; border-radius: var(--raio); }
+.fachada figcaption { font-size: .88rem; color: var(--cinza); margin-top: .7rem; }
+.nota-google { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .4rem .8rem; margin-top: 1.4rem; text-decoration: none; padding: .6rem 1.1rem; border: 1px solid var(--linha); border-radius: 999px; background: #fbf8f2; transition: border-color .2s; }
+.nota-google:hover { border-color: var(--vermelho); }
+.nota-google strong { font-family: var(--titulo); font-weight: 900; font-size: 1.6rem; line-height: 1; }
+.nota-google span:last-child { font-size: .88rem; font-weight: 500; }
+@media (max-width: 760px) { .fachada img { aspect-ratio: 4 / 3; } }

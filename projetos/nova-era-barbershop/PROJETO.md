@@ -37,6 +37,15 @@ Beta.
 - Imagens convertidas para webp em `public/projetos/nova-era-barbershop/img/` (~500 KB no
   total; o site atual carrega ~13 MB, quase tudo no vídeo da abertura).
 
+- 14/12 (2a rodada): endereço no formato do dono ("Av. Frei Pacífico Wagner, 1035 - Sala 3 -
+  Centro, Caraguatatuba - SP, 11660-280"), também no link "Como chegar". Revisado o site mais
+  novo da barbearia (https://nova-era.up.railway.app): entraram as **fotos reais** dele
+  (equipe na abertura, fachada no "Sobre", galeria com fade, vapor, barba e o salão), o texto
+  novo do "Sobre" (cinco barbeiros) e a **nota do Google: 4,8 com 159 avaliações** (lida em
+  14/12 na API do site deles; é cópia, não atualiza sozinha), com link para as avaliações.
+  `toalha.webp` e `cadeira.webp` (fotos de banco antigas) removidas com autorização do dono
+  (14/12). Conferido em print no PC (1280) e no celular (390).
+
 ## Para pensar depois (anotado a pedido do dono, 14/12)
 
 1. **Agendamento próprio**, no lugar do WhatsApp. Ideia a amadurecer; nada decidido. Tem que
@@ -44,6 +53,18 @@ Beta.
    pessoa, no Railway) fica de fora.
 2. **Manter as fotos atualizadas** (galeria e equipe) sem depender de mexer no código: criar
    um jeito para isso quando o site estiver mais adiantado.
+3. **Ideias do sistema da barbearia** (visto em https://nova-era.up.railway.app, 14/12) para
+   quando pensar no agendamento próprio: fila presencial do sábado entrando pelo celular (eles
+   conferem pelo GPS que o cliente está na barbearia), "plano fixo" (mesmo horário toda
+   semana, 4 semanas reservadas), "adicionar à tela de início" (site como app) e cliente
+   lembrado no aparelho para não digitar nome e telefone de novo.
+4. **Dia do Noivo** (proposto ao dono em 14/12, aguardando): seção com o pacote (corte + barba
+   + sobrancelha, barboterapia premium, limpeza de pele e esfoliação, penteado e pigmentação
+   temporária, depilação nasal e de orelha, maquiagem básica masculina; opcional coffee break
+   com Heineken/Budweiser), foto e vídeo, botão "Solicitar orçamento". No site deles o botão
+   vai para OUTRO WhatsApp, (12) 98259-3721, não o da barbearia: confirmar com o dono qual usar.
+5. O agendamento do site deles bloqueia 14 a 31/12/2026 (provável fim de ano só por ordem de
+   chegada). Se o dono confirmar, pôr um aviso no site.
 
 ## Decisões
 
@@ -52,8 +73,8 @@ Beta.
   - Equipe: só quem tem foto própria hoje (Gustavo Martins, Bruno Carvalho, Breno Santos,
     Vitor Ferreira). Anderson, Douglas Willian, "LF" e "Teste1", que o sistema atual ainda
     lista sem foto, ficam de fora.
-  - Galeria: continua com as fotos atuais até chegarem fotos reais.
-  - Números do topo: ficam "2020", "50 mil+" e "Seg a Sáb", sem nota de avaliação.
+  - Galeria: fotos reais (as do site mais novo da barbearia, desde a 2a rodada de 14/12).
+  - Números do topo: "2020", "50 mil+" e a nota real do Google (4,8, 159 avaliações).
   - **A Jean não aparece neste projeto.**
   - **Fora do Google (`noindex`) até o site ficar pronto e subir com domínio próprio.** Só
     nesse momento tirar o `noindex` e cuidar do Google.
