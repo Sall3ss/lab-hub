@@ -46,6 +46,12 @@ Beta.
   `toalha.webp` e `cadeira.webp` (fotos de banco antigas) removidas com autorização do dono
   (14/12). Conferido em print no PC (1280) e no celular (390).
 
+- 14/12 (3a rodada): seção **Dia do Noivo** (link no menu), entre a galeria e as avaliações:
+  texto e lista do pacote do site novo da barbearia, foto e vídeo reais (vídeo de 11 s, sem
+  som, em loop; só baixa e toca quando aparece na tela). "Solicitar orçamento" abre o WhatsApp
+  **da barbearia** (12) 98287-8997, decisão do dono (o site deles usava outro número,
+  (12) 98259-3721). Conferido em print no PC (1280), tablet (820) e celular (390).
+
 ## Para pensar depois (anotado a pedido do dono, 14/12)
 
 1. **Agendamento próprio**, no lugar do WhatsApp. Ideia a amadurecer; nada decidido. Tem que
@@ -58,12 +64,7 @@ Beta.
    conferem pelo GPS que o cliente está na barbearia), "plano fixo" (mesmo horário toda
    semana, 4 semanas reservadas), "adicionar à tela de início" (site como app) e cliente
    lembrado no aparelho para não digitar nome e telefone de novo.
-4. **Dia do Noivo** (proposto ao dono em 14/12, aguardando): seção com o pacote (corte + barba
-   + sobrancelha, barboterapia premium, limpeza de pele e esfoliação, penteado e pigmentação
-   temporária, depilação nasal e de orelha, maquiagem básica masculina; opcional coffee break
-   com Heineken/Budweiser), foto e vídeo, botão "Solicitar orçamento". No site deles o botão
-   vai para OUTRO WhatsApp, (12) 98259-3721, não o da barbearia: confirmar com o dono qual usar.
-5. O agendamento do site deles bloqueia 14 a 31/12/2026 (provável fim de ano só por ordem de
+4. O agendamento do site deles bloqueia 14 a 31/12/2026 (provável fim de ano só por ordem de
    chegada). Se o dono confirmar, pôr um aviso no site.
 
 ## Decisões

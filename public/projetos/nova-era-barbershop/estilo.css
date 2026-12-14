@@ -272,3 +272,25 @@ h1, h2, h3 { font-family: var(--titulo); font-weight: 900; text-transform: upper
 .nota-google strong { font-family: var(--titulo); font-weight: 900; font-size: 1.6rem; line-height: 1; }
 .nota-google span:last-child { font-size: .88rem; font-weight: 500; }
 @media (max-width: 760px) { .fachada img { aspect-ratio: 4 / 3; } }
+
+/* Dia do Noivo (14/12): faixa escura com foto + video em loop e a lista do pacote */
+.noivo { background: var(--tinta); color: var(--papel); }
+.noivo-dentro { max-width: var(--largura); margin: 0 auto; padding: 6.5rem 1.25rem; display: grid; grid-template-columns: 1fr 1.1fr; gap: 4.5rem; align-items: center; }
+.noivo-midia { position: relative; padding: 0 4.5rem 3.5rem 0; }
+.noivo-foto { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 999px 999px var(--raio) var(--raio); }
+.noivo-video { position: absolute; right: 0; bottom: 0; width: 44%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: var(--raio); border: 5px solid var(--tinta); background: var(--tinta-2); box-shadow: 0 20px 40px -15px rgba(0, 0, 0, .6); }
+.noivo h2 { font-size: clamp(3rem, 7vw, 5.5rem); color: var(--papel); margin-bottom: 1.4rem; }
+.noivo .assinatura { color: #ff8a80; }
+.noivo-lead { color: #d8d1c4; font-size: 1.1rem; margin: 0 0 2rem; }
+.noivo-listas h3 { font-family: var(--texto); font-weight: 700; font-size: .75rem; letter-spacing: .2em; color: #a39b8e; margin: 0 0 .8rem; }
+.noivo-listas ul { list-style: none; padding: 0; margin: 0 0 1.8rem; display: grid; grid-template-columns: 1fr 1fr; gap: .6rem 1.5rem; }
+.noivo-listas li { display: flex; gap: .6rem; align-items: flex-start; font-size: .98rem; }
+.noivo-listas svg { flex: none; width: 1.1rem; height: 1.1rem; margin-top: .2rem; fill: none; stroke: var(--vermelho); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.botao-claro-cheio { background: var(--papel); color: var(--tinta); border-color: var(--papel); }
+.botao-claro-cheio:hover { background: var(--vermelho); color: #fff; border-color: var(--vermelho); }
+@media (max-width: 900px) {
+  .noivo-dentro { grid-template-columns: 1fr; gap: 3rem; padding: 4.5rem 1.25rem; }
+  .noivo-midia { max-width: 26rem; width: 100%; margin: 0 auto; padding: 0 3rem 3rem 0; }
+}
+@media (max-width: 760px) { .noivo-listas ul { grid-template-columns: 1fr; } .menu { gap: 1.2rem; } }
+@media (min-width: 761px) and (max-width: 1000px) { .menu { gap: 1rem; } .menu a { font-size: .82rem; } }

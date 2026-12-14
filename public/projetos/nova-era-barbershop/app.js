@@ -67,9 +67,21 @@
   window.addEventListener('scroll', aoRolar, { passive: true });
   aoRolar();
 
+  // Video do Dia do Noivo: so baixa e toca quando aparece na tela (e pausa ao sair).
+  var video = document.querySelector('.noivo-video');
+  var semMovimento = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (video && !semMovimento && 'IntersectionObserver' in window) {
+    new IntersectionObserver(function (itens) {
+      itens.forEach(function (it) {
+        if (it.isIntersecting) { var p = video.play(); if (p && p.catch) p.catch(function () {}); }
+        else video.pause();
+      });
+    }, { threshold: 0.25 }).observe(video);
+  }
+
   // Blocos aparecem suavemente ao entrar na tela.
   if ('IntersectionObserver' in window) {
-    var alvos = document.querySelectorAll('.titulo-secao, .sobre-colunas, .cardapio-grupo, .equipe-lista li, .galeria-grade figure, .avaliacoes blockquote, .visite-cartao');
+    var alvos = document.querySelectorAll('.titulo-secao, .sobre-colunas, .cardapio-grupo, .equipe-lista li, .galeria-grade figure, .noivo-texto, .noivo-midia, .avaliacoes blockquote, .visite-cartao');
     var olho = new IntersectionObserver(function (itens) {
       itens.forEach(function (it) {
         if (it.isIntersecting) { it.target.classList.add('visivel'); olho.unobserve(it.target); }
