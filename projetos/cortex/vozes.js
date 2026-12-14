@@ -70,7 +70,7 @@ ${linhas.length ? `\nTranscrição de apoio (pode ter erros e não diz quem fala
   const partes = [];
   amostras.forEach((a, k) => partes.push({ texto: `AMOSTRA DE VOZ ${k + 1}: ${a.nome}${dono && a.nome === dono.nome ? ' (o CRIADOR desta live)' : ''} (só a voz de ${a.nome}, ${a.s} s; NÃO faz parte do curto)` }, { tipo: a.tipo, base64: b64(a.bytes) }));
   partes.push({ texto: amostras.length ? 'ÁUDIO DO CURTO (é este que você separa):' : 'Áudio do curto:' }, { tipo, base64: b64(audio) });
-  const { dados } = await perguntar(env, pedido, ESQUEMA, { sistema: SISTEMA, partes });
+  const { dados } = await perguntar(env, pedido, ESQUEMA, { sistema: SISTEMA, partes, finalidade: 'vozes' });
   const vozes = (Array.isArray(dados.vozes) ? dados.vozes : []).slice(0, 8).map((v) => ({
     id: String(v.id || '').slice(0, 10) || 'v?', nome: String(v.nome || '').replace(/\s+/g, ' ').trim().slice(0, 40),
     criador: !!v.criador, como: String(v.como || '').slice(0, 160), certeza: ['alta', 'media', 'baixa'].includes(v.certeza) ? v.certeza : '' }));

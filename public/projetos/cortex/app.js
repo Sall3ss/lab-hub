@@ -619,6 +619,69 @@
     }).catch(function (e) { aviso(e.message, true); });
   }
   $('btn-concluidos').addEventListener('click', abrirConcluidos);
+
+  // 14/12 (pedido do dono): painel "Cotas IA" - o quanto já foi usado do plano grátis da Groq e do
+  // Gemini, o que recusou e quando volta. A luz no botão fica amarela a partir de 70% e vermelha
+  // quando algum dos dois está recusando.
+  function hm(s) { s = Math.max(0, Math.round(s / 60)); return s >= 60 ? Math.floor(s / 60) + 'h' + String(s % 60).padStart(2, '0') : s + ' min'; }
+  function hora(iso) { return iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''; }
+  function falta(iso) { var m = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 60000)); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; }
+  var NOME_LIMITE = { ASD: 'áudio do dia', ASH: 'áudio da hora', RPD: 'pedidos do dia', RPM: 'pedidos por minuto', RPH: 'pedidos por hora' };
+  function barraCota(rotulo, usado, limite, txtUso, rodape, cheia) {
+    var pct = cheia ? 100 : limite ? Math.min(100, Math.round(usado / limite * 100)) : 0;
+    var cls = cheia ? ' cheio' : !limite ? '' : pct >= 95 ? ' cheio' : pct >= 70 ? ' alerta' : '';
+    return '<div class="cota-item"><div class="cota-cab"><span>' + esc(rotulo) + '</span><b>' + esc(txtUso) + (cheia ? ' · esgotado' : limite ? ' · ' + pct + '%' : '') + '</b></div>' +
+      '<div class="cota-barra' + cls + '" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="' + esc(rotulo) + '"><i style="width:' + pct + '%"></i></div>' +
+      (rodape ? '<small>' + rodape + '</small>' : '') + '</div>';
+  }
+  function nivelCota(u) {
+    var g = u.groq, pior = Math.max(g.dia.usado_s / g.dia.limite_s, g.hora.usado_s / g.hora.limite_s);
+    u.gemini.modelos.forEach(function (m) { if (m.limite) pior = Math.max(pior, m.usado / m.limite); });
+    if (g.bloqueado || u.gemini.modelos.every(function (m) { return m.esgotado; })) return 'cheio';
+    return pior >= 0.7 ? 'alerta' : 'ok';
+  }
+  function htmlCotas(u) {
+    var g = u.groq, G = u.gemini;
+    var h = '<p class="cota-intro">O <b>texto das lives</b> vai pela Groq enquanto ela tem folga. A partir de 60% do dia (ou 80% da hora), o <b>Gemini assume o texto</b> e o resto da Groq fica para as legendas dos Shorts. Se um recusar, o outro tenta.</p>';
+    h += '<section class="cota-bloco"><h3>Groq <span>Whisper · texto e legendas</span></h3>';
+    if (g.bloqueado) h += '<p class="cota-recusa">Recusando agora (' + esc(NOME_LIMITE[g.bloqueado.tipo] || 'limite') + '): volta por volta das <b>' + hora(g.bloqueado.ate) + '</b> (em ' + falta(g.bloqueado.ate) + ').</p>';
+    h += barraCota('Áudio nas últimas 24 h', g.dia.usado_s, g.dia.limite_s, hm(g.dia.usado_s) + ' de ' + hm(g.dia.limite_s),
+      g.dia.libera_em ? 'A janela anda: o áudio mais antigo deixa de contar às <b>' + hora(g.dia.libera_em) + '</b>.' : 'Nada usado nas últimas 24 h.');
+    h += barraCota('Áudio na última hora', g.hora.usado_s, g.hora.limite_s, hm(g.hora.usado_s) + ' de ' + hm(g.hora.limite_s),
+      g.hora.libera_em ? 'Libera um pouco às <b>' + hora(g.hora.libera_em) + '</b>.' : '');
+    h += barraCota('Pedidos nas últimas 24 h', g.pedidos_dia.usado, g.pedidos_dia.limite, g.pedidos_dia.usado + ' de ' + g.pedidos_dia.limite, '');
+    if (g.oficial) h += '<p class="cota-ofic">Número oficial da Groq na última recusa (' + quandoTxt(g.oficial.em) + '): ' + esc(NOME_LIMITE[g.oficial.tipo] || 'limite') + ' ' + (/^A/.test(g.oficial.tipo || 'A') ? hm(g.oficial.usado) + ' de ' + hm(g.oficial.limite) : g.oficial.usado + ' de ' + g.oficial.limite) + '.</p>';
+    h += '</section><section class="cota-bloco"><h3>Gemini <span>roteiro, fotos, vozes e texto</span></h3>';
+    h += '<p class="cota-reset">A cota do dia volta às <b>' + hora(G.reseta_em) + '</b> (em ' + falta(G.reseta_em) + '), meia-noite nos EUA.</p>';
+    G.modelos.forEach(function (m) {
+      var nome = m.modelo + (m.principal ? ' (principal)' : ' (reserva)');
+      var rod = m.esgotado ? '<span class="cota-recusa">Esgotado hoje: volta às ' + hora(G.reseta_em) + '.</span>'
+        : m.minuto_ate ? 'Limite por minuto: volta às ' + hora(m.minuto_ate) + '.'
+        : !m.limite ? 'O Google só diz o limite quando recusa; a barra aparece depois da 1ª recusa.' : '';
+      h += barraCota(nome, m.usado, m.limite, m.usado + (m.limite ? ' de ' + m.limite : '') + ' pedidos hoje', rod, m.esgotado);
+    });
+    if (G.por_finalidade.length) h += '<p class="cota-ofic">Hoje, por etapa: ' + G.por_finalidade.map(function (f) { return esc(f.finalidade) + ' ' + f.n; }).join(' · ') + '.</p>';
+    h += '<p class="cota-ofic">A Jean usa a mesma chave do Gemini e não entra nesta conta.</p></section>';
+    h += '<p class="cota-rodape">Atualizado às ' + hora(u.agora) + '. <button type="button" class="btn btn-fino" id="cota-atualizar">↻ Atualizar</button></p>';
+    return h;
+  }
+  function luzCota(u) { var l = $('cota-luz'); if (l) l.className = 'cota-luz ' + nivelCota(u); }
+  function lerCotas() { return api('/uso').then(function (u) { luzCota(u); return u; }); }
+  var relogioCotas = null;
+  function abrirCotas() {
+    abrirGaveta('Cotas IA · plano grátis', '<p class="leg-msg">Carregando…</p>', function (corpo) {
+      function pintar() {
+        lerCotas().then(function (u) { if (!$('gaveta').hidden) { corpo.innerHTML = htmlCotas(u); $('cota-atualizar').onclick = pintar; } })
+          .catch(function (e) { corpo.innerHTML = '<p class="leg-msg">Não deu para ler as cotas: ' + esc(e.message) + '</p><button type="button" class="btn btn-fino" id="cota-atualizar">Tentar de novo</button>'; $('cota-atualizar').onclick = pintar; });
+      }
+      pintar();
+      clearInterval(relogioCotas);
+      relogioCotas = setInterval(function () { if ($('gaveta').hidden || !$('cota-atualizar')) { clearInterval(relogioCotas); return; } pintar(); }, 60000);
+    });
+  }
+  $('btn-cotas').addEventListener('click', abrirCotas);
+  lerCotas().catch(function () {});
+  setInterval(function () { if (!document.hidden) lerCotas().catch(function () {}); }, 5 * 60000);
   // ---------- layouts verticais dos curtos (19/11) ----------
   function nomeLayout(id) { var l = estado.layouts.find(function (x) { return x.id === id; }); return l ? l.nome : null; }
   // layout que vale para o corte curto: o dele; senão o do vídeo; 0 = nenhum

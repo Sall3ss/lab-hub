@@ -66,7 +66,7 @@ export async function receberFoto(env, { usuarioId, corte, segundo, bytes, agora
   let cena = null, conf = null, aviso = null;
   if (env.GEMINI_API_KEY) {
     try {
-      const { dados } = await perguntar(env, PEDIDO, ESQUEMA, { sistema: SISTEMA, imagem: { tipo: 'image/jpeg', base64: base64(bytes) } });
+      const { dados } = await perguntar(env, PEDIDO, ESQUEMA, { sistema: SISTEMA, finalidade: 'fotos', imagem: { tipo: 'image/jpeg', base64: base64(bytes) } });
       if (CENAS[dados.cena]) { cena = dados.cena; conf = Math.max(0, Math.min(100, Math.round(Number(dados.confianca) || 0))); }
     } catch (e) {
       if (e.esperar_s) throw e;                         // limite: o PC espera e repete esta foto
@@ -98,7 +98,7 @@ export const CONF_TROCA = 60;
 export async function receberExtras(env, { corte, fotos, agora }) {
   if (!env.GEMINI_API_KEY) return { conferido: false };
   const { dados } = await perguntar(env, PEDIDO_DUAS, ESQUEMA_DUAS,
-    { sistema: SISTEMA, imagens: fotos.map((f) => ({ tipo: 'image/jpeg', base64: base64(f.bytes) })) });
+    { sistema: SISTEMA, finalidade: 'fotos', imagens: fotos.map((f) => ({ tipo: 'image/jpeg', base64: base64(f.bytes) })) });
   const lidas = (Array.isArray(dados.cenas) ? dados.cenas : []).slice(0, 2).map((x, i) => ({
     s: fotos[i].s, cena: CENAS[x && x.cena] ? x.cena : null, conf: Math.max(0, Math.min(100, Math.round(Number(x && x.confianca) || 0))) }));
   if (lidas.length < 2) return { conferido: false };

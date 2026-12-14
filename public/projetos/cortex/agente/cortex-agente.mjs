@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const VERSAO = '3.12.3';
+const VERSAO = '3.13.0';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ARQ_CONFIG = join(AQUI, 'config.json');
 const ARQ_LOG = join(AQUI, 'agente.log');
@@ -311,7 +311,9 @@ async function tarefaTexto(cfg, t, pasta) {
   // 3.12.3 (14/12): depois do 1º "limite da Groq", o resto vai em pedaços de 10 min. Uma parte de 30 min
   // só passava quando sobravam 30 min livres na cota da Groq (as legendas gastavam antes) e ficava
   // horas na mesma parte. Pedaço pequeno cabe na sobra, e com espera longa o painel usa o Gemini.
-  let pedaco = PARTE_AUDIO_S;
+  // 3.13.0: pedaços de 10 min desde o começo - assim o painel pode dividir o texto entre a Groq e o
+  // Gemini (pedido do dono) e um limite nunca prende 30 min de áudio de uma vez.
+  let pedaco = 600;
   for (let i = 0; i < total; i++) {
     const local = i * PARTE_AUDIO_S;
     const durParte = i === total - 1 ? Math.max(1, dur - local) : PARTE_AUDIO_S;

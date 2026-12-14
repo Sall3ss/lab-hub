@@ -1190,3 +1190,15 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   roteiro lê em blocos de 10 s, então serve; a legenda dos Shorts continua Whisper). O aviso agora diz
   o motivo da Groq (`limiteGroq`: "Groq: áudio do dia esgotado (7h55 de 8h00)"). Testado local com Groq
   e Gemini falsos.
+- 14/12 (3): **Gemini divide o texto com a Groq + painel "Cotas IA"** (pedido do dono). Agente
+  **3.13.0** manda o áudio do texto em pedaços de 10 min desde o começo; o painel decide quem
+  transcreve cada pedaço (`groqApertada` em `uso.js`): a Groq enquanto ela tem folga; com 60% do
+  áudio do dia (ou 80% da hora) já usado ou recusando, o Gemini assume e o resto da Groq fica para
+  as legendas dos Shorts (que precisam do tempo de cada palavra). Se um recusar por limite, tenta o
+  outro; os dois sem cota = o PC espera com o motivo. Migration **0043** (`cortex_uso_ia`): cada
+  pedido que conta (Groq: segundos de áudio, mínimo 10 s; Gemini: pedido por modelo e etapa) e cada
+  recusa 429 com o limite informado; linhas com mais de 3 dias saem sozinhas. Rota `GET /uso` e
+  botão "Cotas IA" no quadro (luz verde/amarela a partir de 70%/vermelha recusando): barras de áudio
+  do dia/hora e pedidos da Groq, com quando a janela libera; pedidos de hoje por modelo do Gemini, a
+  hora da virada (05:00) e o limite, que o Google só informa na 1ª recusa. A Jean usa a mesma chave do
+  Gemini e não entra na conta. Testado local (4 cenários de divisão e a tela no PC 1280 e celular 390).

@@ -15,6 +15,7 @@
 // Autoria: Claude (Opus 5.5), Lab Hub, 14/11/2026.
 
 import { db } from '../../lib/db.js';
+import { registrarUso } from './uso.js';
 import { pedirFotos } from './cena.js';
 import { marcasDoVideo, presentesDe, tituloShort, textoTela, canalDoLink, TITULO_SHORT_MAX } from './shorts.js';
 import { elencoDoVideo, textoElenco, focosDoCanal } from './elenco.js';
@@ -1185,6 +1186,9 @@ export async function perguntar(env, pedido, esquema, opc = {}) {
         break;   // proximo modelo
       }
       const j = await r.json().catch(() => ({}));
+      // 14/12: painel "Cotas IA" - cada pedido que conta e cada recusa com o limite informado
+      if (r.ok) await registrarUso(env, { servico: 'gemini', modelo, finalidade: opc.finalidade || 'roteiro' });
+      else if (r.status === 429) await registrarUso(env, { servico: 'gemini', modelo, finalidade: opc.finalidade || 'roteiro', ok: false, ...recusaGemini(j) });
       if (r.ok) {
         const cand = (j.candidates || [])[0] || {};
         const texto = ((cand.content || {}).parts || []).filter((p) => !p.thought && p.text).map((p) => p.text).join('');
@@ -1236,6 +1240,15 @@ export function segAteViradaGemini(agora = new Date()) {
 export function horaBrasilia(s, agora = new Date()) {
   return new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
     .format(new Date(agora.getTime() + s * 1000));
+}
+
+// 14/12: de uma recusa 429 do Gemini: diária ou por minuto, o limite (quotaValue) e quando volta.
+function recusaGemini(j) {
+  const v = ((j.error || {}).details || []).filter((d) => String(d['@type'] || '').includes('QuotaFailure')).flatMap((d) => d.violations || []);
+  const dia = cotaDiaria(j);
+  const alvo = v.find((x) => /PerDay/i.test(String(x.quotaId || ''))) || v[0] || {};
+  const livre = dia ? Date.now() + segAteViradaGemini() * 1000 : Date.now() + (atrasoPedido(j) || 60) * 1000;
+  return { limite_tipo: dia ? 'dia' : 'minuto', limite: Number(alvo.quotaValue) || null, livre_em: new Date(livre).toISOString() };
 }
 
 function atrasoPedido(j) {

@@ -48,6 +48,7 @@ import { db } from '../../lib/db.js';
 import { auditar } from '../../lib/audit.js';
 import { hashChave, AGENTE_VERSAO } from './maquina.js';
 import { textoTela } from './shorts.js';
+import { usoGroq, usoGemini } from './uso.js';
 import { refazerTextos, classificarCorte, alinharLongo, limparHashtags, MAX_HASHTAGS_DONO, QUADROS } from './roteiro.js';
 import { rotasCriadores } from './criadores.js';
 import { rotasElenco } from './elenco.js';
@@ -76,6 +77,12 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
   const agora = new Date().toISOString();
 
   if (rota === 'ping' && metodo === 'GET') return json({ ok: true, projeto: 'cortex' });
+
+  // 14/12: painel "Cotas IA" - quanto falta para o limite grátis da Groq e do Gemini e quando volta.
+  if (rota === 'uso' && metodo === 'GET') {
+    const [groq, gemini] = await Promise.all([usoGroq(env), usoGemini(env)]);
+    return json({ agora: new Date().toISOString(), groq, gemini });
+  }
 
   if (rota === 'quadro' && metodo === 'GET') {
     const [videos, cortes, pc, fila] = await Promise.all([

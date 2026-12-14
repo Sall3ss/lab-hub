@@ -36,8 +36,9 @@ import { arquivos, chaveDe, temDeposito } from '../../lib/arquivos.js';
 import { textosYoutube, configYoutube, modeloDoTipo, pcDoArquivo, sonsParaPc, LUGARES_SOM } from './youtube.js';
 import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from './correcoes.js';
 import { colarNaFala, separarPartes } from './fala.js';
+import { registrarUso, groqApertada } from './uso.js';
 
-export const AGENTE_VERSAO = '3.12.3';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
+export const AGENTE_VERSAO = '3.13.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
 // 22/11 (dono: "bem devagar da Entrada até o Roteiro IA"): a fila do PC era por ordem de
 // chegada, então um vídeo novo esperava TODOS os downloads aprovados antes (cada curto hoje é
 // download + legenda + vertical + logo), e o roteiro voltava para o fim da fila depois do texto.
@@ -415,18 +416,26 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
       if (!audio.byteLength) return json({ erro: 'áudio vazio' }, 400);
       if (audio.byteLength > MAX_AUDIO) return json({ erro: 'parte de áudio maior que 24 MB', definitivo: true }, 413);
       const tipoAudio = request.headers.get('content-type') || 'audio/ogg';
-      const r = await transcreverGroq(env, audio, tipoAudio);
-      // 14/12: Groq mandou esperar 10 min ou mais e o PC mandou um pedaço pequeno (reserva=1, agente
-      // 3.12.3): o Gemini transcreve no lugar, para o vídeo não ficar horas parado na mesma parte.
+      // 14/12: o Gemini DIVIDE o texto com a Groq (pedido do dono). Pedaço pequeno (reserva=1, agente
+      // 3.12.3+): com a Groq perto do fim da cota (60% do dia ou 80% da hora), o Gemini transcreve e o
+      // resto da Groq fica para as legendas dos Shorts. Se um recusar por limite, tenta o outro.
       const dur = Number(url.searchParams.get('dur')) || 0;
-      if (r.status === 429 && r.esperar_s >= 600 && url.searchParams.get('reserva') === '1' && env.GEMINI_API_KEY && dur > 0 && dur <= 760) {
-        try {
-          segmentos = (await transcreverGemini(env, audio, tipoAudio, dur)).map((s) => ({ i: s.i + inicio, f: s.f + inicio, t: s.t }));
-          fonte = 'gemini';
-        } catch (e) {
-          const esp = Math.min(r.esperar_s, Number(e.esperar_s) || r.esperar_s);
-          return json({ erro: r.erro, esperar_s: esp, motivo: (r.motivo || 'limite da Groq') + (e.esperar_s ? ' e Gemini' : '') }, 429);
+      const podeGemini = url.searchParams.get('reserva') === '1' && !!env.GEMINI_API_KEY && dur > 0 && dur <= 760;
+      const pelaGemini = async () => (await transcreverGemini(env, audio, tipoAudio, dur)).map((s) => ({ i: s.i + inicio, f: s.f + inicio, t: s.t }));
+      let r = null, falhaGemini = null;
+      if (podeGemini && await groqApertada(env, dur)) {
+        try { segmentos = await pelaGemini(); fonte = 'gemini'; } catch (e) { falhaGemini = e; }
+      }
+      if (!segmentos) {
+        r = await transcreverGroq(env, audio, tipoAudio);
+        if (r.status === 429 && r.esperar_s >= 600 && podeGemini && !falhaGemini) {
+          try { segmentos = await pelaGemini(); fonte = 'gemini'; r = null; } catch (e) { falhaGemini = e; }
         }
+      }
+      if (segmentos) { /* pronto pelo Gemini */ }
+      else if (r.status === 429 && falhaGemini) {
+        const esp = Math.min(r.esperar_s, Number(falhaGemini.esperar_s) || r.esperar_s);
+        return json({ erro: r.erro, esperar_s: esp, motivo: (r.motivo || 'limite da Groq') + (falhaGemini.esperar_s ? ' e Gemini' : '') }, 429);
       } else if (r.erro) return json({ erro: r.erro, esperar_s: r.esperar_s, motivo: r.motivo, definitivo: !!r.definitivo }, r.status || 502);
       else {
         segmentos = r.segmentos.map((s) => ({ i: s.i + inicio, f: s.f + inicio, t: s.t }));
@@ -692,7 +701,7 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
     const vid = await db(env).first('SELECT contexto, canal FROM cortex_videos WHERE id = ?', tarefa.video_id);
     const corr = await correcoesDoCanal(env, ag.usuario_id, vid && vid.canal);
     const r = await transcreverGroq(env, audio, request.headers.get('content-type') || 'audio/ogg',
-      { palavras: true, idioma: 'pt', contexto: [nomesCertos(corr), vid && vid.contexto].filter(Boolean).join('. ') });
+      { palavras: true, idioma: 'pt', finalidade: 'ajuste do corte', contexto: [nomesCertos(corr), vid && vid.contexto].filter(Boolean).join('. ') });
     if (r.erro) return json({ erro: r.erro, esperar_s: r.esperar_s, pular: !r.esperar_s }, r.status || 502);
     const { A, B } = separarPartes(r.palavras || [], q('a'), q('la'), q('b'));
     const x = colarNaFala({ inicio: corte.inicio_s, fim: corte.fim_s }, A, B);
@@ -863,11 +872,12 @@ export function limiteGroq(txt) {
   if (t) for (const [, n, u] of t[1].matchAll(/([\d.]+)([hms])/g)) esperar_s += Number(n) * ({ h: 3600, m: 60, s: 1 })[u];
   const u = msg.match(/Used\s*(\d+)/i), l = msg.match(/Limit\s*(\d+)/i);
   const uso = u && l ? ` (${h(Number(u[1]))} de ${h(Number(l[1]))})` : '';
+  const tipo = (msg.match(/\((ASD|ASH|RPD|RPM|RPH)\)/) || [])[1] || null;
   const motivo = /\(ASD\)|audio per day/i.test(msg) ? 'Groq: áudio do dia esgotado' + uso
     : /\(ASH\)|audio per hour/i.test(msg) ? 'Groq: áudio da hora esgotado' + uso
     : /\(RPD\)|requests per day/i.test(msg) ? 'Groq: pedidos do dia esgotados'
     : 'limite da Groq';
-  return { motivo, esperar_s: Math.ceil(esperar_s) };
+  return { motivo, esperar_s: Math.ceil(esperar_s), tipo, limite: l ? Number(l[1]) : null, usado: u ? Number(u[1]) : null };
 }
 
 // 14/12: reserva quando a Groq manda esperar muito: o Gemini (grátis) ouve o pedaço (até ~12 min)
@@ -881,7 +891,7 @@ export async function transcreverGemini(env, audio, tipo, dur) {
     `Transcreva o áudio (trecho de live, ${Math.round(dur || 600)} s). Uma entrada por frase falada, até ~10 s cada, ` +
     'com "i" e "f" = segundos desde o início DESTE áudio e "t" = o que foi dito, em português do Brasil, como foi falado ' +
     '(gírias e palavrões inclusive). Não invente fala: música, barulho de jogo ou silêncio ficam de fora. Áudio sem fala = lista vazia.',
-    ESQ_FALAS, { sistema: 'Você é um transcritor fiel de áudio de lives. Responde só o JSON pedido.', partes: [{ tipo, base64: b64(new Uint8Array(audio)) }] });
+    ESQ_FALAS, { sistema: 'Você é um transcritor fiel de áudio de lives. Responde só o JSON pedido.', finalidade: 'texto', partes: [{ tipo, base64: b64(new Uint8Array(audio)) }] });
   const max = Number(dur) || 900;
   return (dados.segmentos || []).map((x) => ({ i: Math.min(Math.max(0, Number(x.i) || 0), max), f: Math.min(Math.max(0, Number(x.f) || 0), max + 5), t: String(x.t || '') }))
     .filter((x) => x.t.trim() && x.f >= x.i);
@@ -918,6 +928,8 @@ async function transcreverGroq(env, audio, tipo, opc = {}) {
     const txt = await r.text().catch(() => '');
     const lim = limiteGroq(txt);
     const esperar = Math.max(Number(r.headers.get('retry-after')) || 0, lim.esperar_s || 0) || 120;
+    await registrarUso(env, { servico: 'groq', modelo: opc.palavras ? GROQ_MODELO_LEGENDA : GROQ_MODELO, finalidade: opc.finalidade || (opc.palavras ? 'legenda' : 'texto'),
+      ok: false, limite_tipo: lim.tipo, limite: lim.limite, usado: lim.usado, livre_em: new Date(Date.now() + esperar * 1000).toISOString() });
     return { erro: 'Limite da Groq atingido; o PC espera e tenta de novo.', status: 429, esperar_s: esperar, motivo: lim.motivo };
   }
   if (!r.ok) {
@@ -927,6 +939,9 @@ async function transcreverGroq(env, audio, tipo, opc = {}) {
   }
   const j = await r.json();
   const segmentos = (j.segments || []).map((s) => ({ i: s.start, f: s.end, t: s.text }));
+  // 14/12: painel "Cotas IA" - segundos de áudio que a Groq cobrou deste pedido
+  const durAudio = Number(j.duration) || Math.max(0, ...segmentos.map((x) => Number(x.f) || 0));
+  await registrarUso(env, { servico: 'groq', modelo: opc.palavras ? GROQ_MODELO_LEGENDA : GROQ_MODELO, finalidade: opc.finalidade || (opc.palavras ? 'legenda' : 'texto'), audio_s: durAudio });
   if (!opc.palavras) return { segmentos };
   let palavras = (j.words || []).map((w) => ({ p: String(w.word || '').trim(), i: Number(w.start), f: Number(w.end) }))
     .filter((w) => w.p && Number.isFinite(w.i) && Number.isFinite(w.f));
