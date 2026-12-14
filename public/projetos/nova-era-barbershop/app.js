@@ -100,3 +100,6 @@
     alvos.forEach(function (el) { el.classList.add('surge'); olho.observe(el); });
   }
 })();
+
+// Ano da faixa de direitos sempre o atual (Claude, 14/12)
+document.querySelectorAll('[data-ano]').forEach(function (el) { el.textContent = new Date().getFullYear(); });

@@ -261,10 +261,13 @@ body.menu-aberto .topo.no-escuro .abre-menu span { background: var(--tinta); }
 .nota-sabado { font-size: .88rem; opacity: .8; margin: 1rem 0 0; }
 
 /* Rodape */
-.rodape { text-align: center; padding: 3rem 1.25rem 4rem; color: var(--cinza); font-size: .9rem; }
+.rodape { text-align: center; padding: 3rem 0 0; color: var(--cinza); font-size: .9rem; }
 .rodape img { width: 96px; height: 96px; border-radius: 50%; margin: 0 auto 1rem; }
 .rodape p { margin: .25rem 0; }
 .rodape a { color: var(--tinta); font-weight: 500; }
+.copy { margin-top: 2.5rem; padding: 1.1rem max(1.25rem, calc((100% - var(--largura)) / 2 + 1.25rem)); background: var(--tinta); color: rgba(243, 238, 228, .7); font-size: .8rem; display: flex; justify-content: space-between; align-items: center; gap: .5rem 1.5rem; flex-wrap: wrap; border-top: 4px solid var(--vermelho); }
+.copy p { margin: 0; }
+.copy-autor { letter-spacing: .08em; }
 
 .agendar-fixo { display: none; }
 
@@ -320,7 +323,7 @@ body.menu-aberto .topo.no-escuro .abre-menu span { background: var(--tinta); }
     transform: translateY(150%); transition: transform .35s;
   }
   .agendar-fixo.mostra { transform: none; }
-  .rodape { padding-bottom: 7rem; }
+  .copy { justify-content: center; text-align: center; padding-bottom: 6rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
