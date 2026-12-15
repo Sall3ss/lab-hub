@@ -93,7 +93,7 @@ uplink    ok</pre>
         </button>
         <button type="button" class="pulso-botao" id="abrir-painel" aria-label="Abrir o pulso do Lab Hub">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
-          <span>Pulso</span>
+          <span>Pulso</span><i class="selo-ponto" id="ponto-missoes" hidden></i>
         </button>
         <button type="button" class="icone so-embutido" id="fechar-embutido" aria-label="Fechar a Jean (Esc)" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -192,6 +192,7 @@ uplink    ok</pre>
     </header>
     <div class="abas" role="tablist">
       <button type="button" role="tab" class="aba ativa" data-aba="projetos" aria-selected="true">Projetos</button>
+      <button type="button" role="tab" class="aba" data-aba="missoes" aria-selected="false">Missões<span class="selo" id="selo-missoes" hidden></span></button>
       <button type="button" role="tab" class="aba" data-aba="memorias" aria-selected="false">Memórias</button>
       <button type="button" role="tab" class="aba" data-aba="agenda" aria-selected="false">Agenda</button>
     </div>

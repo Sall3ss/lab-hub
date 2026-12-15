@@ -21,9 +21,9 @@ Beta.
 | O quê | Onde |
 | --- | --- |
 | Tela | `public/projetos/jean/` (atalho `/jean`) |
-| Servidor (rotas `/api/p/jean/...`) | `projetos/jean/api.js` (rotas), `motor.js` (Gemini), `personalidade.js` (quem a Jean é), `contexto.js` (o que ela enxerga), `ferramentas.js` (consultas e propostas) |
+| Servidor (rotas `/api/p/jean/...`) | `projetos/jean/api.js` (rotas), `motor.js` (Gemini), `personalidade.js` (quem a Jean é), `contexto.js` (o que ela enxerga), `ferramentas.js` (consultas e propostas), `missoes.js` (missões: plano, etapas, uso do dia) |
 | Retrato dos projetos | `projetos/jean/contexto-gerado.js`, GERADO por `scripts/jean-contexto.mjs` (roda no deploy) |
-| Tabelas | prefixo `jean_`, migration `migrations/0005_jean_base.sql` |
+| Tabelas | prefixo `jean_`, migrations `0005_jean_base.sql`, `0012_jean_google.sql`, `0044_jean_missoes.sql` |
 | Esta ficha | `projetos/jean/PROJETO.md` |
 
 Login: é o do hub (`/entrar/`, rotas em `app/rotas/sessao.js`). A Jean foi o primeiro
@@ -359,7 +359,38 @@ projeto a precisar dele.
     cliente OAuth e os dois segredos no Pages). Publicação nova disparada para os segredos
     valerem. Falta o passo 6 (conectar) e o primeiro lembrete real.
 
+## Agente (estilo Muse) - pedido do dono em 14/12/2026
+
+Opções escolhidas pelo dono: **1 Missões + 3 Telegram + 2 trabalhar com a página fechada**,
+depois 4 (rotinas) e 8 (comandar os projetos). A 6 (Gmail) e a 7 (agente no PC) ficam para
+depois, pelo risco. Ordem combinada: chave própria → Missões → Monitor → despertador →
+Telegram → palavra de chamada "Jean" no tablet.
+
+- **15/12: chave própria do Gemini.** O dono não quer a Jean e o Cortex na mesma cota. Ele
+  criou a chave num projeto separado do Google e gravou `JEAN_GEMINI_API_KEY` no Pages. A
+  Jean usa SÓ essa (`chaveDaJean` em `motor.js`), sem reserva na `GEMINI_API_KEY`, que
+  ficou só do Cortex. De propósito: se a da Jean acabar, ela para, e o Cortex segue.
+- **15/12: Missões (opção 1).** O dono dá um objetivo (Pulso › Missões › "Criar missão", ou
+  na conversa: a Jean propõe com `propor_missao` e vira cartão). A Jean monta um plano de 2
+  a 6 etapas e faz UMA etapa por vez, com as mesmas ferramentas da conversa. O que grava
+  algo vira cartão dentro da missão, e ela espera o OK (selo dourado na aba e ponto no botão
+  Pulso). No fim, escreve o resultado. Cancelar, tentar de novo (quando para com erro) e
+  excluir (só missão parada, com confirmação).
+  - Quem avança hoje: a própria página da Jean, enquanto está aberta (`/missoes/avancar`,
+    no máximo 20 etapas seguidas por vez, com trava para duas abas não fazerem a mesma).
+    Com a página fechada, quem vai avançar é o despertador (opção 2, próxima etapa).
+  - Travas de consumo: teto de 120 pedidos ao Gemini por dia nas missões (ajustável no
+    Monitor, que vem a seguir); limite do Google (429) espera 20 min; outro erro tenta 3
+    vezes e para, mostrando o motivo.
+  - A migration 0044 já traz as tabelas do Monitor: `jean_uso` (contadores do dia, horário
+    de Brasília), `jean_config` (interruptor e teto) e `jean_eventos` (erros e marcos, 14 dias).
+  - Testado aqui (modo simulado): criar, planejar, cartão recusado e confirmado, concluir,
+    missão nascida de um cartão da conversa, texto curto recusado; tela no PC (1280) e no
+    celular (390), sem erro no navegador.
+
 ## Próximo passo
 
-- MVP completo (etapas 1 a 5). Próximo passo é decisão do dono.
+- Agente: Monitor (Pulso), depois o despertador da Cloudflare, depois Telegram e a palavra
+  de chamada "Jean" (reconhecimento local no tablet, a verificar).
+- Agenda Google: falta o dono conectar (Pulso › Agenda) e o primeiro lembrete real.
 - Pendente: botão da Jean no Cyberidle (dono pediu para não mexer agora).

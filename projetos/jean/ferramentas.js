@@ -11,6 +11,7 @@ import { db } from '../../lib/db.js';
 import { auditar } from '../../lib/audit.js';
 import { projetoPorSlug, todosOsProjetos, dadosDoPainel } from './contexto.js';
 import { agendaParaJean } from './agenda.js';
+import { criarMissao, aoDecidirAcaoDaMissao } from './missoes.js';
 
 const FASES = ['beta', 'pronto', 'migrado'];
 const TIPOS_MEMORIA = ['fato', 'preferencia', 'decisao', 'regra'];
@@ -19,7 +20,8 @@ const slugs = () => todosOsProjetos().map((p) => p.slug);
 const txt = (descricao) => ({ type: 'string', description: descricao });
 
 // Declaracoes no formato do Gemini (functionDeclarations).
-export function declaracoes() {
+// emMissao: dentro de uma missao nao se abre outra missao.
+export function declaracoes({ emMissao } = {}) {
   const projeto = { type: 'string', description: 'Slug do projeto: ' + slugs().map((s) => `"${s}"`).join(', '), enum: slugs() };
   return [
     { name: 'ler_ficha', description: 'Lê a ficha de um projeto do Lab Hub. Padrão (parte "recente"): os últimos registros do que foi feito, as pendências anotadas e o próximo passo; é rápido e basta para "onde parou" e "o que falta". Use parte "completa" só se precisar de histórico antigo ou de decisões.',
@@ -44,11 +46,13 @@ export function declaracoes() {
       parameters: { type: 'object', properties: { memoria_id: { type: 'integer', description: 'Número da memória' } }, required: ['memoria_id'] } },
     { name: 'sugerir_fase', description: 'PROPÕE mudar a fase de um projeto (beta, pronto, migrado). Ao confirmar, vira uma tarefa no projeto: a fase muda por commit no repositório.',
       parameters: { type: 'object', properties: { projeto, fase: { type: 'string', enum: FASES }, motivo: txt('Por que mudar') }, required: ['projeto', 'fase', 'motivo'] } },
+    ...(emMissao ? [] : [{ name: 'propor_missao', description: 'PROPÕE uma MISSÃO: um objetivo de várias etapas que você executa sozinha, em segundo plano, uma etapa por vez (lendo fichas, pendências e agenda e propondo notas/tarefas, sempre com o OK do dono). Use quando o pedido exigir várias etapas de trabalho, ou quando o dono disser "missão", "faça isso por mim", "vai fazendo". Para perguntas simples, responda direto. Só começa se o dono confirmar no cartão.',
+      parameters: { type: 'object', properties: { objetivo: txt('O objetivo completo, claro e autossuficiente (a missão roda sem esta conversa)'), titulo: txt('Título curto (até 8 palavras)'), projeto: { ...projeto, description: 'Projeto principal (omitir se envolve vários)' } }, required: ['objetivo', 'titulo'] } }]),
   ];
 }
 
 const CONSULTAS = new Set(['ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda']);
-export const PROPOSTAS = ['criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase'];
+export const PROPOSTAS = ['criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao'];
 const corta = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + ' [...]' : s; };
 const limpo = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 
@@ -56,16 +60,17 @@ const limpo = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
  * Executa uma chamada do modelo. Devolve { resposta, acao? }:
  *   resposta  -> o que volta para o modelo (functionResponse)
  *   acao      -> cartao para a tela, quando for uma proposta
+ * missaoId: a proposta nasceu dentro de uma missao (a missao espera a decisao do dono).
  */
-export async function executar(env, u, conversaId, nome, args) {
+export async function executar(env, u, conversaId, nome, args, missaoId = null) {
   args = args || {};
   try {
     if (CONSULTAS.has(nome)) return { resposta: await consultar(env, u, nome, args) };
     const proposta = await validarProposta(env, u, nome, args);
     if (proposta.erro) return { resposta: { erro: proposta.erro } };
     const r = await db(env).run(
-      "INSERT INTO jean_acoes (usuario_id, conversa_id, ferramenta, argumentos, estado, criada_em) VALUES (?, ?, ?, ?, 'pendente', ?)",
-      u.id, conversaId, nome, JSON.stringify({ ...proposta.args, _resumo: proposta.resumo }), new Date().toISOString(),
+      "INSERT INTO jean_acoes (usuario_id, conversa_id, ferramenta, argumentos, estado, criada_em, missao_id) VALUES (?, ?, ?, ?, 'pendente', ?, ?)",
+      u.id, conversaId, nome, JSON.stringify({ ...proposta.args, _resumo: proposta.resumo }), new Date().toISOString(), missaoId,
     );
     const acao = { id: r.meta.last_row_id, ferramenta: nome, estado: 'pendente', resumo: proposta.resumo };
     return {
@@ -166,6 +171,13 @@ async function validarProposta(env, u, nome, a) {
     const motivo = limpo(a.motivo, 1000);
     return { args: { projeto: a.projeto, fase: a.fase, motivo }, resumo: `Mudar a fase de ${nomeDo(a.projeto)} para "${a.fase}" (vira tarefa; a fase muda por commit)` };
   }
+  if (nome === 'propor_missao') {
+    const objetivo = limpo(a.objetivo, 2000);
+    if (!objetivo) return { erro: 'missão sem objetivo' };
+    const titulo = limpo(a.titulo, 80) || corta(objetivo, 60);
+    const projeto = a.projeto && projetoPorSlug(a.projeto) ? a.projeto : null;
+    return { args: { objetivo, titulo, projeto }, resumo: `Começar a missão: ${titulo}` };
+  }
   return { erro: 'ferramenta desconhecida' };
 }
 
@@ -178,6 +190,7 @@ export async function decidirAcao(env, u, ip, acaoId, decisao) {
 
   if (decisao === 'recusar') {
     await db(env).run("UPDATE jean_acoes SET estado = 'recusada', decidida_em = ? WHERE id = ?", agora, a.id);
+    if (a.missao_id) await aoDecidirAcaoDaMissao(env, a.missao_id);
     return { status: 200, corpo: { acao: publica({ ...a, estado: 'recusada' }) } };
   }
 
@@ -206,12 +219,16 @@ export async function decidirAcao(env, u, ip, acaoId, decisao) {
   } else if (a.ferramenta === 'esquecer') {
     await db(env).run('DELETE FROM jean_memorias WHERE id = ? AND usuario_id = ?', args.memoria_id, u.id);
     entidade = 'jean_memorias'; entidadeId = args.memoria_id; resultado = { apagada: true };
+  } else if (a.ferramenta === 'propor_missao') {
+    const m = await criarMissao(env, u, { objetivo: args.objetivo, titulo: args.titulo, projeto: args.projeto, conversaId: a.conversa_id });
+    entidade = 'jean_missoes'; entidadeId = m.id; resultado = { missao_id: m.id };
   } else {
     return { status: 400, corpo: { erro: 'ação desconhecida' } };
   }
 
   await db(env).run("UPDATE jean_acoes SET estado = 'confirmada', resultado = ?, decidida_em = ? WHERE id = ?", JSON.stringify(resultado), agora, a.id);
   await auditar(env, { quem: u.email, acao: 'jean:' + a.ferramenta, entidade, entidade_id: entidadeId, depois: args, ip });
+  if (a.missao_id) await aoDecidirAcaoDaMissao(env, a.missao_id);
   return { status: 200, corpo: { acao: publica({ ...a, estado: 'confirmada', resultado: JSON.stringify(resultado) }) } };
 }
 
@@ -219,7 +236,9 @@ export async function decidirAcao(env, u, ip, acaoId, decisao) {
 export function publica(a) {
   let args = {};
   try { args = JSON.parse(a.argumentos); } catch { /* nada */ }
-  return { id: a.id, ferramenta: a.ferramenta, estado: a.estado, resumo: args._resumo || resumoDe(a.ferramenta, args) };
+  let resultado = null;
+  try { resultado = a.resultado ? JSON.parse(a.resultado) : null; } catch { /* nada */ }
+  return { id: a.id, ferramenta: a.ferramenta, estado: a.estado, resumo: args._resumo || resumoDe(a.ferramenta, args), missao_id: a.missao_id || (resultado && resultado.missao_id) || null };
 }
 
 function resumoDe(nome, args) {
@@ -229,5 +248,6 @@ function resumoDe(nome, args) {
   if (nome === 'lembrar') return `Lembrar (${args.tipo}${args.projeto ? ', ' + nomeDo(args.projeto) : ''}): ${args.texto}`;
   if (nome === 'esquecer') return `Esquecer a memória nº ${args.memoria_id}`;
   if (nome === 'sugerir_fase') return `Mudar a fase de ${nomeDo(args.projeto)} para "${args.fase}" (vira tarefa; a fase muda por commit)`;
+  if (nome === 'propor_missao') return `Começar a missão: ${args.titulo}`;
   return nome;
 }

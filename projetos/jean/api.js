@@ -20,6 +20,11 @@
 //   GET    /agenda/volta           volta do Google (grava o acesso cifrado)
 //   GET    /agenda/eventos?dias=2  compromissos com os lembretes de cada um (16/11)
 //   DELETE /agenda                 desconecta (revoga no Google e apaga)
+//   GET    /missoes                missoes (etapas e cartoes de cada uma) - 15/12, missoes.js
+//   POST   /missoes                { objetivo, titulo? } cria (a Jean planeja na 1a etapa)
+//   POST   /missoes/avancar        { missao_id? } avanca UMA etapa (tela aberta)
+//   POST   /missoes/:id/cancelar | /missoes/:id/retomar
+//   DELETE /missoes/:id            so missao parada
 //
 // A conversa so nasce no banco quando a primeira mensagem e enviada: "Nova conversa" na
 // tela nao grava nada (fundamento: nao gravar sem intencao).
@@ -32,13 +37,14 @@ import { responder, ErroMotor, transcrever, vozDoGemini } from './motor.js';
 import { instrucaoDeSistema } from './personalidade.js';
 import { contextoParaJean, dadosDoPainel, projetoPorSlug, todosOsProjetos } from './contexto.js';
 import { declaracoes, executar, decidirAcao, publica, PROPOSTAS } from './ferramentas.js';
+import { criarMissao, listarMissoes, avancarDoUsuario, cancelarMissao, retomarMissao, excluirMissao, missoesParaContexto } from './missoes.js';
 import { agendaConfigurada, urlParaConectar, voltaDoGoogle, estadoDaAgenda, desconectar, eventosDaAgenda, ErroAgenda } from './agenda.js';
 
 const MAX_TEXTO = 20000;         // caracteres por mensagem
 const MAX_HISTORICO = 30;        // falas enviadas ao modelo (o plano gratis tem limite por minuto)
 
 export async function rotas({ request, env, data, u, partes, metodo, json, waitUntil }) {
-  const [rota, id] = partes;
+  const [rota, id, sub] = partes;
 
   if (rota === 'ping' && metodo === 'GET') return json({ ok: true, projeto: 'jean' });
 
@@ -111,6 +117,8 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
   }
 
   if (rota === 'painel' && metodo === 'GET') return json(await dadosDoPainel(env, u.id));
+
+  if (rota === 'missoes') return await rotasMissoes({ request, env, data, u, id, sub, metodo, json });
 
   if (rota === 'agenda') return await rotasAgenda({ request, env, data, u, id, metodo, json });
 
@@ -295,6 +303,8 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
         ult.conteudo += `\n\n[Mensagem enviada por áudio${ouvido.tom ? '. Tom percebido na voz: ' + ouvido.tom : ''}.]`;
       }
       let sistema = sistemaBase + '\n\n' + await contextoParaJean(env, u.id, de, pagina);
+      const missoes = await missoesParaContexto(env, u.id);
+      if (missoes) sistema += '\n\n' + missoes;
       if (voz) sistema += '\n\n## Esta resposta vai ser FALADA em voz alta\nResponda como numa conversa falada: curto (até umas 4 frases), sem listas longas, sem tabela e sem código, a menos que o dono peça. Se precisar de código ou lista longa, diga que deixou na tela.';
       const exec = (nome, args) => executar(env, u, conversa.id, nome, args);
       for await (const p of responder(env, { sistema, historico: falas, ferramentas: declaracoes(), executar: exec, propostas: PROPOSTAS, pensamento: voz ? (env.JEAN_PENSAMENTO_VOZ || 'MINIMAL') : null })) {
@@ -358,6 +368,35 @@ async function rotasAgenda({ request, env, data, u, id, metodo, json }) {
       if (e instanceof ErroAgenda) return json({ erro: e.message, codigo: e.codigo }, e.status);
       throw e;
     }
+  }
+  return json({ erro: 'rota nao encontrada', projeto: 'jean' }, 404);
+}
+
+// Missoes (15/12/2026, opcao 1 do agente). Ver missoes.js.
+async function rotasMissoes({ request, env, data, u, id, sub, metodo, json }) {
+  if (!id && metodo === 'GET') return json(await listarMissoes(env, u));
+  if (!id && metodo === 'POST') {
+    const corpo = await request.json().catch(() => ({}));
+    const objetivo = String(corpo.objetivo || '').trim().slice(0, 2000);
+    if (objetivo.length < 10) return json({ erro: 'Descreva a missão (pelo menos uma frase).' }, 400);
+    const titulo = String(corpo.titulo || '').trim().slice(0, 80) || tituloDe(objetivo);
+    const m = await criarMissao(env, u, { objetivo, titulo, projeto: corpo.projeto || null });
+    await auditar(env, { quem: u.email, acao: 'missao-criar', entidade: 'jean_missoes', entidade_id: m.id, depois: { objetivo, titulo }, ip: data.ip });
+    return json({ ok: true, id: m.id }, 201);
+  }
+  if (id === 'avancar' && metodo === 'POST') {
+    const corpo = await request.json().catch(() => ({}));
+    return json(await avancarDoUsuario(env, u, corpo.missao_id || null));
+  }
+  if (id && (sub === 'cancelar' || sub === 'retomar') && metodo === 'POST') {
+    const r = sub === 'cancelar' ? await cancelarMissao(env, u, id) : await retomarMissao(env, u, id);
+    if (r.status === 200) await auditar(env, { quem: u.email, acao: 'missao-' + sub, entidade: 'jean_missoes', entidade_id: Number(id), ip: data.ip });
+    return json(r.corpo, r.status);
+  }
+  if (id && !sub && metodo === 'DELETE') {
+    const r = await excluirMissao(env, u, id);
+    if (r.status === 200) await auditar(env, { quem: u.email, acao: 'excluir', entidade: 'jean_missoes', entidade_id: Number(id), antes: r.corpo.antes, ip: data.ip });
+    return json({ ok: r.status === 200, erro: r.corpo.erro }, r.status);
   }
   return json({ erro: 'rota nao encontrada', projeto: 'jean' }, 404);
 }

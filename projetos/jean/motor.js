@@ -105,13 +105,13 @@ export async function* responder(env, { sistema, historico, ferramentas, executa
       // ANY (o Gemini e obrigado a chamar uma das ferramentas de proposta).
       contents.push({ role: 'model', parts: fimLeitura.partes });
       yield* cobrarProposta(env, r.modelo, base, contents, propostas, executar, usadas);
-      yield { fim: true, motor: r.modelo, entrada, saida, ferramentas: usadas };
+      yield { fim: true, motor: r.modelo, entrada, saida, ferramentas: usadas, rodadas: rodada + 1 };
       return;
     }
 
     if (!chamadas.length || !executar) {
       if (fimLeitura.bloqueio) yield { texto: `\n\n_(O Gemini interrompeu esta resposta: ${fimLeitura.bloqueio}.)_` };
-      yield { fim: true, motor: r.modelo, entrada, saida, ferramentas: usadas };
+      yield { fim: true, motor: r.modelo, entrada, saida, ferramentas: usadas, rodadas: rodada + 1 };
       return;
     }
 
@@ -127,7 +127,7 @@ export async function* responder(env, { sistema, historico, ferramentas, executa
     contents.push({ role: 'user', parts: respostas });
   }
   yield { texto: '\n\n_(Parei aqui: foram consultas demais para uma mensagem só.)_' };
-  yield { fim: true, motor: modelos[0], entrada, saida, ferramentas: usadas };
+  yield { fim: true, motor: modelos[0], entrada, saida, ferramentas: usadas, rodadas: MAX_RODADAS };
 }
 
 // O texto diz que ha uma proposta/cartao esperando, mas nenhuma ferramenta de proposta
@@ -249,6 +249,11 @@ async function* lerSSE(r) {
 async function* simulado(historico, executar) {
   const ultima = historico[historico.length - 1]?.conteudo || '';
   const usadas = [];
+  if (/Responda SÓ com JSON/.test(ultima)) { // plano de missao (teste local)
+    yield { texto: '```json\n{"etapas": ["Ler a ficha do projeto", "Propor uma tarefa de teste"]}\n```' };
+    yield { fim: true, motor: 'simulado', entrada: 0, saida: 0, ferramentas: usadas };
+    return;
+  }
   if (executar && /tarefa/i.test(ultima)) {
     usadas.push('criar_tarefa');
     const f = await executar('criar_tarefa', { projeto: 'jean', titulo: 'Testar a tarefa simulada', detalhe: ultima.slice(0, 200) });

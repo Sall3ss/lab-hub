@@ -812,9 +812,15 @@
           '<button type="button" class="primario" data-decidir="confirmar">Confirmar</button></div>'
         : '') + '<p class="erro" data-erro hidden></p>';
     c.querySelector('.proposta-texto span:last-child').textContent = a.resumo;
+    if (a.ferramenta === 'propor_missao' && a.estado === 'confirmada') {
+      c.insertAdjacentHTML('beforeend', '<div class="proposta-botoes"><button type="button" class="secundario" data-ver-missoes>Acompanhar em Pulso › Missões</button></div>');
+    }
     if (!c.parentNode) corpo.insertBefore(c, corpo.querySelector('.acoes'));
   }
 
+  msgs.addEventListener('click', function (ev) {
+    if (ev.target.closest('[data-ver-missoes]')) abrirAba('missoes');
+  });
   msgs.addEventListener('click', async function (ev) {
     var b = ev.target.closest('[data-decidir]');
     if (!b) return;
@@ -824,6 +830,7 @@
       var r = await api('/acoes/' + c.dataset.id, { method: 'POST', body: JSON.stringify({ decisao: b.dataset.decidir }) });
       cartaoAcao(c.closest('.msg'), r.acao);
       if (!painel.hidden) carregarPainel();
+      if (r.acao.ferramenta === 'propor_missao' || r.acao.missao_id) carregarMissoes();
     } catch (e) {
       c.querySelectorAll('button').forEach(function (x) { x.disabled = false; });
       mostrarErro(c, erroDeRede(e));
@@ -858,6 +865,7 @@
 
   async function carregarPainel() {
     if (abaAtual === 'agenda') { desenharAgenda(); return LembretesJean.atualizar(); }
+    if (abaAtual === 'missoes') { desenharMissoes(); return carregarMissoes(); }
     if (!dadosPainel) corpoPainel.innerHTML = '<p class="vazio-lateral">Carregando...</p>';
     try { dadosPainel = await api('/painel'); desenharPainel(); }
     catch (e) { corpoPainel.innerHTML = '<p class="vazio-lateral">Não foi possível carregar. <button type="button" class="link" data-recarregar-painel>Tentar de novo</button></p>'; }
@@ -869,6 +877,7 @@
 
   function desenharPainel() {
     if (abaAtual === 'agenda') return desenharAgenda();
+    if (abaAtual === 'missoes') return desenharMissoes();
     if (!dadosPainel) return;
     if (abaAtual === 'memorias') {
       var ms = dadosPainel.memorias;
@@ -985,11 +994,171 @@
   $('confirmar-sim').addEventListener('click', async function () {
     var j = $('janela-confirmar');
     try {
-      await api(apagarPendente.tipo === 'agenda' ? '/agenda' : '/' + apagarPendente.tipo + '/' + apagarPendente.id, { method: 'DELETE' });
+      if (apagarPendente.tipo === 'missao-cancelar') await api('/missoes/' + apagarPendente.id + '/cancelar', { method: 'POST', body: '{}' });
+      else if (apagarPendente.tipo === 'missao-excluir') await api('/missoes/' + apagarPendente.id, { method: 'DELETE' });
+      else await api(apagarPendente.tipo === 'agenda' ? '/agenda' : '/' + apagarPendente.tipo + '/' + apagarPendente.id, { method: 'DELETE' });
       j.close();
       await carregarPainel();
     } catch (e) { mostrarErro(j, erroDeRede(e)); }
   });
+  // ---- Aba "Missões" (15/12/2026): a Jean trabalhando em etapas (servidor: missoes.js).
+  // Enquanto esta página está aberta, ela mesma avança as missões, uma etapa por pedido.
+  // Com a página fechada, quem avança é o despertador da Cloudflare (opção 2, em seguida).
+  var missoes = null, missaoErro = '', motorRodando = false, missaoTrabalhando = null, reTentar = null;
+  var ESTADO_MISSAO = { planejando: 'Planejando', andamento: 'Em andamento', esperando: 'Esperando o seu OK', concluida: 'Concluída', cancelada: 'Cancelada', erro: 'Parada com erro' };
+  var MARCA_ETAPA = { pendente: '○', esperando: '⏸', feita: '✓', pulada: '–' };
+  var ativaMissao = function (m) { return m.estado === 'planejando' || m.estado === 'andamento' || m.estado === 'esperando'; };
+  var naVez = function (m) { return (m.estado === 'planejando' || m.estado === 'andamento') && (!m.proxima_em || new Date(m.proxima_em) <= new Date()); };
+
+  function abrirAba(aba) {
+    abaAtual = aba;
+    painel.querySelectorAll('[data-aba]').forEach(function (x) { var a = x.dataset.aba === aba; x.classList.toggle('ativa', a); x.setAttribute('aria-selected', a ? 'true' : 'false'); });
+    if (painel.hidden) abrirPainel(true); else carregarPainel();
+  }
+
+  async function buscarMissoes() {
+    try { missoes = (await api('/missoes')).missoes; missaoErro = ''; }
+    catch (e) { missaoErro = erroDeRede(e); }
+    marcarSelos();
+    if (abaAtual === 'missoes' && !painel.hidden) desenharMissoes();
+  }
+  async function carregarMissoes() {
+    await buscarMissoes();
+    if (missoes && missoes.some(naVez)) motorMissoes();
+    else agendarRetentativa();
+  }
+
+  async function motorMissoes() {
+    if (motorRodando) return;
+    motorRodando = true;
+    try {
+      // No máximo 20 etapas seguidas por vez nesta tela (trava contra laço).
+      for (var i = 0; i < 20 && missoes && missoes.some(naVez); i++) {
+        missaoTrabalhando = missoes.filter(naVez)[0].id;
+        if (abaAtual === 'missoes' && !painel.hidden) desenharMissoes();
+        var r = await api('/missoes/avancar', { method: 'POST', body: JSON.stringify({ missao_id: missaoTrabalhando }) });
+        missaoTrabalhando = null;
+        await buscarMissoes();
+        if (!r.trabalhou) break;
+      }
+    } catch (e) { missaoErro = erroDeRede(e); }
+    motorRodando = false; missaoTrabalhando = null;
+    if (abaAtual === 'missoes' && !painel.hidden) desenharMissoes();
+    agendarRetentativa();
+  }
+
+  // Missão esperando a cota/erro passar: tenta de novo na hora marcada, se a página seguir aberta.
+  function agendarRetentativa() {
+    clearTimeout(reTentar);
+    if (!missoes) return;
+    var horas = missoes.filter(function (m) { return (m.estado === 'planejando' || m.estado === 'andamento') && m.proxima_em; })
+      .map(function (m) { return new Date(m.proxima_em).getTime(); });
+    if (!horas.length) return;
+    var espera = Math.min.apply(null, horas) - Date.now() + 2000;
+    reTentar = setTimeout(carregarMissoes, Math.min(Math.max(espera, 5000), 30 * 60 * 1000));
+  }
+
+  function marcarSelos() {
+    var n = (missoes || []).filter(function (m) { return m.estado === 'esperando'; }).length;
+    $('selo-missoes').hidden = !n; $('selo-missoes').textContent = n;
+    $('ponto-missoes').hidden = !n;
+  }
+
+  function hora(iso) { return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }); }
+
+  function cartaoMissao(m) {
+    var trabalhando = missaoTrabalhando === m.id;
+    var etapas = m.etapas.map(function (e) {
+      return '<li class="etapa etapa-' + e.estado + '"><span class="etapa-marca" aria-hidden="true">' + (MARCA_ETAPA[e.estado] || '○') + '</span><div>' +
+        esc(e.descricao) + (e.resultado ? '<details><summary>Resultado</summary><div class="md">' + TextoJean.paraHtml(e.resultado) + '</div></details>' : '') + '</div></li>';
+    }).join('');
+    var pendentes = m.acoes.filter(function (a) { return a.estado === 'pendente'; });
+    var cartoes = pendentes.map(function (a) {
+      return '<div class="proposta proposta-pendente" data-acao-missao="' + a.id + '"><div class="proposta-texto"><span class="proposta-rotulo">Proposta da Jean</span><span>' + esc(a.resumo) + '</span></div>' +
+        '<div class="proposta-botoes"><button type="button" class="secundario" data-decidir-missao="recusar">Recusar</button><button type="button" class="primario" data-decidir-missao="confirmar">Confirmar</button></div></div>';
+    }).join('');
+    var aviso = '';
+    if (trabalhando) aviso = '<p class="missao-trabalhando">' + (m.estado === 'planejando' ? 'Montando o plano...' : 'Trabalhando na próxima etapa...') + '</p>';
+    else if (m.erro) aviso = '<p class="erro">' + esc(m.erro) + '</p>';
+    else if (naVez(m) === false && (m.estado === 'andamento' || m.estado === 'planejando') && m.proxima_em) aviso = '<p class="painel-dica">Continua às ' + hora(m.proxima_em) + '.</p>';
+    var botoes = [];
+    if (m.estado === 'erro') botoes.push('<button type="button" class="mini" data-missao-retomar="' + m.id + '">Tentar de novo</button>');
+    if (ativaMissao(m) || m.estado === 'erro') botoes.push('<button type="button" class="mini" data-missao-cancelar="' + m.id + '">Cancelar</button>');
+    else botoes.push('<button type="button" class="icone pequeno" data-missao-excluir="' + m.id + '" aria-label="Excluir missão">' + lixeira + '</button>');
+    return '<section class="projeto missao missao-' + m.estado + '" data-missao="' + m.id + '">' +
+      '<div class="projeto-topo"><h3>' + esc(m.titulo) + '</h3><span class="fase">' + esc(ESTADO_MISSAO[m.estado] || m.estado) + '</span></div>' +
+      '<p class="missao-objetivo">' + esc(m.objetivo) + '</p>' + aviso +
+      (etapas ? '<ol class="missao-etapas">' + etapas + '</ol>' : '') + cartoes +
+      (m.resultado ? '<div class="missao-resultado"><h4>Resultado</h4><div class="md">' + TextoJean.paraHtml(m.resultado) + '</div></div>' : '') +
+      '<div class="missao-pe"><span class="data">' + data(m.criada_em) + ' · ' + m.chamadas + ' pedido' + (m.chamadas === 1 ? '' : 's') + ' ao Gemini</span>' + botoes.join('') + '</div>' +
+      '</section>';
+  }
+
+  function desenharMissoes() {
+    if (!corpoPainel.querySelector('#missao-nova')) {
+      corpoPainel.innerHTML =
+        '<form class="missao-nova" id="missao-nova">' +
+        '<label for="missao-objetivo">Nova missão</label>' +
+        '<textarea id="missao-objetivo" rows="3" maxlength="2000" placeholder="Ex.: Veja o que falta para o Cortex sair do beta e proponha as tarefas"></textarea>' +
+        '<p class="erro" id="missao-erro" hidden></p>' +
+        '<div class="missao-nova-pe"><span class="painel-dica">A Jean monta um plano e faz uma etapa por vez. O que grava algo aparece aqui para você confirmar. Também dá para pedir na conversa.</span>' +
+        '<button type="submit" class="primario">Criar missão</button></div></form>' +
+        '<div id="missoes-lista"></div>';
+    }
+    var alvo = $('missoes-lista');
+    if (missaoErro && !missoes) { alvo.innerHTML = '<p class="erro">' + esc(missaoErro) + ' <button type="button" class="link" data-recarregar-painel>Tentar de novo</button></p>'; return; }
+    if (!missoes) { alvo.innerHTML = '<p class="vazio-lateral">Carregando...</p>'; return; }
+    alvo.innerHTML = (missaoErro ? '<p class="erro">' + esc(missaoErro) + '</p>' : '') + (missoes.length
+      ? missoes.map(cartaoMissao).join('')
+      : '<p class="vazio-lateral">Nenhuma missão ainda. Escreva um objetivo acima, ou peça na conversa: "Jean, faça uma missão para...".</p>');
+  }
+
+  corpoPainel.addEventListener('submit', async function (ev) {
+    if (ev.target.id !== 'missao-nova') return;
+    ev.preventDefault();
+    var campoM = $('missao-objetivo'), botaoM = ev.target.querySelector('button[type="submit"]'), erroM = $('missao-erro');
+    var objetivo = campoM.value.trim();
+    erroM.hidden = true;
+    if (objetivo.length < 10) { erroM.textContent = 'Descreva a missão em pelo menos uma frase.'; erroM.hidden = false; campoM.focus(); return; }
+    botaoM.disabled = true;
+    try {
+      await api('/missoes', { method: 'POST', body: JSON.stringify({ objetivo: objetivo }) });
+      campoM.value = '';
+      await carregarMissoes();
+    } catch (e) { erroM.textContent = erroDeRede(e); erroM.hidden = false; }
+    botaoM.disabled = false;
+  });
+
+  corpoPainel.addEventListener('click', async function (ev) {
+    var dec = ev.target.closest('[data-decidir-missao]');
+    if (dec) {
+      var c = dec.closest('[data-acao-missao]');
+      c.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+      try { await api('/acoes/' + c.dataset.acaoMissao, { method: 'POST', body: JSON.stringify({ decisao: dec.dataset.decidirMissao }) }); }
+      catch (e) { alertaPainel(erroDeRede(e)); }
+      return carregarMissoes();
+    }
+    var ret = ev.target.closest('[data-missao-retomar]');
+    if (ret) {
+      ret.disabled = true;
+      try { await api('/missoes/' + ret.dataset.missaoRetomar + '/retomar', { method: 'POST', body: '{}' }); }
+      catch (e) { alertaPainel(erroDeRede(e)); }
+      return carregarMissoes();
+    }
+    var can = ev.target.closest('[data-missao-cancelar]'), exc = ev.target.closest('[data-missao-excluir]');
+    if (!can && !exc) return;
+    var sec = (can || exc).closest('[data-missao]');
+    var titulo = sec.querySelector('h3').textContent;
+    apagarPendente = { tipo: can ? 'missao-cancelar' : 'missao-excluir', id: sec.dataset.missao };
+    $('confirmar-titulo').textContent = can ? 'Cancelar a missão?' : 'Excluir a missão?';
+    $('confirmar-texto').textContent = can
+      ? '"' + titulo + '" para onde está, e as propostas ainda abertas dela são recusadas. O que já foi feito fica.'
+      : '"' + titulo + '" e as etapas dela serão apagadas. O que você já confirmou (tarefas, notas) continua. Não dá para desfazer.';
+    $('confirmar-sim').textContent = can ? 'Cancelar missão' : 'Excluir';
+    mostrarErro($('janela-confirmar'), '');
+    $('janela-confirmar').showModal();
+  });
+
   // ---- Aba "Agenda" (16/11): Agenda Google, lembretes por voz
   function desenharAgenda() {
     var st = LembretesJean.estado(), erroAg = LembretesJean.erro();
@@ -1129,6 +1298,7 @@
       ajustarCampo();
       carregarLista();
       iniciarLembretes();
+      carregarMissoes();
       var c = Number(new URL(location.href).searchParams.get('c'));
       if (c) abrirConversa(c); else if (!toque) campo.focus();
     })
