@@ -32,6 +32,16 @@ const MAX_RODADAS = 6;
 const PRAZO_INICIO_MS = 90000;   // para o Google comecar a responder
 const PRAZO_SILENCIO_MS = 60000; // sem nenhum byte no meio da resposta
 
+/**
+ * Chave do Gemini SO da Jean (JEAN_GEMINI_API_KEY, projeto proprio no Google, criada pelo
+ * dono em 15/12/2026). Separada da GEMINI_API_KEY do Cortex para uma nao gastar a cota da
+ * outra: sem reserva na chave do Cortex, de proposito. (Claude, 15/12/2026)
+ */
+export function chaveDaJean(env) {
+  if (!env.JEAN_GEMINI_API_KEY) throw new ErroMotor('A chave do Gemini da Jean (JEAN_GEMINI_API_KEY) não está configurada no Pages.', 503);
+  return env.JEAN_GEMINI_API_KEY;
+}
+
 export class ErroMotor extends Error {
   constructor(mensagem, status) { super(mensagem); this.status = status; }
 }
@@ -44,7 +54,7 @@ export class ErroMotor extends Error {
  */
 export async function* responder(env, { sistema, historico, ferramentas, executar, propostas = [], pensamento }) {
   if (env.JEAN_SIMULADO === '1') { yield* simulado(historico, executar); return; }
-  if (!env.GEMINI_API_KEY) throw new ErroMotor('A chave do Gemini (GEMINI_API_KEY) não está configurada no Pages.', 503);
+  const chave = chaveDaJean(env);
 
   const contents = historico.map((m) => ({ role: m.papel === 'jean' ? 'model' : 'user', parts: [{ text: m.conteudo }] }));
   // Configuracoes de pensamento, da preferida para a mais simples: se o Google recusar uma
@@ -164,7 +174,7 @@ async function chamar(env, modelos, corpo, rodada) {
     try {
       r = await fetch(`${URL_BASE}${encodeURIComponent(modelo)}:streamGenerateContent?alt=sse`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': chaveDaJean(env) },
         body: corpo,
         signal: AbortSignal.timeout(PRAZO_INICIO_MS),
       });
@@ -186,7 +196,7 @@ async function erroDoGoogle(r, modelo, segundos, rodada) {
   const corpo = await r.text().catch(() => '');
   console.error('[jean/motor]', modelo, r.status, `${segundos}s rodada ${rodada}`, corpo.slice(0, 500));
   if (r.status === 429) return new ErroMotor('O limite gratuito do Gemini foi atingido. Espere um minuto e tente de novo (se persistir, o limite do dia acabou e volta amanhã).', 429);
-  if (r.status === 400 && /API key/i.test(corpo)) return new ErroMotor('A chave do Gemini foi recusada pelo Google. Confira o secret GEMINI_API_KEY no Pages.', 502);
+  if (r.status === 400 && /API key/i.test(corpo)) return new ErroMotor('A chave do Gemini foi recusada pelo Google. Confira o secret JEAN_GEMINI_API_KEY no Pages.', 502);
   if (r.status === 403) return new ErroMotor('O Google recusou o acesso com esta chave (403). Confira se a chave é do Google AI Studio e está ativa.', 502);
   if (r.status === 400 && /thinking/i.test(corpo)) { const e = new ErroMotor('O modelo recusou a configuração de pensamento.', 502); e.recusouPensamento = true; return e; }
   if (r.status === 524 || r.status === 504) return new ErroMotor(`O Gemini demorou demais para responder (erro ${r.status}, ${modelo}, rodada ${rodada}, ${segundos} s). Tente de novo; se repetir, peça algo mais curto.`, 504);
@@ -272,7 +282,7 @@ async function* simulado(historico, executar) {
  */
 export async function transcrever(env, bytes, mime, nomes = []) {
   if (env.JEAN_SIMULADO === '1') return { transcricao: 'Mensagem de voz simulada: crie uma tarefa de teste', tom: 'calmo (simulado)' };
-  if (!env.GEMINI_API_KEY) throw new ErroMotor('A chave do Gemini (GEMINI_API_KEY) não está configurada no Pages.', 503);
+  const chave = chaveDaJean(env);
   const corpo = JSON.stringify({
     contents: [{ role: 'user', parts: [
       { inlineData: { mimeType: mime, data: paraBase64(bytes) } },
@@ -294,7 +304,7 @@ export async function transcrever(env, bytes, mime, nomes = []) {
     let r;
     try {
       r = await fetch(`${URL_BASE}${encodeURIComponent(modelo)}:generateContent`, {
-        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: semPensamento || corpo,
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: semPensamento || corpo,
         signal: AbortSignal.timeout(PRAZO_INICIO_MS),
       });
     } catch (e) {
@@ -332,7 +342,7 @@ function paraBase64(bytes) {
  * O texto ja chega limpo da tela; aqui so a pronuncia ("Jean" -> "Djin") e o tamanho.
  */
 export async function vozDoGemini(env, texto) {
-  if (!env.GEMINI_API_KEY) throw new ErroMotor('A chave do Gemini (GEMINI_API_KEY) não está configurada no Pages.', 503);
+  const chave = chaveDaJean(env);
   const fala = pronunciaDaJean(texto).slice(0, 5000);
   const modelos = [env.JEAN_MODELO_VOZ || 'gemini-3.8-flash-tts', env.JEAN_MODELO_VOZ_RESERVA || 'gemini-3.8-flash-lite-tts'];
   let ultimoErro = null;
@@ -342,7 +352,7 @@ export async function vozDoGemini(env, texto) {
     try { r = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions?alt=sse', {
       signal: AbortSignal.timeout(20000),
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY, 'Api-Revision': '2026-05-20' },
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': chave, 'Api-Revision': '2026-05-20' },
       body: JSON.stringify({
         model: modelo,
         stream: true,

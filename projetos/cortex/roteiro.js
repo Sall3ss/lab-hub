@@ -1,7 +1,7 @@
 // projetos/cortex/roteiro.js - etapa 3 do Cortex: a IA le a transcricao e propoe os cortes.
 //
 // GRATIS na fase beta (pedido do dono, 14/11/2026): usa o Gemini no plano gratuito, com a
-// mesma chave da Jean (GEMINI_API_KEY, secret do Pages). Trocar para o Claude depois e
+// chave GEMINI_API_KEY (secret do Pages; desde 15/12 so do Cortex, a Jean usa JEAN_GEMINI_API_KEY). Trocar para o Claude depois e
 // trocar so a funcao `perguntar` (o resto - trechos, validacao, gravacao - fica igual).
 //
 // Como anda (um PASSO por chamada do agente do PC, para cada chamada caber no tempo):
@@ -375,7 +375,7 @@ export class ErroRoteiro extends Error {
 
 // Faz o proximo passo do roteiro deste video. Devolve { concluido, progresso }.
 export async function passoRoteiro(env, tarefa) {
-  if (!env.GEMINI_API_KEY) throw new ErroRoteiro('Falta a chave GEMINI_API_KEY no Cloudflare (a mesma da Jean).', { definitivo: true });
+  if (!env.GEMINI_API_KEY) throw new ErroRoteiro('Falta a chave GEMINI_API_KEY no Cloudflare (a do Cortex; a Jean usa outra).', { definitivo: true });
   const base = db(env);
   const video = await base.first('SELECT id, usuario_id, titulo, canal, plataforma, duracao_s, analisar_de_s, roteiro_de_s, contexto, quadro, participantes FROM cortex_videos WHERE id = ?', tarefa.video_id);
   if (!video) throw new ErroRoteiro('vídeo não existe mais', { definitivo: true });
@@ -1014,7 +1014,7 @@ ${ctx.falas}`;
 // Fala do corte (a legenda revisada, se houver; senão a transcrição) + 6 min antes e 3 min
 // depois + mapa da live + outros cortes. Tudo da transcrição que o painel já tem.
 async function contextoDoCorte(env, corte, video) {
-  if (!env.GEMINI_API_KEY) throw new ErroRoteiro('Falta a chave GEMINI_API_KEY no Cloudflare (a mesma da Jean).', { definitivo: true });
+  if (!env.GEMINI_API_KEY) throw new ErroRoteiro('Falta a chave GEMINI_API_KEY no Cloudflare (a do Cortex; a Jean usa outra).', { definitivo: true });
   let fala = '', quem = '';
   // 10/12: falas separadas por voz (quem fala), quando o PC já mandou o áudio do curto
   try {
