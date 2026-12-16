@@ -1202,3 +1202,16 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   do dia/hora e pedidos da Groq, com quando a janela libera; pedidos de hoje por modelo do Gemini, a
   hora da virada (05:00) e o limite, que o Google só informa na 1ª recusa. A Jean usa a mesma chave do
   Gemini e não entra na conta. Testado local (4 cenários de divisão e a tela no PC 1280 e celular 390).
+- 16/12: **texto das lives não fechava havia dias** (relato do dono: cotas zeradas e nada saía).
+  Causa principal (defeito de 14/12): pedaço FINAL transcrito pelo Gemini gravava
+  `fonte_texto = 'gemini'`, que o CHECK da 0006 recusa ('legenda'|'whisper'); a gravação final
+  falhava, o PC contava como falha e recomeçava a live do zero (apagando o texto e gastando cota),
+  até virar erro. Agora grava 'whisper'. Junto, achados no mesmo teste: (1) a rota `audio` responde em
+  fluxo (`fluxo=1`, espaço a cada 15 s, `_status` no JSON) porque o Gemini pode passar de 100 s num
+  pedaço e a Cloudflare corta (524), como já acontecia no roteiro; (2) migration **0045**
+  (`cortex_tarefas.audio_ate_s`): cada pedaço pronto grava até onde foi e o PC **retoma** dali
+  (`retomar_s` na tarefa); mudar o trecho zera; (3) agente **3.14.0**: falha passageira (rede, 5xx)
+  repete o MESMO pedaço até 5 vezes, 1 min entre elas. Validado ponta a ponta aqui com o agente
+  real, live falsa de 1 h, Groq aceitando 2 pedaços e recusando, Gemini demorando 40 s, PC
+  desligado no meio (retomou de 40:00), roteiro com 1 corte na Triagem e painel Cotas IA batendo
+  (2 pedidos Groq/20 min; Gemini 5 texto + 2 roteiro).

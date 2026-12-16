@@ -757,7 +757,8 @@ async function mudarTrecho({ request, env, data, u, id, json, agora }) {
   if (video.etapa === 'entrada') {
     await db(env).batch([
       ['UPDATE cortex_videos SET analisar_de_s = ?, analisar_ate_s = ?, erro = NULL, atualizado_em = ? WHERE id = ?', [tr.de, tr.ate, agora, video.id]],
-      ["UPDATE cortex_tarefas SET estado = 'pendente', tentativas = 0, erro = NULL, atualizada_em = ? WHERE video_id = ? AND tipo = 'texto' AND estado = 'falhou'", [agora, video.id]],
+      // 16/12: trecho novo = o ponto de retomada antigo não vale mais
+      ["UPDATE cortex_tarefas SET estado = 'pendente', tentativas = 0, erro = NULL, audio_ate_s = NULL, atualizada_em = ? WHERE video_id = ? AND tipo = 'texto' AND estado = 'falhou'", [agora, video.id]],
     ]);
     await auditoria();
     return json({ ok: true, refez: null });

@@ -59,7 +59,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 
-const VERSAO = '3.13.0';
+const VERSAO = '3.14.0';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ARQ_CONFIG = join(AQUI, 'config.json');
 const ARQ_LOG = join(AQUI, 'agente.log');
@@ -182,6 +182,8 @@ async function painel(cfg, caminho, { corpo, bruto, tipo, prazo } = {}) {
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new ErroPainel(j.erro || `painel respondeu ${r.status}`, r.status, j);
+  // 3.14.0: resposta em fluxo (fluxo=1) chega com 200 e o status de verdade em _status
+  if (j && Number(j._status) >= 400) throw new ErroPainel(j.erro || `painel respondeu ${j._status}`, Number(j._status), j);
   return j;
 }
 
@@ -314,13 +316,19 @@ async function tarefaTexto(cfg, t, pasta) {
   // 3.13.0: pedaços de 10 min desde o começo - assim o painel pode dividir o texto entre a Groq e o
   // Gemini (pedido do dono) e um limite nunca prende 30 min de áudio de uma vez.
   let pedaco = 600;
+  // 3.14.0 (16/12): retoma do ponto que o painel já tem (antes, qualquer falha recomeçava a live do
+  // zero, apagava o texto feito e gastava a cota de novo).
+  const retomar = Number(t.retomar_s) || 0;
+  if (retomar > de + 1) log(`Retomando o texto de ${tc(retomar)} (o que vem antes já está no painel).`);
   for (let i = 0; i < total; i++) {
     const local = i * PARTE_AUDIO_S;
     const durParte = i === total - 1 ? Math.max(1, dur - local) : PARTE_AUDIO_S;
     if (i === total - 1) await esperarSinais();   // os picos chegam antes do texto terminar
-    let pos = 0, sub = 0, esperado = 0;
+    let pos = 0, sub = 0, esperado = 0, falhas = 0;
     while (pos < durParte - 1) {
       const len = Math.min(pedaco, durParte - pos);
+      const ultimoPedaco = i === total - 1 && pos + len >= durParte - 1;
+      if (!ultimoPedaco && de + local + pos + len <= retomar + 1) { pos += len; sub++; continue; }   // já transcrito
       const parte = join(pasta, `parte_${i}_${sub}.ogg`);
       await rodar('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(local + pos), '-t', String(len),
         '-i', join(pasta, arq), '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libopus', '-b:a', '24k', parte]);
@@ -328,9 +336,18 @@ async function tarefaTexto(cfg, t, pasta) {
       const mais = pos + len < durParte - 1;
       log(`Transcrevendo parte ${i + 1}/${total}${len < PARTE_AUDIO_S || sub ? `, pedaço ${sub + 1} (${tc(pos)}-${tc(pos + len)})` : ''} (${(dados.length / 1048576).toFixed(1)} MB)…`);
       try {
-        await painel(cfg, `/tarefas/${t.id}/audio?parte=${i}&total=${total}&inicio=${de + local + pos}&sub=${sub}&mais=${mais ? 1 : 0}&dur=${Math.round(len)}${len <= 760 ? '&reserva=1' : ''}`,
-          { bruto: dados, tipo: 'audio/ogg' });
+        await painel(cfg, `/tarefas/${t.id}/audio?parte=${i}&total=${total}&inicio=${de + local + pos}&sub=${sub}&mais=${mais ? 1 : 0}&dur=${Math.round(len)}${len <= 760 ? '&reserva=1' : ''}&fluxo=1`,
+          { bruto: dados, tipo: 'audio/ogg', prazo: 10 * 60000, fluxo: true });
       } catch (e) {
+        // 3.14.0: falha passageira (rede, painel 5xx, conexão cortada) repete o MESMO pedaço
+        if (!parando && !(e instanceof ErroPainel && (e.dados.perdida || e.dados.definitivo)) && (!e.status || e.status >= 500) && falhas < 5) {
+          falhas++;
+          try { unlinkSync(parte); } catch { /* */ }
+          log(`Pedaço ${sub + 1} da parte ${i + 1}/${total} falhou (${e.message}); tento o mesmo pedaço de novo em 1 min (${falhas}/5).`);
+          await painel(cfg, `/tarefas/${t.id}/prorrogar`, { corpo: { progresso: `parte ${i + 1}/${total}: falha passageira, repetindo (${falhas}/5)` } }).catch(() => {});
+          await dorme(60000);
+          continue;
+        }
         // Limite (horas de áudio por hora/dia): espera o que a Groq pede e manda de novo o MESMO
         // pedaço, sem recomeçar a live. Desiste só depois de 8 h na mesma parte.
         if (e.status !== 429 || esperado > 8 * 3600) throw e;
@@ -345,7 +362,7 @@ async function tarefaTexto(cfg, t, pasta) {
         continue;
       }
       try { unlinkSync(parte); } catch { /* */ }
-      pos += len; sub++; esperado = 0;
+      pos += len; sub++; esperado = 0; falhas = 0;
     }
   }
   log('Áudio transcrito. O vídeo segue para o roteiro.');

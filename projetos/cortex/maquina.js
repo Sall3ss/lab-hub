@@ -38,7 +38,7 @@ import { correcoesDoCanal, corrigirTexto, corrigirPalavras, nomesCertos } from '
 import { colarNaFala, separarPartes } from './fala.js';
 import { registrarUso, groqApertada } from './uso.js';
 
-export const AGENTE_VERSAO = '3.13.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
+export const AGENTE_VERSAO = '3.14.0';     // muda junto com public/projetos/cortex/agente/cortex-agente.mjs
 // 22/11 (dono: "bem devagar da Entrada até o Roteiro IA"): a fila do PC era por ordem de
 // chegada, então um vídeo novo esperava TODOS os downloads aprovados antes (cada curto hoje é
 // download + legenda + vertical + logo), e o roteiro voltava para o fim da fila depois do texto.
@@ -215,7 +215,7 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
     // Duas tentativas: se outro PC pegar a mesma tarefa no mesmo instante, tenta a seguinte.
     for (let i = 0; i < 2; i++) {
       const t = await db(env).first(
-        `SELECT id, tipo, video_id, corte_id, tentativas FROM cortex_tarefas
+        `SELECT id, tipo, video_id, corte_id, tentativas, audio_ate_s FROM cortex_tarefas
           WHERE usuario_id = ? AND estado = 'pendente' AND tipo IN ${tipos}${semTrecho}${alvo} ORDER BY ${PRIORIDADE}, id LIMIT 1`, ag.usuario_id);
       if (!t) return json({ tarefa: null });
       const prazo = new Date(agora.getTime() + PRAZO_MIN[t.tipo] * 60000).toISOString();
@@ -336,7 +336,9 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
           `SELECT id, inicio_s, fim_s FROM cortex_cortes WHERE video_id = ? AND tipo = 'curto' AND estado = 'triagem'
               AND falantes_em IS NULL AND (origem = 'ia' OR falantes IS NOT NULL) ORDER BY inicio_s LIMIT 60`, t.video_id);
       }
-      return json({ tarefa: { id: t.id, tipo: t.tipo, tentativa: t.tentativas + 1, prazo, video, corte, cortes, falas, vozes, envio, pasta: ag.pasta || null } });
+      // 16/12 (agente 3.14.0): texto retoma do ponto já transcrito em vez de recomeçar a live
+      return json({ tarefa: { id: t.id, tipo: t.tipo, tentativa: t.tentativas + 1, prazo, video, corte, cortes, falas, vozes, envio, pasta: ag.pasta || null,
+        retomar_s: t.tipo === 'texto' && t.audio_ate_s != null ? t.audio_ate_s : null } });
     }
     return json({ tarefa: null });
   }
@@ -397,95 +399,111 @@ export async function maquina({ request, env, partes, metodo, json, waitUntil })
   }
 
   if (acao === 'texto' || acao === 'audio') {
-    if (tarefa.tipo !== 'texto') return json({ erro: 'tarefa não é de texto' }, 400);
-    const url = new URL(request.url);
-    const parte = Math.max(0, Number(url.searchParams.get('parte')) || 0);
-    const total = Math.max(1, Number(url.searchParams.get('total')) || 1);
-    let segmentos, fonte;
+    // 16/12 (agente 3.14.0, fluxo=1): o Gemini pode levar mais de 100 s num pedaço de 10 min e a
+    // Cloudflare corta conexão muda nesse tempo (524). Com fluxo, a resposta sai na hora, com um
+    // espaço a cada 15 s e o JSON no fim (com _status). O corpo é lido antes de responder.
+    const bruto = acao === 'audio' ? await request.arrayBuffer() : await request.text();
+    const tratar = async (json) => {
+      if (tarefa.tipo !== 'texto') return json({ erro: 'tarefa não é de texto' }, 400);
+      const url = new URL(request.url);
+      const parte = Math.max(0, Number(url.searchParams.get('parte')) || 0);
+      const total = Math.max(1, Number(url.searchParams.get('total')) || 1);
+      let segmentos, fonte, ateAudio = null;
 
-    if (acao === 'texto') {
-      const corpo = await request.json().catch(() => ({}));
-      segmentos = Array.isArray(corpo.segmentos) ? corpo.segmentos : [];
-      fonte = 'legenda';
-    } else {
-      if (!env.GROQ_API_KEY) {
-        return json({ erro: 'Falta a chave GROQ_API_KEY no Cloudflare (o vídeo não tem legenda e precisa do Whisper).', definitivo: true }, 503);
-      }
-      const inicio = Math.max(0, Number(url.searchParams.get('inicio')) || 0);
-      const audio = await request.arrayBuffer();
-      if (!audio.byteLength) return json({ erro: 'áudio vazio' }, 400);
-      if (audio.byteLength > MAX_AUDIO) return json({ erro: 'parte de áudio maior que 24 MB', definitivo: true }, 413);
-      const tipoAudio = request.headers.get('content-type') || 'audio/ogg';
-      // 14/12: o Gemini DIVIDE o texto com a Groq (pedido do dono). Pedaço pequeno (reserva=1, agente
-      // 3.12.3+): com a Groq perto do fim da cota (60% do dia ou 80% da hora), o Gemini transcreve e o
-      // resto da Groq fica para as legendas dos Shorts. Se um recusar por limite, tenta o outro.
-      const dur = Number(url.searchParams.get('dur')) || 0;
-      const podeGemini = url.searchParams.get('reserva') === '1' && !!env.GEMINI_API_KEY && dur > 0 && dur <= 760;
-      const pelaGemini = async () => (await transcreverGemini(env, audio, tipoAudio, dur)).map((s) => ({ i: s.i + inicio, f: s.f + inicio, t: s.t }));
-      let r = null, falhaGemini = null;
-      if (podeGemini && await groqApertada(env, dur)) {
-        try { segmentos = await pelaGemini(); fonte = 'gemini'; } catch (e) { falhaGemini = e; }
-      }
-      if (!segmentos) {
-        r = await transcreverGroq(env, audio, tipoAudio);
-        if (r.status === 429 && r.esperar_s >= 600 && podeGemini && !falhaGemini) {
-          try { segmentos = await pelaGemini(); fonte = 'gemini'; r = null; } catch (e) { falhaGemini = e; }
+      if (acao === 'texto') {
+        const corpo = (() => { try { return JSON.parse(bruto); } catch { return {}; } })();
+        segmentos = Array.isArray(corpo.segmentos) ? corpo.segmentos : [];
+        fonte = 'legenda';
+      } else {
+        if (!env.GROQ_API_KEY) {
+          return json({ erro: 'Falta a chave GROQ_API_KEY no Cloudflare (o vídeo não tem legenda e precisa do Whisper).', definitivo: true }, 503);
+        }
+        const inicio = Math.max(0, Number(url.searchParams.get('inicio')) || 0);
+        const audio = bruto;
+        if (!audio.byteLength) return json({ erro: 'áudio vazio' }, 400);
+        if (audio.byteLength > MAX_AUDIO) return json({ erro: 'parte de áudio maior que 24 MB', definitivo: true }, 413);
+        const tipoAudio = request.headers.get('content-type') || 'audio/ogg';
+        // 14/12: o Gemini DIVIDE o texto com a Groq (pedido do dono). Pedaço pequeno (reserva=1, agente
+        // 3.12.3+): com a Groq perto do fim da cota (60% do dia ou 80% da hora), o Gemini transcreve e o
+        // resto da Groq fica para as legendas dos Shorts. Se um recusar por limite, tenta o outro.
+        const dur = Number(url.searchParams.get('dur')) || 0;
+        const podeGemini = url.searchParams.get('reserva') === '1' && !!env.GEMINI_API_KEY && dur > 0 && dur <= 760;
+        const pelaGemini = async () => (await transcreverGemini(env, audio, tipoAudio, dur)).map((s) => ({ i: s.i + inicio, f: s.f + inicio, t: s.t }));
+        let r = null, falhaGemini = null;
+        if (podeGemini && await groqApertada(env, dur)) {
+          try { segmentos = await pelaGemini(); fonte = 'gemini'; } catch (e) { falhaGemini = e; }
+        }
+        if (!segmentos) {
+          r = await transcreverGroq(env, audio, tipoAudio);
+          if (r.status === 429 && r.esperar_s >= 600 && podeGemini && !falhaGemini) {
+            try { segmentos = await pelaGemini(); fonte = 'gemini'; r = null; } catch (e) { falhaGemini = e; }
+          }
+        }
+        if (dur > 0) ateAudio = inicio + dur;   // 16/12: ponto de retomada (só vale se der certo abaixo)
+        if (segmentos) { /* pronto pelo Gemini */ }
+        else if (r.status === 429 && falhaGemini) {
+          const esp = Math.min(r.esperar_s, Number(falhaGemini.esperar_s) || r.esperar_s);
+          return json({ erro: r.erro, esperar_s: esp, motivo: (r.motivo || 'limite da Groq') + (falhaGemini.esperar_s ? ' e Gemini' : '') }, 429);
+        } else if (r.erro) return json({ erro: r.erro, esperar_s: r.esperar_s, motivo: r.motivo, definitivo: !!r.definitivo }, r.status || 502);
+        else {
+          segmentos = r.segmentos.map((s) => ({ i: s.i + inicio, f: s.f + inicio, t: s.t }));
+          fonte = 'whisper';
         }
       }
-      if (segmentos) { /* pronto pelo Gemini */ }
-      else if (r.status === 429 && falhaGemini) {
-        const esp = Math.min(r.esperar_s, Number(falhaGemini.esperar_s) || r.esperar_s);
-        return json({ erro: r.erro, esperar_s: esp, motivo: (r.motivo || 'limite da Groq') + (falhaGemini.esperar_s ? ' e Gemini' : '') }, 429);
-      } else if (r.erro) return json({ erro: r.erro, esperar_s: r.esperar_s, motivo: r.motivo, definitivo: !!r.definitivo }, r.status || 502);
-      else {
-        segmentos = r.segmentos.map((s) => ({ i: s.i + inicio, f: s.f + inicio, t: s.t }));
-        fonte = 'whisper';
-      }
-    }
 
-    // 27/11: correções de nomes do canal ("GT6" -> "GTA 6") já no texto que a IA vai ler.
-    const vc = await db(env).first('SELECT canal FROM cortex_videos WHERE id = ?', tarefa.video_id);
-    const corr = await correcoesDoCanal(env, ag.usuario_id, vc && vc.canal);
-    const blocos = juntar(segmentos).map((b) => ({ ...b, t: corrigirTexto(b.t, corr) }));
-    const lotes = [];
-    // 18/11: "Puxar o resto" (continuar_de_s): o texto antigo fica; sai so o que vier dali em diante.
-    const vid = await db(env).first('SELECT continuar_de_s FROM cortex_videos WHERE id = ?', tarefa.video_id);
-    const cont = vid ? vid.continuar_de_s : null;
-    // 14/12 (agente 3.12.3): a parte pode ir em pedaços; só o 1º pedaço da parte 0 limpa o texto
-    // antigo, e só o último pedaço da última parte fecha o texto.
-    const sub = Math.max(0, Number(url.searchParams.get('sub')) || 0);
-    const mais = url.searchParams.get('mais') === '1';
-    if (parte === 0 && sub === 0) {
-      if (cont !== null) lotes.push(['DELETE FROM cortex_transcricao WHERE video_id = ? AND inicio_s >= ?', [tarefa.video_id, cont]]);
-      else lotes.push(['DELETE FROM cortex_transcricao WHERE video_id = ?', [tarefa.video_id]]);
-      lotes.push(["UPDATE cortex_videos SET etapa = 'transcricao', atualizado_em = ? WHERE id = ? AND etapa = 'entrada'", [iso, tarefa.video_id]]);
-    }
-    // D1 aceita ate 100 parametros por consulta: 20 linhas x 4 por INSERT.
-    for (let i = 0; i < blocos.length; i += 20) {
-      const fatia = blocos.slice(i, i + 20);
-      lotes.push([
-        'INSERT INTO cortex_transcricao (video_id, inicio_s, fim_s, texto) VALUES ' + fatia.map(() => '(?, ?, ?, ?)').join(', '),
-        fatia.flatMap((b) => [tarefa.video_id, b.i, b.f, b.t]),
-      ]);
-    }
-    const ultima = parte >= total - 1 && !mais;
-    if (ultima) {
-      // A IA le a partir de roteiro_de_s: no "Puxar o resto", so a parte nova (cortes antigos ficam).
-      lotes.push(["UPDATE cortex_videos SET etapa = 'roteiro', fonte_texto = ?, roteiro_de_s = ?, continuar_de_s = NULL, erro = NULL, atualizado_em = ? WHERE id = ?",
-        [fonte, cont, iso, tarefa.video_id]]);
-      // Texto pronto: o roteiro com a IA entra na fila (refeito do zero se o texto foi refeito).
-      lotes.push(['DELETE FROM cortex_roteiro_partes WHERE video_id = ?', [tarefa.video_id]]);
-      lotes.push(["DELETE FROM cortex_tarefas WHERE video_id = ? AND tipo = 'roteiro' AND estado <> 'pega'", [tarefa.video_id]]);
-      lotes.push(["INSERT INTO cortex_tarefas (usuario_id, tipo, video_id, criada_em, atualizada_em) VALUES (?, 'roteiro', ?, ?, ?)",
-        [tarefa.usuario_id, tarefa.video_id, iso, iso]]);
-      lotes.push(["UPDATE cortex_tarefas SET estado = 'feita', progresso = NULL, atualizada_em = ? WHERE id = ?", [iso, tarefa.id]]);
-    } else {
-      const prazo = new Date(agora.getTime() + PRAZO_MIN.texto * 60000).toISOString();
-      lotes.push(['UPDATE cortex_tarefas SET pega_ate = ?, progresso = ?, atualizada_em = ? WHERE id = ?',
-        [prazo, `transcrevendo ${parte + 1}/${total}${mais || sub ? ` (pedaço ${sub + 1}${fonte === 'gemini' ? ', pelo Gemini' : ''})` : ''}`, iso, tarefa.id]]);
-    }
-    await db(env).batch(lotes);
-    return json({ ok: true, blocos: blocos.length, concluido: ultima });
+      // 27/11: correções de nomes do canal ("GT6" -> "GTA 6") já no texto que a IA vai ler.
+      const vc = await db(env).first('SELECT canal FROM cortex_videos WHERE id = ?', tarefa.video_id);
+      const corr = await correcoesDoCanal(env, ag.usuario_id, vc && vc.canal);
+      const blocos = juntar(segmentos).map((b) => ({ ...b, t: corrigirTexto(b.t, corr) }));
+      const lotes = [];
+      // 18/11: "Puxar o resto" (continuar_de_s): o texto antigo fica; sai so o que vier dali em diante.
+      const vid = await db(env).first('SELECT continuar_de_s FROM cortex_videos WHERE id = ?', tarefa.video_id);
+      const cont = vid ? vid.continuar_de_s : null;
+      // 14/12 (agente 3.12.3): a parte pode ir em pedaços; só o 1º pedaço da parte 0 limpa o texto
+      // antigo, e só o último pedaço da última parte fecha o texto.
+      const sub = Math.max(0, Number(url.searchParams.get('sub')) || 0);
+      const mais = url.searchParams.get('mais') === '1';
+      if (parte === 0 && sub === 0) {
+        if (cont !== null) lotes.push(['DELETE FROM cortex_transcricao WHERE video_id = ? AND inicio_s >= ?', [tarefa.video_id, cont]]);
+        else lotes.push(['DELETE FROM cortex_transcricao WHERE video_id = ?', [tarefa.video_id]]);
+        lotes.push(["UPDATE cortex_videos SET etapa = 'transcricao', atualizado_em = ? WHERE id = ? AND etapa = 'entrada'", [iso, tarefa.video_id]]);
+      }
+      // D1 aceita ate 100 parametros por consulta: 20 linhas x 4 por INSERT.
+      for (let i = 0; i < blocos.length; i += 20) {
+        const fatia = blocos.slice(i, i + 20);
+        lotes.push([
+          'INSERT INTO cortex_transcricao (video_id, inicio_s, fim_s, texto) VALUES ' + fatia.map(() => '(?, ?, ?, ?)').join(', '),
+          fatia.flatMap((b) => [tarefa.video_id, b.i, b.f, b.t]),
+        ]);
+      }
+      const ultima = parte >= total - 1 && !mais;
+      if (ultima) {
+        // A IA le a partir de roteiro_de_s: no "Puxar o resto", so a parte nova (cortes antigos ficam).
+        // 16/12: a coluna só aceita 'legenda' ou 'whisper' (CHECK da 0006). Pedaço final pelo Gemini
+        // gravava 'gemini', a gravação falhava e o texto NUNCA fechava (defeito de 14/12). Texto
+        // ouvido do áudio = 'whisper' (o Gemini só aparece no progresso e no painel Cotas IA).
+        lotes.push(["UPDATE cortex_videos SET etapa = 'roteiro', fonte_texto = ?, roteiro_de_s = ?, continuar_de_s = NULL, erro = NULL, atualizado_em = ? WHERE id = ?",
+          [fonte === 'legenda' ? 'legenda' : 'whisper', cont, iso, tarefa.video_id]]);
+        // Texto pronto: o roteiro com a IA entra na fila (refeito do zero se o texto foi refeito).
+        lotes.push(['DELETE FROM cortex_roteiro_partes WHERE video_id = ?', [tarefa.video_id]]);
+        lotes.push(["DELETE FROM cortex_tarefas WHERE video_id = ? AND tipo = 'roteiro' AND estado <> 'pega'", [tarefa.video_id]]);
+        lotes.push(["INSERT INTO cortex_tarefas (usuario_id, tipo, video_id, criada_em, atualizada_em) VALUES (?, 'roteiro', ?, ?, ?)",
+          [tarefa.usuario_id, tarefa.video_id, iso, iso]]);
+        lotes.push(["UPDATE cortex_tarefas SET estado = 'feita', progresso = NULL, atualizada_em = ? WHERE id = ?", [iso, tarefa.id]]);
+      } else {
+        const prazo = new Date(agora.getTime() + PRAZO_MIN.texto * 60000).toISOString();
+        lotes.push(['UPDATE cortex_tarefas SET pega_ate = ?, progresso = ?, atualizada_em = ? WHERE id = ?',
+          [prazo, `transcrevendo ${parte + 1}/${total}${mais || sub ? ` (pedaço ${sub + 1}${fonte === 'gemini' ? ', pelo Gemini' : ''})` : ''}`, iso, tarefa.id]]);
+      }
+      if (ateAudio != null && !ultima) lotes.push(['UPDATE cortex_tarefas SET audio_ate_s = ? WHERE id = ?', [ateAudio, tarefa.id]]);
+      await db(env).batch(lotes);
+      return json({ ok: true, blocos: blocos.length, concluido: ultima });
+    };
+    if (new URL(request.url).searchParams.get('fluxo') !== '1') return await tratar(json);
+    return emFluxo(waitUntil, async () => {
+      const r = await tratar((c, st) => ({ c, st: st || 200 }));
+      return { ...r.c, _status: r.st };
+    });
   }
 
   if (acao === 'roteiro') {
@@ -859,6 +877,22 @@ function nomesDoContexto(ctx) {
     if (n.length > 2 && !vistos.has(k) && !NAO_NOME.has(k)) { vistos.add(k); out.push(n); }
   }
   return out.join(', ').slice(0, 160);
+}
+
+// 16/12: resposta em fluxo (ver rota texto/audio): espaço a cada 15 s até o JSON final.
+function emFluxo(waitUntil, trabalho) {
+  const { readable, writable } = new TransformStream();
+  const w = writable.getWriter();
+  const enc = new TextEncoder();
+  const bate = setInterval(() => { w.write(enc.encode(' ')).catch(() => {}); }, 15000);
+  const feito = (async () => {
+    let res;
+    try { res = await trabalho(); } catch (e) { res = { erro: String(e.message || e).slice(0, 300), _status: 502 }; }
+    clearInterval(bate);
+    try { await w.write(enc.encode(JSON.stringify(res))); await w.close(); } catch { /* o PC desligou no meio */ }
+  })();
+  if (waitUntil) waitUntil(feito);
+  return new Response(readable, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 }
 
 // 14/12: "Rate limit reached for model `whisper-large-v3-turbo` ... on seconds of audio per day (ASD):
