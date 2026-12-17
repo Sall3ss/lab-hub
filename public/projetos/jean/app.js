@@ -1017,7 +1017,7 @@
   }
 
   async function buscarMissoes() {
-    try { missoes = (await api('/missoes')).missoes; missaoErro = ''; }
+    try { missoes = (await api('/missoes')).missoes; missaoErro = ''; anunciarMissoes(); }
     catch (e) { missaoErro = erroDeRede(e); }
     marcarSelos();
     if (abaAtual === 'missoes' && !painel.hidden) desenharMissoes();
@@ -1056,6 +1056,40 @@
     if (!horas.length) return;
     var espera = Math.min.apply(null, horas) - Date.now() + 2000;
     reTentar = setTimeout(carregarMissoes, Math.min(Math.max(espera, 5000), 30 * 60 * 1000));
+  }
+
+  // 17/12 (pedido do dono): a Jean FALA quando uma missão pede o OK, termina ou para com
+  // erro, e deixa o cartão na tela. Cada situação é avisada uma vez neste aparelho; na
+  // primeira vez que a tela abre, o que já existia fica marcado sem falar.
+  function anunciarMissoes() {
+    if (embutido || !missoes) return; // no painel por cima de outra página, quem avisa é a página da Jean
+    var CHAVE = 'jean.missoesAvisadas', vistos = null;
+    try { vistos = JSON.parse(localStorage.getItem(CHAVE)); } catch (e) { /* nada */ }
+    var primeira = !vistos; vistos = vistos || {};
+    var nome = nomeDoDono ? nomeDoDono + ', ' : '';
+    missoes.forEach(function (m) {
+      var pend = m.acoes.filter(function (a) { return a.estado === 'pendente'; });
+      var chave = null, av = null;
+      if (m.estado === 'esperando' && pend.length) {
+        chave = m.id + '|esperando|' + pend.map(function (a) { return a.id; }).join(',');
+        av = { rotulo: 'Missão esperando o seu OK', detalhe: pend.length === 1 ? pend[0].resumo : pend.length + ' propostas para confirmar',
+          fala: nome + 'a missão ' + m.titulo + ' precisa do seu OK em ' + (pend.length === 1 ? 'uma proposta' : pend.length + ' propostas') + '. Está no Pulso, em Missões.' };
+      } else if (m.estado === 'concluida') {
+        chave = m.id + '|concluida';
+        av = { rotulo: 'Missão concluída', detalhe: 'O resultado está no Pulso › Missões.',
+          fala: nome + 'terminei a missão ' + m.titulo + '. O resultado está no Pulso, em Missões.' };
+      } else if (m.estado === 'erro') {
+        chave = m.id + '|erro|' + (m.atualizada_em || '');
+        av = { rotulo: 'Missão parada', detalhe: m.erro || 'Parou com erro.',
+          fala: nome + 'a missão ' + m.titulo + ' parou com um erro. Dá para tentar de novo no Pulso, em Missões.' };
+      }
+      if (!chave || vistos[chave]) return;
+      vistos[chave] = Date.now();
+      if (!primeira) LembretesJean.aviso(Object.assign({ tipo: 'missao', titulo: m.titulo, missao_id: m.id }, av));
+    });
+    var limite = Date.now() - 30 * 864e5;
+    Object.keys(vistos).forEach(function (k) { if (vistos[k] < limite) delete vistos[k]; });
+    try { localStorage.setItem(CHAVE, JSON.stringify(vistos)); } catch (e) { /* nada */ }
   }
 
   function marcarSelos() {
@@ -1216,9 +1250,10 @@
 
   // A Jean fala o lembrete: a esfera pulsa junto (Esfera "falando").
   function falarLembrete(texto, aoFim) {
+    var comecou = false;
     VozJean.falar(texto, {
-      aoComecar: function () { if (!conversaVoz.ativa) Esfera.modo('falando'); },
-      aoTerminar: function () { if (!conversaVoz.ativa) Esfera.modo(estado.gerando ? 'pensando' : 'repouso'); aoFim(); },
+      aoComecar: function () { comecou = true; if (!conversaVoz.ativa) Esfera.modo('falando'); },
+      aoTerminar: function () { if (!conversaVoz.ativa) Esfera.modo(estado.gerando ? 'pensando' : 'repouso'); aoFim(comecou); },
     });
   }
   var nomeDoDono = '';
@@ -1229,6 +1264,7 @@
       nomeDono: function () { return nomeDoDono; },
       ocupada: function () { return !!estado.gerando || conversaVoz.ativa || !!gravacao || !!ditado; },
       falar: falarLembrete,
+      verMissao: function () { abrirAba('missoes'); },
       aoMudar: function () { if (!painel.hidden && abaAtual === 'agenda') desenharAgenda(); },
     });
     // Volta do login do Google (?agenda=ok|recusado|...): abre a aba Agenda e explica.

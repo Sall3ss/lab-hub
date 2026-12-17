@@ -7,10 +7,15 @@
 //     sem notificação nenhuma é avisado na hora de começar. Evento de dia inteiro não fala.
 //   - o aviso aparece num cartão na própria tela e a Jean fala (a esfera pulsa junto).
 // O que já foi avisado fica lembrado NESTE aparelho (para não repetir ao recarregar).
+// 17/12 (pedido do dono): todo aviso da Jean (agenda e missões) FALA na hora e deixa o
+// cartão na tela até o dono dar OK, mesmo recarregando a página, com "Falei às HH:MM" ou
+// o motivo de não ter falado. Se o navegador bloqueou o som (página aberta sem nenhum
+// toque), ela fala os avisos pendentes no primeiro toque.
 // Claude (Opus 5.5), Lab Hub.
 var LembretesJean = (function () {
   var BUSCA_MS = 5 * 60 * 1000, CONFERE_MS = 15 * 1000;
-  var CHAVE_FEITOS = 'jean.lembretesFeitos', CHAVE_VOZ = 'jean.lembretesVoz', CHAVE_TELA = 'jean.telaAcesa';
+  var CHAVE_FEITOS = 'jean.lembretesFeitos', CHAVE_VOZ = 'jean.lembretesVoz', CHAVE_TELA = 'jean.telaAcesa', CHAVE_AVISOS = 'jean.avisos';
+  var MAX_AVISOS = 10;
   var op = null, eventos = [], estado = null, ultimaBusca = 0, buscando = false, erro = null;
   var fila = [], falandoAgora = false, travaTela = null;
 
@@ -98,24 +103,87 @@ var LembretesJean = (function () {
   }
 
   // ------------------------------------------------------------------ aviso na tela + voz
-  function avisar(e, teste) {
+  var ICONES = {
+    agenda: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+    missao: '<svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
+  };
+  function avisosGuardados() { try { return JSON.parse(ler(CHAVE_AVISOS, '[]')) || []; } catch (e) { return []; } }
+  function guardarAvisos(l) { gravar(CHAVE_AVISOS, JSON.stringify(l.slice(0, MAX_AVISOS))); }
+  function atualizarAviso(id, mudar) {
+    var l = avisosGuardados(), a = l.find(function (x) { return x.id === id; });
+    if (!a) return null;
+    mudar(a); guardarAvisos(l); return a;
+  }
+  function podeTocarSom() { return !(navigator.userActivation && !navigator.userActivation.hasBeenActive); }
+  function horaCurta(ms) { return new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+
+  /** Cartão na tela (fica até o OK) + voz na hora.
+   *  av: { tipo: 'agenda'|'missao', rotulo, titulo, detalhe, fala, missao_id?, teste? } */
+  function aviso(av) {
+    av = Object.assign({ id: 'a' + Date.now() + Math.random().toString(36).slice(2, 6), criado: Date.now(), falado: null, situacao: '' }, av);
+    if (!av.teste) { var l = avisosGuardados(); l.unshift(av); guardarAvisos(l); }
+    desenharAviso(av);
+    if (vozLigada() || av.teste) pedirFala(av);
+    else marcar(av, 'Voz dos avisos desligada (Pulso › Agenda).');
+  }
+
+  function pedirFala(av) {
+    if (!podeTocarSom()) {
+      av.bloqueado = true; atualizarAviso(av.id, function (x) { x.bloqueado = true; });
+      marcar(av, 'Não falei: o navegador só libera o som depois de um toque na página. Toque em qualquer lugar e eu falo.');
+      return;
+    }
+    av.bloqueado = false; atualizarAviso(av.id, function (x) { x.bloqueado = false; });
+    marcar(av, 'Falando...');
+    fila.push(av); falarProximo();
+  }
+
+  function marcar(av, situacao, falado) {
+    av.situacao = situacao;
+    if (falado) av.falado = falado;
+    atualizarAviso(av.id, function (x) { x.situacao = situacao; if (falado) x.falado = falado; });
+    var el = document.querySelector('.lembrete[data-aviso="' + av.id + '"] .lembrete-situacao');
+    if (el) el.textContent = situacao;
+  }
+
+  function desenharAviso(av) {
     var caixa = document.getElementById('lembretes');
+    if (!caixa || caixa.querySelector('[data-aviso="' + av.id + '"]')) return;
     var el = document.createElement('div');
-    el.className = 'lembrete';
+    el.className = 'lembrete lembrete-' + (av.tipo || 'agenda');
+    el.dataset.aviso = av.id;
     el.setAttribute('role', 'alert');
     el.innerHTML =
-      '<div class="lembrete-icone" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>' +
-      '<div class="lembrete-texto"><span class="lembrete-rotulo"></span><strong></strong><span class="lembrete-quando"></span></div>' +
-      '<div class="lembrete-botoes"><button type="button" class="secundario" data-de-novo>Ouvir</button><button type="button" class="primario" data-ok>OK</button></div>';
-    el.querySelector('.lembrete-rotulo').textContent = teste ? 'Teste de lembrete' : 'Lembrete da agenda';
-    el.querySelector('strong').textContent = e.titulo;
-    el.querySelector('.lembrete-quando').textContent = hora(e.inicio) + ' · ' + quantoFalta(e.inicio) + (e.local ? ' · ' + e.local : '');
-    el.querySelector('[data-ok]').addEventListener('click', function () { el.remove(); if (window.VozJean && falandoAgora) VozJean.parar(); });
-    el.querySelector('[data-de-novo]').addEventListener('click', function () { fila.push(textoFalado(e)); falarProximo(); });
+      '<div class="lembrete-icone" aria-hidden="true">' + (ICONES[av.tipo] || ICONES.agenda) + '</div>' +
+      '<div class="lembrete-texto"><span class="lembrete-rotulo"></span><strong></strong><span class="lembrete-quando"></span><span class="lembrete-situacao"></span></div>' +
+      '<div class="lembrete-botoes">' + (av.missao_id ? '<button type="button" class="secundario" data-ver-missao>Ver missão</button>' : '') +
+      '<button type="button" class="secundario" data-de-novo>Ouvir de novo</button><button type="button" class="primario" data-ok>OK</button></div>';
+    el.querySelector('.lembrete-rotulo').textContent = (av.teste ? 'Teste · ' : '') + av.rotulo + ' · ' + horaCurta(av.criado);
+    el.querySelector('strong').textContent = av.titulo;
+    el.querySelector('.lembrete-quando').textContent = av.detalhe || '';
+    el.querySelector('.lembrete-situacao').textContent = av.falado ? 'Falei às ' + horaCurta(av.falado) + '.' : (av.situacao || '');
+    el.querySelector('[data-ok]').addEventListener('click', function () {
+      el.remove();
+      guardarAvisos(avisosGuardados().filter(function (x) { return x.id !== av.id; }));
+      fila = fila.filter(function (x) { return x.id !== av.id; });
+      if (window.VozJean && falandoAgora === av.id) VozJean.parar();
+    });
+    el.querySelector('[data-de-novo]').addEventListener('click', function () { fila.push(av); falarProximo(); });
+    var ver = el.querySelector('[data-ver-missao]');
+    if (ver) ver.addEventListener('click', function () { if (op.verMissao) op.verMissao(av.missao_id); });
     caixa.prepend(el);
-    // Some sozinho 15 min depois de começar o evento.
-    setTimeout(function () { el.remove(); }, Math.max(60000, new Date(e.inicio).getTime() - Date.now() + 15 * 60000));
-    if (vozLigada() || teste) { fila.push(textoFalado(e)); falarProximo(); }
+    // Teste some sozinho; aviso de verdade fica até o OK (o dono pode não ter ouvido).
+    if (av.teste) setTimeout(function () { el.remove(); }, 60000);
+    var cartoes = caixa.querySelectorAll('.lembrete');
+    for (var i = MAX_AVISOS; i < cartoes.length; i++) cartoes[i].remove();
+  }
+
+  function avisar(e, teste) {
+    aviso({
+      tipo: 'agenda', rotulo: 'Lembrete da agenda', titulo: e.titulo, teste: !!teste,
+      detalhe: hora(e.inicio) + ' · ' + quantoFalta(e.inicio) + (e.local ? ' · ' + e.local : ''),
+      fala: textoFalado(e),
+    });
   }
 
   // Fala quando a Jean está livre (não interrompe uma resposta nem a conversa por voz).
@@ -124,9 +192,20 @@ var LembretesJean = (function () {
     if (falandoAgora || !fila.length) return;
     var ocupada = (op.ocupada && op.ocupada()) || (window.VozJean && VozJean.falando());
     if (ocupada) { clearTimeout(esperando); esperando = setTimeout(falarProximo, 2000); return; }
-    var texto = fila.shift();
-    falandoAgora = true;
-    op.falar(texto, function () { falandoAgora = false; setTimeout(falarProximo, 400); });
+    var av = fila.shift();
+    falandoAgora = av.id || true;
+    // O navegador pode segurar o som sem avisar (aparelho sem toque na página): o áudio só
+    // sai no primeiro toque. O cartão não fica em "Falando..." para sempre.
+    var vigia = setTimeout(function () {
+      if (!av.falado) marcar(av, 'Ainda não consegui falar: o som parece bloqueado até um toque na tela. Toque em qualquer lugar.');
+    }, 15000);
+    op.falar(av.fala, function (falou) {
+      clearTimeout(vigia);
+      falandoAgora = false;
+      if (falou) marcar(av, 'Falei às ' + horaCurta(Date.now()) + '.', Date.now());
+      else if (!av.falado) marcar(av, 'Não consegui falar (sem voz neste aparelho). Toque em "Ouvir de novo".');
+      setTimeout(falarProximo, 400);
+    });
   }
 
   // ------------------------------------------------------------------ painel de instrumentos
@@ -160,6 +239,15 @@ var LembretesJean = (function () {
   // ------------------------------------------------------------------ início
   function iniciar(opcoes) {
     op = opcoes;
+    // Avisos que o dono ainda não deu OK voltam para a tela (mais antigos embaixo).
+    avisosGuardados().slice().reverse().forEach(desenharAviso);
+    // Som bloqueado até o primeiro toque: no toque, fala o que ficou sem falar.
+    document.addEventListener('pointerdown', function () {
+      setTimeout(function () {
+        avisosGuardados().filter(function (a) { return !a.falado && a.bloqueado; }).reverse()
+          .forEach(function (a) { if (vozLigada()) pedirFala(a); });
+      }, 300);
+    }, true);
     buscar(true);
     setInterval(function () { buscar(false); }, 60 * 1000);
     setInterval(function () { conferir(); atualizarHud(); }, CONFERE_MS);
@@ -195,6 +283,7 @@ var LembretesJean = (function () {
     testar: function () {
       avisar({ id: 'teste', titulo: 'Exemplo de compromisso', inicio: new Date(Date.now() + 10 * 60000).toISOString(), local: null }, true);
     },
+    aviso: aviso,
     quantoFalta: quantoFalta,
     hora: hora,
   };

@@ -388,6 +388,22 @@ Telegram → palavra de chamada "Jean" no tablet.
     missão nascida de um cartão da conversa, texto curto recusado; tela no PC (1280) e no
     celular (390), sem erro no navegador.
 
+- **17/12: avisos falados (pedido do dono).** "Prefiro que ela já fale quando tiver que
+  falar e deixe uma notificação na tela". Todo aviso (lembrete da agenda e missão que pede
+  OK, termina ou para com erro) agora FALA na hora e deixa um cartão que fica até o OK,
+  mesmo recarregando a página (guardado no aparelho, até 10). O cartão diz "Falei às HH:MM"
+  ou por que não falou. Antes, o cartão da agenda sumia 15 min depois do compromisso.
+  - Som bloqueado pelo navegador (página aberta sem nenhum toque, ex.: tablet reiniciou):
+    o cartão avisa e ela fala os pendentes no primeiro toque. Se em 15 s a voz não começou,
+    o cartão troca "Falando..." por "o som parece bloqueado, toque na tela".
+  - Missões: cada situação é avisada uma vez por aparelho; na primeira abertura, o que já
+    existia fica marcado sem falar. Só a página da Jean avisa (no painel por cima de outra
+    página, não, para não falar duas vezes). Botão "Ver missão" no cartão.
+  - Testado aqui no PC (1280) e no celular (390): fala sozinha, cartão volta ao recarregar,
+    OK tira, "Ver missão" abre a aba, vigia dos 15 s, sem erro no navegador.
+  - Limite que continua: com a página fechada não há voz nem cartão; isso vem com o
+    despertador + Telegram.
+
 ## Próximo passo
 
 - Agente: Monitor (Pulso), depois o despertador da Cloudflare, depois Telegram e a palavra
