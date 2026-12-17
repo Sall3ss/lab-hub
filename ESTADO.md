@@ -122,6 +122,7 @@
    etapas, cartões dentro da missão; migration 0044). Próximo: Monitor, despertador, Telegram.
    17/12: avisos falados - agenda e missões falam na hora e o cartão fica na tela até o OK.
    17/12: lembretes simples estilo Alexa ("me lembre de pedir marmita às 11h"), migration 0046.
+   17/12: ditado do tablet sem frase dobrada; conversa só de lembrete fica fora da lateral (migration 0047).
    Estado e decisões em `projetos/jean/PROJETO.md`.
 
 10. 🟡 **Cortex (14/11): central de cortes, em `/cortex`.** Sucessor da ideia do ClipStudio, refeito:

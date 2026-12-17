@@ -254,6 +254,10 @@ var VozJean = (function () {
       var a = normal(ult).split(' '), b = normal(t).split(' '), comum = 0;
       while (comum < a.length && comum < b.length && a[comum] === b[comum]) comum++;
       if (comum === b.length && b.length <= a.length) return;                 // repetiu igual ou menor: ignora
+      // 17/12 no ar (tablet): a mesma frase veio duas vezes com uma diferenca pequena
+      // ("as 11:00" / "as 11 horas") e saiu dobrada. Frase quase igual a anterior = a mesma
+      // frase reescrita pelo navegador: fica a mais nova.
+      if (parecida(a, b)) { partes[partes.length - 1] = t; return; }
       if (comum >= 1 && comum >= a.length - 1) partes[partes.length - 1] = t;  // cresceu (ou corrigiu a ultima palavra): troca
       else partes.push(t);
     });
@@ -261,7 +265,20 @@ var VozJean = (function () {
     return partes.join(' ').replace(/\b(\p{L}+)(\s+\1\b){2,}/giu, '$1').replace(/\s+/g, ' ').trim();
   }
 
-  var android = /Android/i.test(navigator.userAgent);
+  // Frases com 4+ palavras e 70% das palavras em comum (na mesma ordem aproximada).
+  function parecida(a, b) {
+    if (a.length < 4 || b.length < 4) return false;
+    var conta = {}, comuns = 0;
+    a.forEach(function (w) { conta[w] = (conta[w] || 0) + 1; });
+    b.forEach(function (w) { if (conta[w]) { conta[w]--; comuns++; } });
+    return comuns / Math.max(a.length, b.length) >= 0.7 && a[0] === b[0];
+  }
+
+  // Tablet Android no "modo computador" do Chrome diz que e Linux/PC: sem isto, caia no
+  // modo continuo, que no Android repete a frase (17/12).
+  var android = /Android/i.test(navigator.userAgent) ||
+    !!(navigator.userAgentData && /android/i.test(navigator.userAgentData.platform || '')) ||
+    (/Linux/i.test(navigator.platform || '') && navigator.maxTouchPoints > 0 && !/Windows|Mac|CrOS/i.test(navigator.userAgent));
 
   /**
    * Ouve em pt-BR. opcoes.aoTexto(texto) enquanto fala; aoFim(texto) ao terminar.

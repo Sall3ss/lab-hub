@@ -401,6 +401,7 @@
             terminou = true;
             tempos = ev.tempos || null;
             if (tempos && (tempos.ferramentas || []).some(function (n) { return /lembrete/.test(n); })) LembretesJean.atualizarMeus();
+            if (ev.rapida === true || ev.rapida === false) carregarLista(); // rapida: sai (ou volta) da lista lateral
           }
         }
       }

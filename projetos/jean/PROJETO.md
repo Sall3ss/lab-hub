@@ -23,7 +23,7 @@ Beta.
 | Tela | `public/projetos/jean/` (atalho `/jean`) |
 | Servidor (rotas `/api/p/jean/...`) | `projetos/jean/api.js` (rotas), `motor.js` (Gemini), `personalidade.js` (quem a Jean é), `contexto.js` (o que ela enxerga), `ferramentas.js` (consultas e propostas), `missoes.js` (missões: plano, etapas, uso do dia), `lembretes.js` (lembretes simples) |
 | Retrato dos projetos | `projetos/jean/contexto-gerado.js`, GERADO por `scripts/jean-contexto.mjs` (roda no deploy) |
-| Tabelas | prefixo `jean_`, migrations `0005_jean_base.sql`, `0012_jean_google.sql`, `0044_jean_missoes.sql`, `0046_jean_lembretes.sql` |
+| Tabelas | prefixo `jean_`, migrations `0005_jean_base.sql`, `0012_jean_google.sql`, `0044_jean_missoes.sql`, `0046_jean_lembretes.sql`, `0047_jean_conversa_rapida.sql` |
 | Esta ficha | `projetos/jean/PROJETO.md` |
 
 Login: é o do hub (`/entrar/`, rotas em `app/rotas/sessao.js`). A Jean foi o primeiro
@@ -421,8 +421,20 @@ Telegram → palavra de chamada "Jean" no tablet.
     Agenda Google). A chave "Avisar por voz" e "Manter a tela acesa" foram para lá.
   - Testado aqui: pela conversa (modo simulado), disparo na hora no "tablet" com o PC aberto
     sem repetir, formulário, cancelar com confirmação, lembrete atrasado; PC e celular sem erro.
+- **17/12: ditado do tablet duplicando a frase** ("me lembre de pedir marmita às 11:00 por
+  favor me lembre de pedir marmita às 11:00 por favor"). O navegador reenviava a mesma frase
+  com uma diferença pequena e a junção (`juntar` em `voz.js`) só descartava cópia idêntica.
+  Agora frase quase igual à anterior (4+ palavras, 70% em comum, mesma primeira palavra)
+  substitui em vez de somar. E o tablet no "modo computador" do Chrome (diz que é Linux)
+  passa a ser tratado como Android (escuta por frase). Não deu para reproduzir no tablet
+  real daqui: correção pelo comportamento conhecido; o dono confere.
+- **17/12: conversa rápida** (pedido do dono: "coisas simples... não precisa salvar a
+  conversa na lateral"). Conversa que nasce só para lembrete (criar, ver, cancelar) fica fora
+  da lista lateral e é apagada depois de 24 h (o lembrete continua). Se seguir com outro
+  assunto, vira conversa normal e aparece. Migration 0047 (`jean_conversas.rapida`).
 - **Chamar pelo nome ("Jean, ...") sem tocar no microfone:** perguntado de novo em 17/12.
-  Possível, com limites (resposta ao dono no mesmo dia). Próximo da fila depois de confirmado.
+  Possível, com limites (resposta ao dono no mesmo dia). Ordem: depois do Monitor (dono
+  perguntou e Claude recomendou em 17/12).
 
 ## Próximo passo
 

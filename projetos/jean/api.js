@@ -55,7 +55,9 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
 
   if (rota === 'conversas' && !id && metodo === 'GET') {
     const q = (new URL(request.url).searchParams.get('q') || '').trim().slice(0, 100);
-    const base = 'SELECT c.id, c.titulo, c.fixada, c.atualizada_em FROM jean_conversas c WHERE c.usuario_id = ?1';
+    // Conversa rapida (so lembrete) nao aparece e some depois de 24 h (17/12, pedido do dono).
+    await apagarRapidasVelhas(env, u.id);
+    const base = 'SELECT c.id, c.titulo, c.fixada, c.atualizada_em FROM jean_conversas c WHERE c.usuario_id = ?1 AND c.rapida = 0';
     const ordem = ' ORDER BY c.fixada DESC, c.atualizada_em DESC LIMIT 200';
     if (!q) return json({ conversas: await db(env).all(base + ordem, u.id) });
     const termo = '%' + q.replace(/[%_\\]/g, (c) => '\\' + c) + '%';
@@ -338,9 +340,21 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
       mensagemId = r.meta.last_row_id;
       await db(env).run('UPDATE jean_conversas SET atualizada_em = ? WHERE id = ?', agora(), conversa.id);
     }
+    // Conversa rapida: nasceu so para lembrete (criar/ver/cancelar) -> fora da lista lateral.
+    // Se continuar com outro assunto, volta a ser conversa normal.
+    let rapida = null;
+    if (!erro && fim) {
+      const soLembrete = (fim.ferramentas || []).length > 0 && fim.ferramentas.every((n) => FERRAMENTAS_RAPIDAS.includes(n)) && !acoes.length;
+      if (conversa.nova && soLembrete) {
+        await db(env).run('UPDATE jean_conversas SET rapida = 1 WHERE id = ?', conversa.id); rapida = true;
+      } else if (!conversa.nova && !soLembrete) {
+        const r = await db(env).run('UPDATE jean_conversas SET rapida = 0 WHERE id = ? AND rapida = 1', conversa.id);
+        if (r.meta.changes) rapida = false;
+      }
+    }
     if (erro) await enviar({ tipo: 'erro', erro });
     else await enviar({
-      tipo: 'fim', mensagem_id: mensagemId, motor: fim?.motor || null,
+      tipo: 'fim', mensagem_id: mensagemId, motor: fim?.motor || null, rapida,
       tempos: { transcricao: ouvido?.ms ?? null, primeira_palavra: primeiraPalavra || null, resposta: Date.now() - inicioResposta, ferramentas: fim?.ferramentas || [] },
     });
     escritor.close().catch(() => { /* cliente ja saiu */ });
@@ -351,6 +365,17 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
   return new Response(readable, {
     headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform' },
   });
+}
+
+const FERRAMENTAS_RAPIDAS = ['criar_lembrete', 'listar_lembretes', 'cancelar_lembrete'];
+
+async function apagarRapidasVelhas(env, usuarioId) {
+  const limite = new Date(Date.now() - 864e5).toISOString();
+  const velhas = await db(env).all('SELECT id FROM jean_conversas WHERE usuario_id = ? AND rapida = 1 AND atualizada_em < ? LIMIT 50', usuarioId, limite);
+  for (const c of velhas) {
+    await db(env).run('DELETE FROM jean_mensagens WHERE conversa_id = ?', c.id);
+    await db(env).run('DELETE FROM jean_conversas WHERE id = ? AND rapida = 1', c.id);
+  }
 }
 
 function nomeBonito(nome) {
