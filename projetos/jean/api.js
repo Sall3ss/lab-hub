@@ -25,6 +25,10 @@
 //   POST   /missoes/avancar        { missao_id? } avanca UMA etapa (tela aberta)
 //   POST   /missoes/:id/cancelar | /missoes/:id/retomar
 //   DELETE /missoes/:id            so missao parada
+//   GET    /lembretes              lembretes simples (17/12, lembretes.js)
+//   POST   /lembretes              { texto, horario?, data?, em_minutos? } (Pulso)
+//   POST   /lembretes/:id/avisar   a tela pega o lembrete para falar (so o primeiro aparelho)
+//   DELETE /lembretes/:id          cancela
 //
 // A conversa so nasce no banco quando a primeira mensagem e enviada: "Nova conversa" na
 // tela nao grava nada (fundamento: nao gravar sem intencao).
@@ -38,6 +42,7 @@ import { instrucaoDeSistema } from './personalidade.js';
 import { contextoParaJean, dadosDoPainel, projetoPorSlug, todosOsProjetos } from './contexto.js';
 import { declaracoes, executar, decidirAcao, publica, PROPOSTAS } from './ferramentas.js';
 import { criarMissao, listarMissoes, avancarDoUsuario, cancelarMissao, retomarMissao, excluirMissao, missoesParaContexto } from './missoes.js';
+import { calcularQuando, criarLembrete, listarLembretes, cancelarLembrete, pegarParaAvisar } from './lembretes.js';
 import { agendaConfigurada, urlParaConectar, voltaDoGoogle, estadoDaAgenda, desconectar, eventosDaAgenda, ErroAgenda } from './agenda.js';
 
 const MAX_TEXTO = 20000;         // caracteres por mensagem
@@ -118,6 +123,7 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
 
   if (rota === 'painel' && metodo === 'GET') return json(await dadosDoPainel(env, u.id));
 
+  if (rota === 'lembretes') return await rotasLembretes({ request, env, data, u, id, sub, metodo, json });
   if (rota === 'missoes') return await rotasMissoes({ request, env, data, u, id, sub, metodo, json });
 
   if (rota === 'agenda') return await rotasAgenda({ request, env, data, u, id, metodo, json });
@@ -262,7 +268,8 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
   const agora = () => new Date().toISOString();
   const sistemaBase = instrucaoDeSistema({
     nomeDono: nomeBonito(u.nome),
-    hoje: new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Sao_Paulo' }),
+    hoje: new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Sao_Paulo' }) +
+      ', ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) + ' (horário de Brasília)',
   });
 
   const { readable, writable } = new TransformStream();
@@ -397,6 +404,27 @@ async function rotasMissoes({ request, env, data, u, id, sub, metodo, json }) {
     const r = await excluirMissao(env, u, id);
     if (r.status === 200) await auditar(env, { quem: u.email, acao: 'excluir', entidade: 'jean_missoes', entidade_id: Number(id), antes: r.corpo.antes, ip: data.ip });
     return json({ ok: r.status === 200, erro: r.corpo.erro }, r.status);
+  }
+  return json({ erro: 'rota nao encontrada', projeto: 'jean' }, 404);
+}
+
+// Lembretes simples (17/12/2026). Ver lembretes.js.
+async function rotasLembretes({ request, env, data, u, id, sub, metodo, json }) {
+  if (!id && metodo === 'GET') return json({ lembretes: await listarLembretes(env, u), agora: new Date().toISOString() });
+  if (!id && metodo === 'POST') {
+    const corpo = await request.json().catch(() => ({}));
+    const q = calcularQuando(corpo);
+    if (q.erro) return json({ erro: q.erro.charAt(0).toUpperCase() + q.erro.slice(1) + '.' }, 400);
+    const r = await criarLembrete(env, u, { texto: corpo.texto, quando: q.iso });
+    if (r.erro) return json({ erro: r.erro }, 400);
+    await auditar(env, { quem: u.email, acao: 'lembrete-criar', entidade: 'jean_lembretes', entidade_id: r.id, depois: r, ip: data.ip });
+    return json({ ok: true, ...r, ficou_para_amanha: !!q.ficou_para_amanha }, 201);
+  }
+  if (id && sub === 'avisar' && metodo === 'POST') return json({ ok: await pegarParaAvisar(env, u, id) });
+  if (id && !sub && metodo === 'DELETE') {
+    if (!(await cancelarLembrete(env, u, id))) return json({ erro: 'Lembrete não encontrado ou já avisado.' }, 404);
+    await auditar(env, { quem: u.email, acao: 'lembrete-cancelar', entidade: 'jean_lembretes', entidade_id: Number(id), ip: data.ip });
+    return json({ ok: true });
   }
   return json({ erro: 'rota nao encontrada', projeto: 'jean' }, 404);
 }

@@ -259,7 +259,10 @@ async function* simulado(historico, executar) {
     const f = await executar('criar_tarefa', { projeto: 'jean', titulo: 'Testar a tarefa simulada', detalhe: ultima.slice(0, 200) });
     if (f.acao) yield { acao: f.acao };
   }
-  if (executar && /lembr/i.test(ultima)) {
+  if (executar && /marmita/i.test(ultima)) { // lembrete simples (teste local)
+    usadas.push('criar_lembrete');
+    await executar('criar_lembrete', { texto: 'pedir marmita', em_minutos: 1 });
+  } else if (executar && /lembr/i.test(ultima)) {
     usadas.push('lembrar');
     const f = await executar('lembrar', { texto: 'Prefere respostas curtas (teste simulado)', tipo: 'preferencia' });
     if (f.acao) yield { acao: f.acao };

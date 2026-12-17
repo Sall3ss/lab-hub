@@ -12,6 +12,7 @@ import { auditar } from '../../lib/audit.js';
 import { projetoPorSlug, todosOsProjetos, dadosDoPainel } from './contexto.js';
 import { agendaParaJean } from './agenda.js';
 import { criarMissao, aoDecidirAcaoDaMissao } from './missoes.js';
+import { calcularQuando, quandoEmTexto, criarLembrete, listarLembretes, cancelarLembrete } from './lembretes.js';
 
 const FASES = ['beta', 'pronto', 'migrado'];
 const TIPOS_MEMORIA = ['fato', 'preferencia', 'decisao', 'regra'];
@@ -34,13 +35,19 @@ export function declaracoes({ emMissao } = {}) {
       parameters: { type: 'object', properties: { conversa_id: { type: 'integer', description: 'Id da conversa' } }, required: ['conversa_id'] } },
     { name: 'ver_agenda', description: 'Lê a Agenda Google do dono (só leitura): compromissos de agora até N dias à frente, com horário de Brasília, local e lembretes. Use para "o que tenho hoje/amanhã", "estou livre às 15h?", "qual o próximo compromisso".',
       parameters: { type: 'object', properties: { dias: { type: 'integer', description: 'Quantos dias à frente (1 = hoje até amanhã neste horário; máximo 14). Padrão 1.' } } } },
+    { name: 'criar_lembrete', description: 'Cria NA HORA um lembrete simples, de uma vez só (estilo Alexa): "me lembre de pedir marmita às 11h", "daqui a 20 minutos me avisa de tirar o bolo". Não passa por cartão: o dono pediu. Na hora marcada, a página da Jean fala o lembrete e deixa um aviso na tela. Use horario (HH:MM, horário de Brasília; sem data = hoje, ou amanhã se já passou) OU em_minutos. Não use para compromissos da Agenda Google.',
+      parameters: { type: 'object', properties: { texto: txt('O que lembrar, curto e no infinitivo, como o dono falou (ex.: "pedir marmita")'), horario: txt('HH:MM, horário de Brasília'), data: txt('AAAA-MM-DD, só se não for hoje/amanhã automático'), em_minutos: { type: 'integer', description: 'Daqui a quantos minutos (no lugar de horario)' } }, required: ['texto'] } },
+    { name: 'listar_lembretes', description: 'Lista os lembretes simples da Jean (ativos e os das últimas 24 h). Use para "quais lembretes eu tenho?" ou antes de cancelar.',
+      parameters: { type: 'object', properties: {} } },
+    { name: 'cancelar_lembrete', description: 'Cancela NA HORA um lembrete simples ativo (pelo número que listar_lembretes ou criar_lembrete devolveu). Use quando o dono pedir para cancelar/esquecer um lembrete.',
+      parameters: { type: 'object', properties: { lembrete_id: { type: 'integer', description: 'Número do lembrete' } }, required: ['lembrete_id'] } },
     { name: 'criar_nota', description: 'PROPÕE uma anotação num projeto. Só é gravada se o dono confirmar no cartão.',
       parameters: { type: 'object', properties: { projeto, texto: txt('Texto da nota, claro e autossuficiente') }, required: ['projeto', 'texto'] } },
     { name: 'criar_tarefa', description: 'PROPÕE uma tarefa (pendência) num projeto. Só é criada se o dono confirmar no cartão.',
       parameters: { type: 'object', properties: { projeto, titulo: txt('Título curto, começando por verbo'), detalhe: txt('Detalhe opcional') }, required: ['projeto', 'titulo'] } },
     { name: 'concluir_tarefa', description: 'PROPÕE marcar uma tarefa como feita (pelo número da tarefa). Só acontece se o dono confirmar.',
       parameters: { type: 'object', properties: { tarefa_id: { type: 'integer', description: 'Número da tarefa' } }, required: ['tarefa_id'] } },
-    { name: 'lembrar', description: 'PROPÕE guardar uma memória de longo prazo sobre o dono (preferência, decisão, regra, fato). Só é guardada se ele confirmar.',
+    { name: 'lembrar', description: 'PROPÕE guardar uma memória de longo prazo sobre o dono (preferência, decisão, regra, fato). Só é guardada se ele confirmar. NÃO é para "me lembre de X às 11h" (isso é criar_lembrete).',
       parameters: { type: 'object', properties: { texto: txt('O que lembrar, em uma frase'), tipo: { type: 'string', enum: TIPOS_MEMORIA, description: 'fato, preferencia, decisao ou regra' }, projeto: { ...projeto, description: 'Projeto a que se refere (omitir se vale para tudo)' } }, required: ['texto', 'tipo'] } },
     { name: 'esquecer', description: 'PROPÕE apagar uma memória (pelo número da memória). Só acontece se o dono confirmar.',
       parameters: { type: 'object', properties: { memoria_id: { type: 'integer', description: 'Número da memória' } }, required: ['memoria_id'] } },
@@ -51,7 +58,10 @@ export function declaracoes({ emMissao } = {}) {
   ];
 }
 
-const CONSULTAS = new Set(['ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda']);
+const CONSULTAS = new Set(['ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes']);
+// Lembrete simples: o dono pediu e desfaz quando quiser, entao grava direto (17/12).
+const DIRETAS = new Set(['criar_lembrete', 'cancelar_lembrete']);
+export const FERRAMENTAS_DE_LEMBRETE = ['criar_lembrete', 'cancelar_lembrete'];
 export const PROPOSTAS = ['criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao'];
 const corta = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + ' [...]' : s; };
 const limpo = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
@@ -66,6 +76,7 @@ export async function executar(env, u, conversaId, nome, args, missaoId = null) 
   args = args || {};
   try {
     if (CONSULTAS.has(nome)) return { resposta: await consultar(env, u, nome, args) };
+    if (DIRETAS.has(nome)) return { resposta: await direta(env, u, conversaId, nome, args) };
     const proposta = await validarProposta(env, u, nome, args);
     if (proposta.erro) return { resposta: { erro: proposta.erro } };
     const r = await db(env).run(
@@ -83,7 +94,30 @@ export async function executar(env, u, conversaId, nome, args, missaoId = null) 
   }
 }
 
+async function direta(env, u, conversaId, nome, a) {
+  if (nome === 'criar_lembrete') {
+    const q = calcularQuando(a);
+    if (q.erro) return { erro: q.erro };
+    const r = await criarLembrete(env, u, { texto: a.texto, quando: q.iso, conversaId });
+    if (r.erro) return { erro: r.erro };
+    return {
+      situacao: 'lembrete_criado', lembrete_id: r.id, texto: r.texto, quando: quandoEmTexto(r.quando),
+      ...(q.ficou_para_amanha ? { atencao: 'esse horário já tinha passado hoje, então ficou para AMANHÃ: diga isso ao dono' } : {}),
+      lembrete_para_o_dono: 'A página da Jean precisa estar aberta em algum aparelho para falar na hora.',
+    };
+  }
+  if (nome === 'cancelar_lembrete') {
+    const ok = await cancelarLembrete(env, u, a.lembrete_id);
+    return ok ? { situacao: 'lembrete_cancelado', lembrete_id: Number(a.lembrete_id) } : { erro: 'lembrete não encontrado ou já avisado/cancelado' };
+  }
+  return { erro: 'ferramenta desconhecida' };
+}
+
 async function consultar(env, u, nome, args) {
+  if (nome === 'listar_lembretes') {
+    const l = await listarLembretes(env, u);
+    return { lembretes: l.map((x) => ({ numero: x.id, texto: x.texto, quando: quandoEmTexto(x.quando), estado: x.estado })) };
+  }
   if (nome === 'ler_ficha') {
     const p = projetoPorSlug(args.projeto);
     if (!p) return { erro: 'projeto desconhecido' };

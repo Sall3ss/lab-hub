@@ -21,9 +21,9 @@ Beta.
 | O quê | Onde |
 | --- | --- |
 | Tela | `public/projetos/jean/` (atalho `/jean`) |
-| Servidor (rotas `/api/p/jean/...`) | `projetos/jean/api.js` (rotas), `motor.js` (Gemini), `personalidade.js` (quem a Jean é), `contexto.js` (o que ela enxerga), `ferramentas.js` (consultas e propostas), `missoes.js` (missões: plano, etapas, uso do dia) |
+| Servidor (rotas `/api/p/jean/...`) | `projetos/jean/api.js` (rotas), `motor.js` (Gemini), `personalidade.js` (quem a Jean é), `contexto.js` (o que ela enxerga), `ferramentas.js` (consultas e propostas), `missoes.js` (missões: plano, etapas, uso do dia), `lembretes.js` (lembretes simples) |
 | Retrato dos projetos | `projetos/jean/contexto-gerado.js`, GERADO por `scripts/jean-contexto.mjs` (roda no deploy) |
-| Tabelas | prefixo `jean_`, migrations `0005_jean_base.sql`, `0012_jean_google.sql`, `0044_jean_missoes.sql` |
+| Tabelas | prefixo `jean_`, migrations `0005_jean_base.sql`, `0012_jean_google.sql`, `0044_jean_missoes.sql`, `0046_jean_lembretes.sql` |
 | Esta ficha | `projetos/jean/PROJETO.md` |
 
 Login: é o do hub (`/entrar/`, rotas em `app/rotas/sessao.js`). A Jean foi o primeiro
@@ -403,6 +403,26 @@ Telegram → palavra de chamada "Jean" no tablet.
     OK tira, "Ver missão" abre a aba, vigia dos 15 s, sem erro no navegador.
   - Limite que continua: com a página fechada não há voz nem cartão; isso vem com o
     despertador + Telegram.
+
+- **17/12: lembretes simples, estilo Alexa (pedido do dono).** "Jean, me lembre de pedir
+  marmita às 11h", "daqui a 20 minutos...". Uma vez só, fora da Agenda Google. Ferramentas
+  `criar_lembrete`, `listar_lembretes`, `cancelar_lembrete`; tabela `jean_lembretes`
+  (migration 0046). Na hora, a página da Jean aberta fala e deixa o cartão até o OK. Se a
+  página estava fechada, avisa ao abrir (até 12 h depois) com "Era para as HH:MM".
+  - **Exceção à regra do cartão, decidida por Claude:** lembrete grava NA HORA, sem cartão
+    de confirmação, porque o dono pediu com todas as letras e o lembrete é desfazível (ela
+    confirma de boca o que entendeu; cancelar pela conversa ou no Pulso). Com cartão, a
+    experiência "Alexa" não existiria. Se o dono preferir cartão, é só voltar.
+  - Horário de Brasília calculado no servidor; horário já passado hoje vai para amanhã (e
+    ela avisa). A instrução da Jean passou a ter a HORA atual, não só a data.
+  - Dois aparelhos abertos (tablet e PC): só o primeiro que "pega" o lembrete no servidor
+    fala; o outro não repete.
+  - Lista, criar (texto + horário) e cancelar em Pulso › Agenda, no topo (vale com ou sem
+    Agenda Google). A chave "Avisar por voz" e "Manter a tela acesa" foram para lá.
+  - Testado aqui: pela conversa (modo simulado), disparo na hora no "tablet" com o PC aberto
+    sem repetir, formulário, cancelar com confirmação, lembrete atrasado; PC e celular sem erro.
+- **Chamar pelo nome ("Jean, ...") sem tocar no microfone:** perguntado de novo em 17/12.
+  Possível, com limites (resposta ao dono no mesmo dia). Próximo da fila depois de confirmado.
 
 ## Próximo passo
 

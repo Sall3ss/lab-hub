@@ -400,6 +400,7 @@
           } else if (ev.tipo === 'fim') {
             terminou = true;
             tempos = ev.tempos || null;
+            if (tempos && (tempos.ferramentas || []).some(function (n) { return /lembrete/.test(n); })) LembretesJean.atualizarMeus();
           }
         }
       }
@@ -969,7 +970,7 @@
   });
 
   var apagarPendente = null;
-  var NOME_APAGAR = { tarefas: 'tarefa', notas: 'nota', memorias: 'memória' };
+  var NOME_APAGAR = { tarefas: 'tarefa', notas: 'nota', memorias: 'memória', lembretes: 'lembrete' };
   corpoPainel.addEventListener('click', function (ev) {
     if (ev.target.closest('[data-recarregar-painel]')) return carregarPainel();
     if (ev.target.closest('[data-desconectar-agenda]')) {
@@ -1194,16 +1195,68 @@
   });
 
   // ---- Aba "Agenda" (16/11): Agenda Google, lembretes por voz
+  // 17/12: lembretes simples da Jean, no topo da aba (valem com ou sem Agenda Google).
+  function secaoLembretes() {
+    var l = LembretesJean.meus(), ativos = l.filter(function (x) { return x.estado === 'ativo'; });
+    var feitos = l.filter(function (x) { return x.estado === 'avisado'; });
+    var quando = function (x) {
+      var d = new Date(x.quando), hoje = new Date().toDateString(), amanha = new Date(Date.now() + 864e5).toDateString();
+      var dia = d.toDateString() === hoje ? 'hoje' : d.toDateString() === amanha ? 'amanhã' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+      return dia + ' ' + LembretesJean.hora(x.quando);
+    };
+    var linha = function (x) {
+      return '<div class="linha"><div class="linha-texto"><span class="etiqueta">' + esc(quando(x)) + '</span> ' + esc(x.texto) + '</div>' +
+        (x.estado === 'ativo' ? '<button type="button" class="icone pequeno" data-cancelar-lembrete="' + x.id + '" aria-label="Cancelar lembrete">' + lixeira + '</button>' : '') + '</div>';
+    };
+    return '<section class="projeto"><div class="projeto-topo"><h3>Lembretes da Jean</h3><span class="fase">' + ativos.length + ' ativo' + (ativos.length === 1 ? '' : 's') + '</span></div>' +
+      '<p class="painel-dica">Peça na conversa ou por voz: "Jean, me lembre de pedir marmita às 11h". Na hora, ela fala e deixa o aviso na tela (com esta página aberta em algum aparelho).</p>' +
+      (LembretesJean.erroMeus() ? '<p class="erro">' + esc(LembretesJean.erroMeus()) + '</p>' : '') +
+      (ativos.length ? ativos.map(linha).join('') : '<p class="painel-vazio">Nenhum lembrete marcado.</p>') +
+      (feitos.length ? '<details><summary>' + feitos.length + ' já avisado' + (feitos.length > 1 ? 's' : '') + ' (24 h)</summary>' + feitos.map(linha).join('') + '</details>' : '') +
+      '<form class="lembrete-novo" id="lembrete-novo"><input type="text" id="lem-texto" maxlength="300" placeholder="Lembrar de..." aria-label="O que lembrar">' +
+      '<input type="time" id="lem-hora" aria-label="Horário"><button type="submit" class="mini">Criar</button></form>' +
+      '<p class="erro" id="lem-erro" hidden></p>' +
+      '<label class="chave"><input type="checkbox" id="ag-voz"' + (LembretesJean.vozLigada() ? ' checked' : '') + '> <span>Avisar por voz neste aparelho</span></label>' +
+      (LembretesJean.temTelaAcesa ? '<label class="chave"><input type="checkbox" id="ag-tela"' + (LembretesJean.telaAcesaLigada() ? ' checked' : '') + '> <span>Manter a tela acesa (tablet do setup)</span></label>' : '') +
+      '<div class="proposta-botoes" style="justify-content:flex-start"><button type="button" class="mini" id="ag-testar">Testar aviso</button></div>' +
+      '</section>';
+  }
+
+  corpoPainel.addEventListener('submit', async function (ev) {
+    if (ev.target.id !== 'lembrete-novo') return;
+    ev.preventDefault();
+    var texto = $('lem-texto').value.trim(), h = $('lem-hora').value, erroL = $('lem-erro'), b = ev.target.querySelector('button');
+    erroL.hidden = true;
+    if (!texto || !h) { erroL.textContent = 'Escreva o que lembrar e o horário.'; erroL.hidden = false; return; }
+    b.disabled = true;
+    try {
+      var r = await api('/lembretes', { method: 'POST', body: JSON.stringify({ texto: texto, horario: h }) });
+      await LembretesJean.atualizarMeus();
+      if (r.ficou_para_amanha) alertaPainel('Esse horário já passou hoje: o lembrete ficou para amanhã.');
+    } catch (e) { erroL.textContent = erroDeRede(e); erroL.hidden = false; b.disabled = false; }
+  });
+  corpoPainel.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-cancelar-lembrete]');
+    if (!b) return;
+    apagarPendente = { tipo: 'lembretes', id: b.dataset.cancelarLembrete };
+    $('confirmar-titulo').textContent = 'Cancelar o lembrete?';
+    $('confirmar-texto').textContent = '"' + b.closest('.linha').textContent.trim().slice(0, 160) + '" não será mais avisado.';
+    $('confirmar-sim').textContent = 'Cancelar lembrete';
+    mostrarErro($('janela-confirmar'), '');
+    $('janela-confirmar').showModal();
+  });
+
   function desenharAgenda() {
     var st = LembretesJean.estado(), erroAg = LembretesJean.erro();
-    if (!st) { corpoPainel.innerHTML = erroAg ? '<p class="erro">' + esc(erroAg) + '</p>' : '<p class="vazio-lateral">Carregando...</p>'; return; }
+    var topo = secaoLembretes();
+    if (!st) { corpoPainel.innerHTML = topo + (erroAg ? '<p class="erro">' + esc(erroAg) + '</p>' : '<p class="vazio-lateral">Carregando a agenda...</p>'); return; }
     if (!st.configurada) {
-      corpoPainel.innerHTML = '<p class="painel-dica">A Jean pode ler a sua Agenda Google e avisar por voz dos compromissos enquanto esta página estiver aberta.</p>' +
+      corpoPainel.innerHTML = topo + '<p class="painel-dica">A Jean pode ler a sua Agenda Google e avisar por voz dos compromissos enquanto esta página estiver aberta.</p>' +
         '<p class="vazio-lateral">Falta um passo seu no Google Cloud: criar o acesso da Jean e gravar dois segredos no Cloudflare. O passo a passo está na ficha da Jean (Agenda Google).</p>';
       return;
     }
     if (!st.conectada || st.precisa_reconectar) {
-      corpoPainel.innerHTML = (st.precisa_reconectar ? '<p class="erro">O Google encerrou o acesso da Jean à agenda. Conecte de novo.</p>' : '') +
+      corpoPainel.innerHTML = topo + (st.precisa_reconectar ? '<p class="erro">O Google encerrou o acesso da Jean à agenda. Conecte de novo.</p>' : '') +
         '<p class="painel-dica">A Jean lê a sua Agenda Google (só leitura: ela não cria nem apaga eventos) e avisa por voz nos horários das notificações de cada compromisso, enquanto esta página estiver aberta.</p>' +
         '<a class="primario botao-link" href="' + API + '/agenda/conectar">' + (st.precisa_reconectar ? 'Reconectar' : 'Conectar') + ' minha Agenda Google</a>';
       return;
@@ -1222,13 +1275,11 @@
       var m = e.lembretes && e.lembretes.length ? e.lembretes : [0];
       return 'avisa ' + m.map(function (x) { return x === 0 ? 'na hora' : x < 60 ? x + ' min antes' : x % 1440 === 0 ? (x === 1440 ? '1 dia antes' : (x / 1440) + ' dias antes') : x % 60 === 0 ? (x / 60) + ' h antes' : x + ' min antes'; }).join(', ');
     };
-    corpoPainel.innerHTML =
+    corpoPainel.innerHTML = topo +
       '<section class="projeto"><div class="projeto-topo"><h3>Agenda Google</h3><span class="fase">Conectada</span></div>' +
       '<p class="projeto-proximo">' + esc(st.email || 'conta Google') + '</p>' +
-      '<label class="chave"><input type="checkbox" id="ag-voz"' + (LembretesJean.vozLigada() ? ' checked' : '') + '> <span>Avisar por voz neste aparelho</span></label>' +
-      (LembretesJean.temTelaAcesa ? '<label class="chave"><input type="checkbox" id="ag-tela"' + (LembretesJean.telaAcesaLigada() ? ' checked' : '') + '> <span>Manter a tela acesa (tablet do setup)</span></label>' : '') +
       '<p class="painel-dica">Os avisos acontecem enquanto esta página estiver aberta, nos horários das notificações de cada evento no Google. Evento sem notificação é avisado na hora.</p>' +
-      '<div class="proposta-botoes" style="justify-content:flex-start"><button type="button" class="mini" id="ag-testar">Testar lembrete</button>' +
+      '<div class="proposta-botoes" style="justify-content:flex-start">' +
       '<button type="button" class="mini" id="ag-atualizar">Atualizar</button>' +
       '<button type="button" class="link perigo" data-desconectar-agenda>Desconectar</button></div></section>' +
       (erroAg ? '<p class="erro">' + esc(erroAg) + '</p>' : '') +

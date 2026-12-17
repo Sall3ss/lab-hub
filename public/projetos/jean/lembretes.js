@@ -18,6 +18,9 @@ var LembretesJean = (function () {
   var MAX_AVISOS = 10;
   var op = null, eventos = [], estado = null, ultimaBusca = 0, buscando = false, erro = null;
   var fila = [], falandoAgora = false, travaTela = null;
+  // 17/12: lembretes simples da Jean ("me lembre de pedir marmita às 11h"), fora do Google.
+  var meus = [], erroMeus = null, tentados = {}, buscandoMeus = false;
+  var LEMBRETES_MS = 2 * 60 * 1000, ATRASO_MAX_MS = 12 * 3600 * 1000;
 
   function ler(chave, padrao) { try { var v = localStorage.getItem(chave); return v === null ? padrao : v; } catch (e) { return padrao; } }
   function gravar(chave, v) { try { localStorage.setItem(chave, v); } catch (e) { /* sem armazenamento */ } }
@@ -55,8 +58,41 @@ var LembretesJean = (function () {
     }
   }
 
+  async function buscarMeus() {
+    if (buscandoMeus || !op) return;
+    buscandoMeus = true;
+    try { meus = (await op.api('/lembretes')).lembretes || []; erroMeus = null; }
+    catch (e) { erroMeus = (e && e.message) || 'Não foi possível ler os lembretes.'; }
+    finally { buscandoMeus = false; if (op.aoMudar) op.aoMudar(); conferirMeus(); }
+  }
+
+  // Na hora (ou atrasado até 12 h, se a página estava fechada): pega no servidor e avisa.
+  // Só o primeiro aparelho que pegar fala; os outros nao repetem.
+  function conferirMeus() {
+    var agora = Date.now();
+    meus.forEach(function (l) {
+      if (l.estado !== 'ativo' || tentados[l.id]) return;
+      var t = new Date(l.quando).getTime();
+      if (t > agora || t < agora - ATRASO_MAX_MS) return;
+      tentados[l.id] = true;
+      op.api('/lembretes/' + l.id + '/avisar', { method: 'POST', body: '{}' }).then(function (r) {
+        l.estado = r.ok ? 'avisado' : l.estado;
+        if (!r.ok) return buscarMeus();
+        var atrasado = agora - t > 3 * 60000;
+        var nome = op.nomeDono ? op.nomeDono() : '';
+        aviso({
+          tipo: 'lembrete', rotulo: 'Lembrete', titulo: l.texto,
+          detalhe: (atrasado ? 'Era para as ' : 'Marcado para as ') + hora(l.quando) + (atrasado ? ' (a página estava fechada)' : ''),
+          fala: (nome ? nome + ', ' : '') + 'lembrete: ' + l.texto + (atrasado ? '. Era para as ' + hora(l.quando) : '') + '.',
+        });
+        if (op.aoMudar) op.aoMudar();
+      }).catch(function () { tentados[l.id] = false; });
+    });
+  }
+
   // ------------------------------------------------------------------ quando avisar
   function conferir() {
+    conferirMeus();
     var agora = Date.now(), f = feitos();
     eventos.forEach(function (e) {
       if (e.dia_inteiro) return;
@@ -106,6 +142,7 @@ var LembretesJean = (function () {
   var ICONES = {
     agenda: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
     missao: '<svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
+    lembrete: '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg>',
   };
   function avisosGuardados() { try { return JSON.parse(ler(CHAVE_AVISOS, '[]')) || []; } catch (e) { return []; } }
   function guardarAvisos(l) { gravar(CHAVE_AVISOS, JSON.stringify(l.slice(0, MAX_AVISOS))); }
@@ -249,10 +286,12 @@ var LembretesJean = (function () {
       }, 300);
     }, true);
     buscar(true);
+    buscarMeus();
+    setInterval(buscarMeus, LEMBRETES_MS);
     setInterval(function () { buscar(false); }, 60 * 1000);
     setInterval(function () { conferir(); atualizarHud(); }, CONFERE_MS);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) { buscar(false); conferir(); pedirTelaAcesa(); } });
-    window.addEventListener('online', function () { buscar(true); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { buscar(false); buscarMeus(); conferir(); pedirTelaAcesa(); } });
+    window.addEventListener('online', function () { buscar(true); buscarMeus(); });
     pedirTelaAcesa();
     // Navegador só deixa tocar som depois do primeiro toque na página. Se a página abriu
     // sozinha (tablet reiniciou), avisa para tocar uma vez.
@@ -271,7 +310,7 @@ var LembretesJean = (function () {
 
   return {
     iniciar: iniciar,
-    atualizar: function () { return buscar(true); },
+    atualizar: function () { buscarMeus(); return buscar(true); },
     estado: function () { return estado; },
     eventos: function () { return eventos; },
     erro: function () { return erro; },
@@ -284,6 +323,9 @@ var LembretesJean = (function () {
       avisar({ id: 'teste', titulo: 'Exemplo de compromisso', inicio: new Date(Date.now() + 10 * 60000).toISOString(), local: null }, true);
     },
     aviso: aviso,
+    meus: function () { return meus; },
+    erroMeus: function () { return erroMeus; },
+    atualizarMeus: buscarMeus,
     quantoFalta: quantoFalta,
     hora: hora,
   };

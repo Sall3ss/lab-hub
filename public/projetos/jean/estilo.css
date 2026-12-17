@@ -514,3 +514,9 @@ img.avatar { width: 2.1rem; height: 2.1rem; border-radius: 0; background: none; 
 .lembrete-missao { box-shadow: 0 0 28px rgb(0 240 255 / .25), 0 14px 40px rgb(0 0 0 / .5); }
 .lembretes { max-height: calc(100vh - 6rem); overflow-y: auto; }
 .lembrete-botoes { flex-wrap: wrap; }
+/* 17/12: lembretes simples da Jean (Pulso › Agenda) */
+.lembrete-novo { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .4rem; }
+.lembrete-novo input { font: inherit; padding: .45rem .65rem; border-radius: .6rem; border: 1px solid var(--borda); background: var(--painel); color: var(--texto); min-width: 0; }
+.lembrete-novo input[type=text] { flex: 1 1 10rem; }
+.lembrete-novo input:focus { outline: none; border-color: var(--destaque); }
+.lembrete-lembrete .lembrete-icone { color: #2a1200; }

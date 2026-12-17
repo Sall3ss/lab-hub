@@ -1,6 +1,6 @@
 # ESTADO - Lab Hub
 
-**Atualizado em 17/12/2026 (Jean: avisos falados que ficam na tela até o OK). Antes: 16/12/2026 (Cortex: texto das lives volta a fechar - defeito do pedaço final pelo Gemini, retomada e resposta em fluxo, agente 3.14.0, migration 0045). Antes: 15/12/2026 (Jean: chave própria do Gemini e Missões, migration 0044). Antes: 14/12/2026 (Cortex: espera da cota diária do Gemini com hora de volta; texto que travava na Groq vai em pedaços e usa o Gemini de reserva, agente 3.12.3; Gemini dividindo o texto e painel Cotas IA, agente 3.13.0; Hub: projeto novo Nova Era Barbershop). Antes: 13/12/2026 (Cortex: tags/hashtags salvas como o dono escreve; marca d'água em H.264). Antes: 12/12/2026 (títulos sem bordão repetido; enquadramento; Shorts no formato que alcança). Antes: 27/11/2026 (Cortex: sinais de volume e chat, corte colado na fala, correções de nomes; agente 3.1.0).**
+**Atualizado em 17/12/2026 (Jean: avisos falados que ficam na tela até o OK; lembretes simples estilo Alexa, migration 0046). Antes: 16/12/2026 (Cortex: texto das lives volta a fechar - defeito do pedaço final pelo Gemini, retomada e resposta em fluxo, agente 3.14.0, migration 0045). Antes: 15/12/2026 (Jean: chave própria do Gemini e Missões, migration 0044). Antes: 14/12/2026 (Cortex: espera da cota diária do Gemini com hora de volta; texto que travava na Groq vai em pedaços e usa o Gemini de reserva, agente 3.12.3; Gemini dividindo o texto e painel Cotas IA, agente 3.13.0; Hub: projeto novo Nova Era Barbershop). Antes: 13/12/2026 (Cortex: tags/hashtags salvas como o dono escreve; marca d'água em H.264). Antes: 12/12/2026 (títulos sem bordão repetido; enquadramento; Shorts no formato que alcança). Antes: 27/11/2026 (Cortex: sinais de volume e chat, corte colado na fala, correções de nomes; agente 3.1.0).**
 
 ## Pronto
 
@@ -121,6 +121,7 @@
    Gemini (`JEAN_GEMINI_API_KEY`, separada da cota do Cortex) e Missões no Pulso (plano em
    etapas, cartões dentro da missão; migration 0044). Próximo: Monitor, despertador, Telegram.
    17/12: avisos falados - agenda e missões falam na hora e o cartão fica na tela até o OK.
+   17/12: lembretes simples estilo Alexa ("me lembre de pedir marmita às 11h"), migration 0046.
    Estado e decisões em `projetos/jean/PROJETO.md`.
 
 10. 🟡 **Cortex (14/11): central de cortes, em `/cortex`.** Sucessor da ideia do ClipStudio, refeito:
