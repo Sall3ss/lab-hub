@@ -21,7 +21,7 @@ Beta.
 | O quê | Onde |
 | --- | --- |
 | Tela | `public/projetos/jean/` (atalho `/jean`) |
-| Servidor (rotas `/api/p/jean/...`) | `projetos/jean/api.js` (rotas), `motor.js` (Gemini), `personalidade.js` (quem a Jean é), `contexto.js` (o que ela enxerga), `ferramentas.js` (consultas e propostas), `missoes.js` (missões: plano, etapas, uso do dia), `lembretes.js` (lembretes simples), `monitor.js` (Monitor) |
+| Servidor (rotas `/api/p/jean/...`) | `projetos/jean/api.js` (rotas), `motor.js` (Gemini), `personalidade.js` (quem a Jean é), `contexto.js` (o que ela enxerga), `ferramentas.js` (consultas e propostas), `missoes.js` (missões: plano, etapas, uso do dia), `lembretes.js` (lembretes simples), `monitor.js` (Monitor); tela da escuta em `public/projetos/jean/escuta.js` + `escuta/` |
 | Retrato dos projetos | `projetos/jean/contexto-gerado.js`, GERADO por `scripts/jean-contexto.mjs` (roda no deploy) |
 | Tabelas | prefixo `jean_`, migrations `0005_jean_base.sql`, `0012_jean_google.sql`, `0044_jean_missoes.sql`, `0046_jean_lembretes.sql`, `0047_jean_conversa_rapida.sql` |
 | Esta ficha | `projetos/jean/PROJETO.md` |
@@ -467,13 +467,41 @@ Telegram → palavra de chamada "Jean" no tablet.
   gemini_limite; erros de conversa, voz e transcrição vão para `jean_eventos`. O Google não
   informa o saldo da cota grátis: o Monitor conta o que a Jean pediu. Testado no PC (1280),
   tablet (1024) e celular (390), sem erro.
-- **Chamar pelo nome ("Jean, ...") sem tocar no microfone:** perguntado de novo em 17/12.
-  Possível, com limites (resposta ao dono no mesmo dia). Ordem: depois do Monitor (dono
-  perguntou e Claude recomendou em 17/12).
+- **17/12: Modo escuta - chamar pelo nome ("Jean, ...") sem tocar na tela** (dono: "pode
+  seguir", depois do Monitor). Liga em Pulso › Agenda › "Chamar pelo nome"; ícone de ouvido
+  no topo mostra o estado ("Diga Jean", "Pode falar", "Toque para ouvir", % do download).
+  - **Ouvido local** (`public/projetos/jean/escuta.js`): Vosk (motor aberto, Apache 2.0,
+    `escuta/vosk.js` do npm `vosk-browser` 0.0.8) com o modelo pequeno de português
+    (vosk-model-small-pt-0.3). Roda no navegador: nada sai do aparelho até ouvir o nome.
+    O modelo (32 MB) NÃO está no Git: o deploy baixa do site oficial, confere o sha256 e
+    divide em 2 pedaços (`scripts/jean-escuta-modelo.mjs`; o Pages recusa arquivo acima de
+    25 MiB). A tela baixa uma vez e guarda no aparelho (Cache API).
+  - **Como acha o nome:** "Djin" sai como "gim" no modelo português. Escutar SÓ o nome deu
+    65 alarmes falsos em 23 min de audiolivro (LibriVox, domínio público); com uma lista de
+    palavras comuns competindo (`escuta/palavras.json`, 1.256 palavras) deu zero. Entender
+    tudo (sem lista) também deu zero, mas gasta ~5x mais processador: descartado para ficar
+    ligado o dia todo. Sensibilidade na tela: Alta (400 palavras, sem as parecidas com o
+    nome), Normal (800 + parecidas), Baixa (todas). Medido em 38 min de fala: Alta = 7
+    alarmes falsos, Normal (padrão) = 0.
+  - **Segunda trava:** ouviu o nome, guarda o som de ~2 s antes até a pessoa parar de falar
+    (WAV 16 kHz) e manda para `POST /chamada`; o Gemini transcreve e o servidor só devolve
+    o pedido se o nome estiver lá (senão conta `escuta_descartada` e a tela ignora). O
+    pedido (sem o "Jean,") vai como mensagem normal (lembrete direto, ferramentas etc.) e a
+    resposta é falada. Só o nome: ela diz "Oi? Pode falar." e ouve o pedido sem o nome.
+  - Enquanto a Jean pensa, fala, grava, dita ou conversa por voz, a escuta não conta (não
+    ouve a própria voz). Só manda som ao motor quando há voz (economiza o tablet).
+  - Monitor: linha "Chamadas pelo nome (atendidas · alarme falso descartado)".
+  - Limites ditos ao dono: página aberta na frente, tela acesa, tablet na tomada; com TV ou
+    barulho alto é pior que a Alexa. Se o Chrome pedir, um toque na tela religa a escuta
+    depois que a página se atualiza sozinha.
+  - Testado aqui (Chrome com microfone falso tocando o audiolivro): modelo carrega, ouve,
+    não dispara em fala comum; pedido, alarme falso e "só o nome" pela tela; PC (1280) e
+    celular (390) sem erro. FALTA: o dono testar a voz dele no tablet (não há gravação de
+    "Djin" em português aqui) e ajustar a sensibilidade.
 
 ## Próximo passo
 
-- Agente: Monitor no ar (17/12). Próximo: Modo escuta "Jean" (palavra de chamada no tablet,
-  reconhecimento local, a verificar), depois o despertador da Cloudflare, depois Telegram.
+- Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer
+  se atende/dispara à toa. Próximo: o despertador da Cloudflare, depois Telegram.
 - Agenda Google: falta o dono conectar (Pulso › Agenda) e o primeiro lembrete real.
 - Pendente: botão da Jean no Cyberidle (dono pediu para não mexer agora).

@@ -118,6 +118,7 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
 
   if (rota === 'mensagem' && metodo === 'POST') return await mensagem({ request, env, u, json, waitUntil });
   if (rota === 'audio' && metodo === 'POST') return await mensagemDeAudio({ request, env, u, json, waitUntil });
+  if (rota === 'chamada' && metodo === 'POST') return await chamadaPeloNome({ request, env, json });
   if (rota === 'falar' && metodo === 'POST') return await falar({ request, env, json });
 
   if (rota === 'acoes' && id && metodo === 'POST') {
@@ -248,6 +249,44 @@ async function mensagemDeAudio({ request, env, u, json, waitUntil }) {
     ouvido.transcricao.slice(0, MAX_TEXTO), 'audio', { tom: ouvido.tom || null, segundos: Number(url.searchParams.get('segundos')) || null });
   if (!conversa) return json({ erro: 'conversa não encontrada' }, 404);
   return responderEmStreaming({ env, u, conversa, waitUntil, ...op, ouvido });
+}
+
+// Modo escuta (17/12): o tablet ouviu o nome sozinho (ouvido local, escuta.js) e manda o
+// trecho. Segunda trava contra alarme falso: so devolve o pedido se o Gemini TAMBEM ouviu
+// o nome. Nada e gravado aqui: a tela envia o pedido como mensagem normal (e ai valem o
+// lembrete direto, as ferramentas etc.). ?seguinte=1: a Jean ja tinha dito "Pode falar".
+const NOME_NA_FALA = /(^|[^\p{L}])(jean|djin|djim|gin|jin|jim|gim)(?![\p{L}])/iu;
+const NOME_NO_COMECO = /^[\s\p{P}]*((ei|oi|ô|olá|ola|ah)[\s,]+)?(jean|djin|djim|gin|jin|jim|gim)(?![\p{L}])[\s\p{P}]*/iu;
+const MAX_CHAMADA = 2 * 1024 * 1024; // 16 kHz mono: uns 60 s
+
+async function chamadaPeloNome({ request, env, json }) {
+  const url = new URL(request.url);
+  const tipo = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  const mime = MIMES_AUDIO[tipo];
+  if (!mime) return json({ erro: `Formato de áudio não aceito (${tipo || 'desconhecido'}).` }, 415);
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (!bytes.length || bytes.length > MAX_CHAMADA) return json({ erro: 'Trecho de áudio vazio ou grande demais.' }, 400);
+  const seguinte = url.searchParams.get('seguinte') === '1';
+  let texto;
+  try {
+    if (env.JEAN_SIMULADO === '1' && url.searchParams.has('simular')) texto = url.searchParams.get('simular');
+    else {
+      texto = (await transcrever(env, bytes, mime, ['Jean', 'Lab Hub', 'Pulso', ...todosOsProjetos().map((p) => p.titulo)])).transcricao;
+      await contar(env, 'gemini_transcricao');
+    }
+  } catch (e) {
+    const msg = e instanceof ErroMotor ? e.message : 'Não foi possível ouvir o áudio agora.';
+    await anotarErro(env, 'escuta', msg, e);
+    return json({ erro: msg }, 502);
+  }
+  texto = String(texto || '').trim();
+  if (!seguinte && !NOME_NA_FALA.test(texto)) {
+    await contar(env, 'escuta_descartada');
+    return json({ ignorado: true, texto: texto.slice(0, 200) });
+  }
+  await contar(env, 'escuta_chamadas');
+  const pedido = texto.replace(NOME_NO_COMECO, '').trim();
+  return json({ texto, pedido: pedido.slice(0, MAX_TEXTO), so_nome: !pedido.replace(/[\p{P}\s]/gu, '') });
 }
 
 // Modo C: a voz da Jean. Repassa o streaming do Google direto para a tela.

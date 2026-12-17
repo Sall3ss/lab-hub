@@ -539,3 +539,16 @@ img.avatar { width: 2.1rem; height: 2.1rem; border-radius: 0; background: none; 
 .abas { padding: 0 .5rem; }
 .aba { padding: .6rem .5rem; font-size: .86rem; }
 @media (max-width: 480px) { .aba { padding: .6rem .45rem; font-size: .8rem; } }
+
+/* ---- Modo escuta: chamar pelo nome (17/12) ---- */
+.escuta-pilula { display: inline-flex; align-items: center; gap: .3rem; font: inherit; font-size: .78rem; font-weight: 600; padding: .35rem .65rem; border-radius: 999px; border: 1px solid var(--borda); background: var(--painel); color: var(--suave); cursor: pointer; white-space: nowrap; }
+.escuta-pilula svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.escuta-pilula[data-estado="ouvindo"] { color: var(--ciano); border-color: rgb(0 240 255 / .35); }
+.escuta-pilula[data-estado="ouvindo"] svg { animation: escuta-pulso 2.4s ease-in-out infinite; }
+.escuta-pilula[data-estado="chamada"] { color: #06090c; background: var(--destaque); border-color: var(--destaque); }
+.escuta-pilula[data-estado="toque"], .escuta-pilula[data-estado="erro"], .escuta-pilula[data-estado="indisponivel"] { color: var(--dourado); border-color: rgb(255 181 71 / .45); }
+@keyframes escuta-pulso { 50% { opacity: .45; } }
+.esc-niveis { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin: .35rem 0 .1rem; }
+.esc-niveis .mini { align-self: auto; }
+.esc-niveis .mini.ativo { border-color: var(--destaque); color: var(--destaque); }
+@media (max-width: 480px) { .escuta-pilula span { display: none; } .escuta-pilula { padding: .4rem .5rem; } }

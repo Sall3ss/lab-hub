@@ -1,0 +1,5 @@
+Ouvido do Modo escuta da Jean (Lab Hub, 17/12/2026).
+vosk.js: vosk-browser 0.0.8 (https://github.com/ccoreilly/vosk-browser), licença Apache 2.0.
+modelo/: vosk-model-small-pt-0.3 (https://alphacephei.com/vosk/models), licença Apache 2.0.
+         Gerado no deploy por scripts/jean-escuta-modelo.mjs (não fica no Git).
+palavras.json: lista de palavras comuns que competem com o nome (ver escuta.js).

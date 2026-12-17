@@ -1,0 +1,314 @@
+/* Modo escuta da Jean: chamar pelo nome, sem tocar na tela. Lab Hub, Claude (Opus 5.5), 17/12/2026.
+ *
+ * Como funciona (decidido com o dono em 17/12):
+ *  - Um "ouvido" LOCAL (Vosk, motor aberto que roda dentro do navegador) fica escutando o
+ *    microfone e procura so o nome. Nada sai do aparelho enquanto ninguem chama a Jean.
+ *  - O ouvido nao entende frases: ele so escolhe, entre o nome e uma lista de palavras comuns
+ *    do portugues, a mais parecida com o que ouviu. As palavras comuns existem para "roubar" o
+ *    que nao e o nome (testado em 23 min de audiolivro: so o nome = 65 alarmes falsos; com as
+ *    1.256 palavras = 0). Menos palavras = mais sensivel (e mais alarme falso).
+ *  - "Djin" sai como "gim" no modelo portugues (a palavra mais parecida que ele conhece).
+ *  - Ouviu o nome: guarda o som desde ~2 s antes ate a pessoa parar de falar, e entrega em WAV
+ *    para a tela (aoChamar). O servidor confere com o Gemini se o nome esta mesmo la (segunda
+ *    trava contra alarme falso) e so entao a Jean responde.
+ *  - Enquanto a Jean pensa ou fala, a escuta nao conta (senao ela ouve a propria voz).
+ *
+ * O modelo (31 MB) vem em pedacos de /projetos/jean/escuta/modelo/ e fica guardado no aparelho
+ * (Cache API): baixa uma vez so.
+ */
+var EscutaJean = (function () {
+  'use strict';
+  var BASE = '/projetos/jean/escuta/';
+  var CH_LIGADA = 'jean.escuta', CH_NIVEL = 'jean.escutaNivel';
+  var NIVEIS = { alta: 'Alta', normal: 'Normal', baixa: 'Baixa' };
+
+  function ler(k, padrao) { try { var v = localStorage.getItem(k); return v === null ? padrao : v; } catch (e) { return padrao; } }
+  function gravar(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* sem armazenamento */ } }
+
+  var st = {
+    estado: 'desligada', // desligada | carregando | toque | ouvindo | chamada | erro | indisponivel
+    detalhe: '', progresso: 0, ouvi: '', ouviEm: 0, chamadas: 0, ultimaChamada: 0,
+  };
+  var modelo = null, rec = null, ctx = null, stream = null, fonte = null, no = null, mudo = null;
+  var palavras = null, ouvintes = [], ligando = null;
+  var ocupada = function () { return false; }, aoChamar = null;
+  var anel = [], ANEL_S = 2.2;           // som dos ultimos ~2 s (para nao cortar o "Jean")
+  var ruidos = [], ultimaVoz = 0, ignorarAte = 0, estavaOcupada = false;
+  var chamada = null;                     // captura em andamento depois do nome
+  var epoca = 0;                          // resultados de um reconhecedor antigo sao ignorados
+
+  function publico() {
+    return {
+      estado: st.estado, detalhe: st.detalhe, progresso: st.progresso, ouvi: st.ouvi, ouviEm: st.ouviEm,
+      chamadas: st.chamadas, ultimaChamada: st.ultimaChamada, ligada: ler(CH_LIGADA, '0') === '1', nivel: nivel(),
+    };
+  }
+  function mudar(estado, detalhe) {
+    st.estado = estado; if (detalhe !== undefined) st.detalhe = detalhe;
+    ouvintes.forEach(function (f) { try { f(publico()); } catch (e) { /* tela */ } });
+  }
+  function nivel() { var n = ler(CH_NIVEL, 'normal'); return NIVEIS[n] ? n : 'normal'; }
+
+  var suportado = !!(window.WebAssembly && window.Worker && (window.AudioContext || window.webkitAudioContext) &&
+    navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+  // ------------------------------------------------------------------ modelo (uma vez so)
+  function carregarScript(src) {
+    return new Promise(function (ok, falhou) {
+      if (window.Vosk) return ok();
+      var s = document.createElement('script');
+      s.src = src; s.onload = function () { ok(); }; s.onerror = function () { falhou(new Error('não carregou o motor da escuta')); };
+      document.head.appendChild(s);
+    });
+  }
+
+  async function baixarParte(url, cache, aoBytes) {
+    if (cache) { var guardado = await cache.match(url); if (guardado) { var b0 = await guardado.blob(); aoBytes(b0.size); return b0; } }
+    var r = await fetch(url);
+    if (!r.ok) throw new Error('pedaço do modelo respondeu ' + r.status);
+    var leitor = r.body.getReader(), pedacos = [];
+    for (;;) { var p = await leitor.read(); if (p.done) break; pedacos.push(p.value); aoBytes(p.value.length); }
+    var blob = new Blob(pedacos);
+    if (cache) { try { await cache.put(url, new Response(blob)); } catch (e) { /* sem espaco: baixa de novo da proxima */ } }
+    return blob;
+  }
+
+  async function carregarModelo() {
+    if (modelo) return modelo;
+    var r = await fetch(BASE + 'modelo/manifesto.json', { cache: 'no-store' });
+    if (!r.ok) { var e = new Error('O ouvido da escuta não está nesta publicação.'); e.indisponivel = true; throw e; }
+    var m = await r.json();
+    var nomeCache = 'jean-escuta-' + m.versao, cache = null;
+    if (window.caches) {
+      try {
+        cache = await caches.open(nomeCache);
+        (await caches.keys()).forEach(function (k) { if (k.indexOf('jean-escuta-') === 0 && k !== nomeCache) caches.delete(k); });
+      } catch (e) { cache = null; }
+    }
+    var recebidos = 0, partes = [];
+    for (var i = 0; i < m.partes.length; i++) {
+      partes.push(await baixarParte(BASE + 'modelo/' + m.partes[i] + '?v=' + m.versao, cache, function (n) {
+        recebidos += n;
+        st.progresso = Math.min(99, Math.round(recebidos * 100 / m.tamanho));
+        mudar('carregando', 'Baixando o ouvido (' + st.progresso + '%, só na primeira vez)');
+      }));
+    }
+    mudar('carregando', 'Preparando o ouvido...');
+    if (!palavras) palavras = await (await fetch(BASE + 'palavras.json?v=' + m.versao)).json();
+    await carregarScript(BASE + 'vosk.js?v=1');
+    var url = URL.createObjectURL(new Blob(partes, { type: 'application/gzip' }));
+    try { modelo = await window.Vosk.createModel(url, -1); }
+    finally { setTimeout(function () { URL.revokeObjectURL(url); }, 60000); }
+    return modelo;
+  }
+
+  function gramatica() {
+    var n = nivel(), lista = palavras.nome.slice();
+    if (n === 'alta') lista = lista.concat(palavras.comuns.slice(0, 400));
+    else if (n === 'normal') lista = lista.concat(palavras.parecidas, palavras.comuns.slice(0, 800));
+    else lista = lista.concat(palavras.parecidas, palavras.comuns);
+    return JSON.stringify(lista.concat(['[unk]']));
+  }
+
+  function temNome(texto) {
+    var p = String(texto || '').split(/\s+/);
+    return palavras.nome.some(function (w) { return p.indexOf(w) >= 0; });
+  }
+
+  function novoReconhecedor() {
+    if (rec) { try { rec.remove(); } catch (e) { /* ja saiu */ } }
+    var minha = ++epoca;
+    rec = new modelo.KaldiRecognizer(ctx.sampleRate, gramatica());
+    rec.on('partialresult', function (m) {
+      if (minha !== epoca) return;
+      var t = m.result && m.result.partial;
+      if (t && temNome(t)) ouviuONome();
+    });
+    rec.on('result', function (m) {
+      if (minha !== epoca) return;
+      var t = ((m.result && m.result.text) || '').replace(/\[unk\]/g, '').replace(/\s+/g, ' ').trim();
+      if (!t) return;
+      st.ouvi = t; st.ouviEm = Date.now();
+      mudar(st.estado);
+      if (temNome(t)) ouviuONome();
+    });
+  }
+
+  // ------------------------------------------------------------------ microfone
+  function rms(d) { var s = 0; for (var i = 0; i < d.length; i++) s += d[i] * d[i]; return Math.sqrt(s / d.length); }
+
+  function aoSom(ev) {
+    var d = new Float32Array(ev.inputBuffer.getChannelData(0));
+    var agora = Date.now(), n = rms(d), dur = d.length / ctx.sampleRate;
+    anel.push(d);
+    while (anel.length * dur > ANEL_S) anel.shift();
+    ruidos.push(n); if (ruidos.length > 40) ruidos.shift();
+    var limiar = Math.max(0.006, Math.min(0.05, Math.min.apply(null, ruidos) * 3));
+    var temVoz = n > limiar;
+
+    if (chamada) return capturar(d, n, limiar, agora, dur);
+
+    if (ocupada()) { estavaOcupada = true; ignorarAte = agora + 1200; return; }
+    if (estavaOcupada) { estavaOcupada = false; novoReconhecedor(); } // limpa o que ouviu da Jean
+    if (st.estado !== 'ouvindo') return;
+
+    // So manda para o motor quando ha voz (economiza processador no tablet parado), com
+    // 0,5 s de antes para nao comer o comeco da palavra.
+    if (temVoz) {
+      if (agora - ultimaVoz > 1500) anel.slice(-6, -1).forEach(function (x) { rec.acceptWaveformFloat(x, ctx.sampleRate); });
+      ultimaVoz = agora;
+    }
+    if (agora - ultimaVoz < 1500) rec.acceptWaveformFloat(d, ctx.sampleRate);
+  }
+
+  function ouviuONome() {
+    if (chamada || st.estado !== 'ouvindo' || Date.now() < ignorarAte || ocupada()) return;
+    st.chamadas++; st.ultimaChamada = Date.now();
+    comecarCaptura(true);
+  }
+
+  // Captura do pedido: do som guardado ate a pessoa parar de falar. Se ela so disse "Jean"
+  // e esperou, aguarda ate 6 s pelo resto.
+  function comecarCaptura(comAnel) {
+    chamada = { partes: comAnel ? anel.slice() : [], inicio: Date.now(), ultimaVoz: Date.now(), vozDepois: 0, comNome: comAnel };
+    epoca++; // descarta o que o motor ainda devolver desta frase
+    mudar('chamada', 'Ouvi! Pode falar...');
+  }
+  function capturar(d, n, limiar, agora, dur) {
+    var c = chamada;
+    c.partes.push(d);
+    if (n > limiar) { c.ultimaVoz = agora; c.vozDepois += dur * 1000; }
+    else if (n > limiar * 0.6) c.ultimaVoz = agora;
+    var desde = agora - c.inicio, silencio = agora - c.ultimaVoz;
+    var acabou = (c.vozDepois > 500 && silencio > 1200) || // falou o pedido e parou
+      (c.vozDepois <= 500 && desde > 6000) ||               // so o nome, e nada depois
+      desde > 25000;
+    if (!acabou) return;
+    chamada = null;
+    var temPedido = c.vozDepois > 500 || c.comNome;
+    var wav = paraWav(c.partes, ctx.sampleRate), segundos = Math.round(c.partes.length * dur);
+    ignorarAte = Date.now() + 1500;
+    mudar('ouvindo', '');
+    novoReconhecedor();
+    if (temPedido && aoChamar) aoChamar(wav, segundos, { comNome: c.comNome });
+  }
+
+  // WAV de 16 kHz, mono, 16 bits (o Gemini aceita; uns 32 KB por segundo).
+  function paraWav(partes, taxa) {
+    var total = 0; partes.forEach(function (p) { total += p.length; });
+    var passo = taxa / 16000, saida = new Int16Array(Math.floor(total / passo));
+    var tudo = new Float32Array(total), o = 0;
+    partes.forEach(function (p) { tudo.set(p, o); o += p.length; });
+    for (var i = 0; i < saida.length; i++) {
+      var a = Math.floor(i * passo), b = Math.min(total, Math.floor((i + 1) * passo)), s = 0;
+      for (var j = a; j < b; j++) s += tudo[j];
+      var v = b > a ? s / (b - a) : 0;
+      saida[i] = Math.max(-1, Math.min(1, v)) * 0x7fff;
+    }
+    var buf = new ArrayBuffer(44 + saida.length * 2), dv = new DataView(buf);
+    function txt(p, t) { for (var k = 0; k < t.length; k++) dv.setUint8(p + k, t.charCodeAt(k)); }
+    txt(0, 'RIFF'); dv.setUint32(4, 36 + saida.length * 2, true); txt(8, 'WAVE'); txt(12, 'fmt ');
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+    txt(36, 'data'); dv.setUint32(40, saida.length * 2, true);
+    new Int16Array(buf, 44).set(saida);
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  async function abrirMicrofone() {
+    var base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+    var id = window.VozJean && VozJean.microfoneEscolhido && VozJean.microfoneEscolhido();
+    if (id) {
+      try { return await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ deviceId: { exact: id } }, base) }); }
+      catch (e) { if (e && e.name === 'NotAllowedError') throw e; }
+    }
+    return navigator.mediaDevices.getUserMedia({ audio: base });
+  }
+
+  // ------------------------------------------------------------------ ligar / desligar
+  async function ligar() {
+    if (!suportado) { mudar('indisponivel', 'Este navegador não consegue rodar a escuta.'); return; }
+    gravar(CH_LIGADA, '1');
+    if (ligando) return ligando;
+    if (st.estado === 'ouvindo' || st.estado === 'chamada') return;
+    ligando = (async function () {
+      try {
+        mudar('carregando', 'Preparando o ouvido...');
+        await carregarModelo();
+        if (ler(CH_LIGADA, '0') !== '1') return; // desligou enquanto baixava
+        stream = await abrirMicrofone();
+        var AC = window.AudioContext || window.webkitAudioContext;
+        ctx = new AC();
+        fonte = ctx.createMediaStreamSource(stream);
+        no = ctx.createScriptProcessor(4096, 1, 1);
+        mudo = ctx.createGain(); mudo.gain.value = 0;
+        no.onaudioprocess = aoSom;
+        fonte.connect(no); no.connect(mudo); mudo.connect(ctx.destination);
+        anel = []; ruidos = []; chamada = null;
+        novoReconhecedor();
+        if (ctx.state === 'suspended') { try { await Promise.race([ctx.resume(), new Promise(function (ok) { setTimeout(ok, 800); })]); } catch (e) { /* precisa de toque */ } }
+        if (ctx.state !== 'running') mudar('toque', 'Toque na tela para eu voltar a ouvir.');
+        else mudar('ouvindo', '');
+      } catch (e) {
+        soltar();
+        if (e && e.indisponivel) mudar('indisponivel', e.message);
+        else if (e && e.name === 'NotAllowedError') mudar('erro', 'O navegador bloqueou o microfone. Libere no cadeado da barra de endereço.');
+        else mudar('erro', 'A escuta não ligou: ' + ((e && e.message) || 'erro'));
+      } finally { ligando = null; }
+    })();
+    return ligando;
+  }
+
+  function soltar() {
+    epoca++;
+    chamada = null;
+    if (no) { no.onaudioprocess = null; try { no.disconnect(); } catch (e) { /* nada */ } }
+    if (fonte) { try { fonte.disconnect(); } catch (e) { /* nada */ } }
+    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    if (ctx) { try { ctx.close(); } catch (e) { /* nada */ } }
+    if (rec) { try { rec.remove(); } catch (e) { /* nada */ } }
+    no = fonte = stream = ctx = rec = mudo = null;
+  }
+
+  function desligar() {
+    gravar(CH_LIGADA, '0');
+    soltar();
+    mudar('desligada', '');
+  }
+
+  // Precisa de um toque (o navegador so libera o som depois de um gesto da pessoa).
+  function destravar() {
+    if (st.estado === 'toque' && ctx) ctx.resume().then(function () { if (ctx && ctx.state === 'running') mudar('ouvindo', ''); });
+    else if (st.estado === 'erro' && ler(CH_LIGADA, '0') === '1') ligar();
+  }
+  ['pointerdown', 'keydown'].forEach(function (t) { document.addEventListener(t, destravar, true); });
+
+  function mudarNivel(n) {
+    if (!NIVEIS[n]) return;
+    gravar(CH_NIVEL, n);
+    if (rec && modelo && ctx) novoReconhecedor();
+    mudar(st.estado);
+  }
+
+  // A Jean pediu "Pode falar" depois de ouvir so o nome: captura sem precisar do nome de novo.
+  function ouvirPedido() {
+    if (!ctx || st.estado !== 'ouvindo') return false;
+    comecarCaptura(false);
+    return true;
+  }
+
+  function iniciar(opcoes) {
+    ocupada = opcoes.ocupada || ocupada;
+    aoChamar = opcoes.aoChamar || null;
+    if (ler(CH_LIGADA, '0') === '1') ligar();
+  }
+
+  return {
+    suportado: suportado, NIVEIS: NIVEIS,
+    iniciar: iniciar, ligar: ligar, desligar: desligar, mudarNivel: mudarNivel, ouvirPedido: ouvirPedido,
+    situacao: publico,
+    aoMudar: function (f) { ouvintes.push(f); },
+    // para teste: finge que ouviu o nome
+    _simularNome: function () { ouviuONome(); },
+  };
+})();

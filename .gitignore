@@ -24,3 +24,6 @@ desktop.ini
 
 # gerado no deploy (versao publicada da Jean)
 public/projetos/jean/versao.json
+
+# gerado no deploy (ouvido da Jean, scripts/jean-escuta-modelo.mjs)
+public/projetos/jean/escuta/modelo/

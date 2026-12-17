@@ -80,6 +80,19 @@ jobs:
       - name: Versao da Jean
         run: echo "{\"versao\":\"${GITHUB_SHA::7}\",\"publicado_em\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > public/projetos/jean/versao.json
 
+      # Jean (17/12/2026): Modo escuta. O "ouvido" local (modelo de portugues do Vosk, 32 MB)
+      # nao vai para o Git: e baixado aqui do site oficial, conferido pela impressao digital
+      # e dividido em pedacos (o Pages recusa arquivo acima de 25 MiB). O cache guarda o zip
+      # para nao baixar a cada publicacao. Se falhar, o hub publica igual e so a escuta fica
+      # indisponivel. Lab Hub, Claude (Opus 5.5).
+      - name: Guardar o modelo da escuta
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/jean-escuta
+          key: jean-escuta-vosk-small-pt-0.3
+      - name: Ouvido da Jean (modo escuta)
+        run: JEAN_ESCUTA_ZIP=$HOME/.cache/jean-escuta/vosk-model-small-pt-0.3.zip node scripts/jean-escuta-modelo.mjs
+
       - name: Publicar Pages
         uses: cloudflare/wrangler-action@v3
         with:

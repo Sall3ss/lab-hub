@@ -321,7 +321,7 @@
   // audio (Modo B): { blob, segundos, bolha } -> vai para /audio, cru no corpo.
   async function gerar(corpo, audio) {
     etapaVoz(audio ? 'Transcrevendo' : 'Pensando');
-    corpo.voz = vozAutomatica || conversaVoz.ativa;
+    corpo.voz = vozAutomatica || conversaVoz.ativa || !!corpo.chamada;
     var controle = new AbortController();
     estado.gerando = controle;
     modoGerando(true);
@@ -1254,6 +1254,7 @@
       '<section class="projeto"><div class="projeto-topo"><h3>Gemini da Jean hoje</h3><span class="fase">' + totalGemini + ' pedido' + (totalGemini === 1 ? '' : 's') + '</span></div>' +
       linhasUso +
       '<div class="mon-linha"><span>Pedidos resolvidos sem o Gemini (lembretes)</span><strong>' + (u.comandos_diretos || 0) + '</strong></div>' +
+      ((u.escuta_chamadas || u.escuta_descartada) ? '<div class="mon-linha"><span>Chamadas pelo nome (atendidas · alarme falso descartado)</span><strong>' + (u.escuta_chamadas || 0) + ' · ' + (u.escuta_descartada || 0) + '</strong></div>' : '') +
       (limite ? '<p class="erro">O Google recusou ' + limite + ' pedido' + (limite === 1 ? '' : 's') + ' hoje por limite da cota grátis. A cota diária volta por volta das 05:00.</p>' : '') +
       '<p class="painel-dica">Chave própria da Jean, separada do Cortex. O Google não mostra o saldo da cota grátis: aqui é o que a Jean pediu.</p>' +
       (semana ? '<details><summary>Últimos dias</summary>' + semana + '</details>' : '') +
@@ -1360,7 +1361,7 @@
 
   function desenharAgenda() {
     var st = LembretesJean.estado(), erroAg = LembretesJean.erro();
-    var topo = secaoLembretes();
+    var topo = secaoEscuta() + secaoLembretes();
     if (!st) { corpoPainel.innerHTML = topo + (erroAg ? '<p class="erro">' + esc(erroAg) + '</p>' : '<p class="vazio-lateral">Carregando a agenda...</p>'); return; }
     if (!st.configurada) {
       corpoPainel.innerHTML = topo + '<p class="painel-dica">A Jean pode ler a sua Agenda Google e avisar por voz dos compromissos enquanto esta página estiver aberta.</p>' +
@@ -1403,13 +1404,127 @@
       }).join('') : '<p class="vazio-lateral">Nenhum compromisso nos próximos 8 dias.</p>');
   }
   corpoPainel.addEventListener('change', function (ev) {
+    if (ev.target.id === 'esc-ligada') { if (ev.target.checked) { VozJean.destravar(); EscutaJean.ligar(); } else EscutaJean.desligar(); desenharAgenda(); }
     if (ev.target.id === 'ag-voz') LembretesJean.ligarVoz(ev.target.checked);
     if (ev.target.id === 'ag-tela') LembretesJean.telaAcesa(ev.target.checked);
   });
   corpoPainel.addEventListener('click', function (ev) {
     if (ev.target.id === 'ag-testar') { VozJean.destravar(); LembretesJean.testar(); }
+    var nv = ev.target.closest('[data-escuta-nivel]');
+    if (nv) { EscutaJean.mudarNivel(nv.dataset.escutaNivel); desenharAgenda(); }
     if (ev.target.id === 'ag-atualizar') { ev.target.disabled = true; LembretesJean.atualizar(); }
   });
+
+  // ---------------------------------------------------------------- Modo escuta (17/12)
+  // Chamar pelo nome sem tocar na tela. O ouvido e local (escuta.js); depois do nome, o
+  // trecho vai ao servidor, que confere com o Gemini se o nome foi dito mesmo (/chamada).
+  var NOME_ESCUTA = { desligada: 'Desligada', carregando: 'Preparando', toque: 'Precisa de um toque', ouvindo: 'Ouvindo', chamada: 'Ouvi o nome', erro: 'Com erro', indisponivel: 'Indisponível' };
+  var chamadaEmCurso = false, ultimaEscuta = '';
+  function textoEscuta(x) {
+    if (x.estado === 'ouvindo') return 'Esperando ouvir "Jean".';
+    return x.detalhe || NOME_ESCUTA[x.estado] || '';
+  }
+  function secaoEscuta() {
+    if (embutido) return '';
+    var x = EscutaJean.situacao();
+    if (!EscutaJean.suportado) return '<section class="projeto"><div class="projeto-topo"><h3>Chamar pelo nome</h3><span class="fase">Indisponível</span></div><p class="painel-dica">Este navegador não consegue rodar a escuta. No tablet, use o Chrome.</p></section>';
+    var niveis = Object.keys(EscutaJean.NIVEIS).map(function (k) {
+      return '<button type="button" class="mini' + (x.nivel === k ? ' ativo' : '') + '" data-escuta-nivel="' + k + '" aria-pressed="' + (x.nivel === k) + '">' + EscutaJean.NIVEIS[k] + '</button>';
+    }).join('');
+    return '<section class="projeto" id="sec-escuta"><div class="projeto-topo"><h3>Chamar pelo nome</h3><span class="fase" id="esc-fase">' + esc(x.ligada ? NOME_ESCUTA[x.estado] || '' : 'Desligada') + '</span></div>' +
+      '<p class="painel-dica">Diga "Jean, ..." perto do aparelho, sem tocar em nada. O ouvido roda aqui no aparelho: nada sai dele até ouvir o nome. Baixa 31 MB na primeira vez. Funciona com esta página aberta na frente e a tela acesa.</p>' +
+      '<label class="chave"><input type="checkbox" id="esc-ligada"' + (x.ligada ? ' checked' : '') + '> <span>Ouvir quando chamarem "Jean" neste aparelho</span></label>' +
+      (x.ligada ? '<p class="ag-detalhe" id="esc-estado">' + esc(textoEscuta(x)) + '</p>' +
+        '<div class="esc-niveis"><span class="ag-detalhe">Sensibilidade</span>' + niveis + '</div>' +
+        '<p class="painel-dica">Se ela não atende quando você chama, suba para Alta. Se atende sem ninguém chamar, desça para Baixa.</p>' +
+        '<p class="ag-detalhe" id="esc-ouvi">' + esc(ouviTexto(x)) + '</p>' : '') +
+      '</section>';
+  }
+  function ouviTexto(x) {
+    var partes = [];
+    if (x.ouvi) partes.push('Último som que o ouvido reconheceu: "' + x.ouvi + '" às ' + LembretesJean.hora(new Date(x.ouviEm).toISOString()));
+    if (x.chamadas) partes.push('ouviu o nome ' + x.chamadas + ' vez' + (x.chamadas === 1 ? '' : 'es') + ' nesta página');
+    if (ultimaEscuta) partes.push(ultimaEscuta);
+    return partes.join(' · ');
+  }
+  function desenharPilulaEscuta(x) {
+    var b = $('escuta-pilula');
+    b.hidden = !x.ligada || embutido;
+    b.dataset.estado = x.estado;
+    $('escuta-pilula-texto').textContent = x.estado === 'ouvindo' ? 'Diga "Jean"' : x.estado === 'chamada' ? 'Pode falar' :
+      x.estado === 'carregando' ? (x.progresso ? x.progresso + '%' : 'Preparando') : x.estado === 'toque' ? 'Toque para ouvir' :
+      x.estado === 'erro' || x.estado === 'indisponivel' ? 'Escuta parada' : 'Escuta';
+    b.title = textoEscuta(x);
+    if (x.estado === 'chamada' && !conversaVoz.ativa) Esfera.modo('ouvindo');
+    // Agenda aberta: so os textos (sem redesenhar a aba inteira a cada som)
+    if ($('esc-estado')) { $('esc-estado').textContent = textoEscuta(x); $('esc-fase').textContent = NOME_ESCUTA[x.estado] || ''; $('esc-ouvi').textContent = ouviTexto(x); }
+  }
+  $('escuta-pilula').addEventListener('click', function () {
+    var x = EscutaJean.situacao();
+    if (x.estado === 'toque') return; // o toque ja destrava (escuta.js)
+    abaAtual = 'agenda';
+    painel.querySelectorAll('[data-aba]').forEach(function (y) { y.classList.toggle('ativa', y.dataset.aba === 'agenda'); y.setAttribute('aria-selected', y.dataset.aba === 'agenda' ? 'true' : 'false'); });
+    abrirPainel(true);
+  });
+
+  // Toque curto quando ouve o nome: a pessoa sabe que a Jean esta ouvindo.
+  function bipe() {
+    try {
+      VozJean.destravar();
+      var C = window.AudioContext || window.webkitAudioContext, c = new C(), o = c.createOscillator(), g = c.createGain();
+      o.frequency.value = 880; o.frequency.setValueAtTime(1320, c.currentTime + 0.09);
+      g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.exponentialRampToValueAtTime(0.25, c.currentTime + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.22);
+      o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + 0.25);
+      setTimeout(function () { c.close(); }, 600);
+    } catch (e) { /* sem som: segue */ }
+  }
+
+  async function atenderChamada(wav, segundos, info) {
+    if (chamadaEmCurso) return;
+    chamadaEmCurso = true;
+    Esfera.modo('pensando');
+    try {
+      var q = new URLSearchParams({ segundos: String(segundos) });
+      if (!info.comNome) q.set('seguinte', '1');
+      if (window.__simularChamada) q.set('simular', window.__simularChamada);
+      var r = await fetch(API + '/chamada?' + q.toString(), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'audio/wav' }, body: wav });
+      if (r.status === 401) { irParaEntrar(); return; }
+      var d = await r.json().catch(function () { return {}; });
+      if (!r.ok) { ultimaEscuta = 'a última chamada falhou: ' + (d.erro || 'erro ' + r.status); return; }
+      if (d.ignorado) { ultimaEscuta = 'último alarme falso descartado' + (d.texto ? ': "' + d.texto.slice(0, 60) + '"' : ''); return; }
+      ultimaEscuta = '';
+      if (d.so_nome) {
+        // So chamou: responde e escuta o pedido sem precisar do nome de novo.
+        chamadaEmCurso = false;
+        falarLembrete('Oi? Pode falar.', function () { EscutaJean.ouvirPedido(); });
+        return;
+      }
+      if (estado.gerando) return; // ja ha uma resposta saindo: nao atropela
+      boasVindas.hidden = true;
+      bolha('usuario', d.pedido || d.texto);
+      descer();
+      var resp = await gerar({ texto: d.pedido || d.texto, conversa_id: estado.atual && estado.atual.id, de: projetoDe, pagina: pagina, chamada: true });
+      if (resp && !resp.falha && resp.bruto && !vozAutomatica) await new Promise(function (ok) { falarMensagem(resp.el, ok); });
+    } catch (e) {
+      ultimaEscuta = 'a última chamada falhou: ' + erroDeRede(e);
+    } finally {
+      chamadaEmCurso = false;
+      if (!VozJean.falando() && !estado.gerando && !conversaVoz.ativa) Esfera.modo('repouso');
+      desenharPilulaEscuta(EscutaJean.situacao());
+    }
+  }
+
+  if (!embutido) {
+    EscutaJean.aoMudar(desenharPilulaEscuta);
+    EscutaJean.aoMudar(function (x) { if (x.estado === 'chamada') bipe(); });
+    EscutaJean.iniciar({
+      // Enquanto a Jean pensa, fala, grava ou conversa por voz, a escuta nao conta.
+      ocupada: function () { return chamadaEmCurso || !!estado.gerando || VozJean.falando() || conversaVoz.ativa || !!ditado || !!gravacao; },
+      aoChamar: atenderChamada,
+    });
+    desenharPilulaEscuta(EscutaJean.situacao());
+  }
 
   // A Jean fala o lembrete: a esfera pulsa junto (Esfera "falando").
   function falarLembrete(texto, aoFim) {
