@@ -860,14 +860,14 @@
       painel.querySelectorAll('[data-aba]').forEach(function (x) {
         x.classList.toggle('ativa', x === b); x.setAttribute('aria-selected', x === b ? 'true' : 'false');
       });
-      if (abaAtual === 'agenda') LembretesJean.atualizar();
+      if (abaAtual === 'agenda') { LembretesJean.atualizar(); carregarTelegram(); }
       if (abaAtual === 'monitor') return carregarMonitor();
       desenharPainel();
     });
   });
 
   async function carregarPainel() {
-    if (abaAtual === 'agenda') { desenharAgenda(); return LembretesJean.atualizar(); }
+    if (abaAtual === 'agenda') { carregarTelegram(); desenharAgenda(); return LembretesJean.atualizar(); }
     if (abaAtual === 'missoes') { desenharMissoes(); return carregarMissoes(); }
     if (abaAtual === 'monitor') return carregarMonitor();
     if (!dadosPainel) corpoPainel.innerHTML = '<p class="vazio-lateral">Carregando...</p>';
@@ -1001,6 +1001,7 @@
     try {
       if (apagarPendente.tipo === 'missao-cancelar') await api('/missoes/' + apagarPendente.id + '/cancelar', { method: 'POST', body: '{}' });
       else if (apagarPendente.tipo === 'missao-excluir') await api('/missoes/' + apagarPendente.id, { method: 'DELETE' });
+      else if (apagarPendente.tipo === 'telegram') { await api('/telegram', { method: 'DELETE' }); tg.dados = null; }
       else await api(apagarPendente.tipo === 'agenda' ? '/agenda' : '/' + apagarPendente.tipo + '/' + apagarPendente.id, { method: 'DELETE' });
       j.close();
       await carregarPainel();
@@ -1361,7 +1362,8 @@
 
   function desenharAgenda() {
     var st = LembretesJean.estado(), erroAg = LembretesJean.erro();
-    var topo = secaoEscuta() + secaoLembretes();
+    var topo = secaoEscuta() + secaoLembretes() + secaoTelegram();
+    if (!tg.dados && !tg.carregando && !tg.erro) carregarTelegram();
     if (!st) { corpoPainel.innerHTML = topo + (erroAg ? '<p class="erro">' + esc(erroAg) + '</p>' : '<p class="vazio-lateral">Carregando a agenda...</p>'); return; }
     if (!st.configurada) {
       corpoPainel.innerHTML = topo + '<p class="painel-dica">A Jean pode ler a sua Agenda Google e avisar por voz dos compromissos enquanto esta página estiver aberta.</p>' +
@@ -1413,6 +1415,71 @@
     var nv = ev.target.closest('[data-escuta-nivel]');
     if (nv) { EscutaJean.mudarNivel(nv.dataset.escutaNivel); desenharAgenda(); }
     if (ev.target.id === 'ag-atualizar') { ev.target.disabled = true; LembretesJean.atualizar(); }
+  });
+
+  // ---------------------------------------------------------------- Telegram (17/12)
+  // O bot e do dono (segredo TELEGRAM_BOT_TOKEN). Aqui: ligar com codigo de uso unico,
+  // lembretes tambem no Telegram, desligar. Servidor: projetos/jean/telegram.js.
+  var tg = { dados: null, carregando: false, erro: '', vigia: null };
+  async function carregarTelegram() {
+    if (tg.carregando || embutido) return;
+    tg.carregando = true;
+    var antes = JSON.stringify([tg.dados, tg.erro]);
+    try { tg.dados = await api('/telegram'); tg.erro = ''; }
+    catch (e) { tg.erro = erroDeRede(e); }
+    finally { tg.carregando = false; }
+    // Esperando o dono mandar o codigo: confere a cada 4 s ate ligar (ou o codigo vencer).
+    clearTimeout(tg.vigia);
+    if (tg.dados && tg.dados.codigo && !painel.hidden && abaAtual === 'agenda') tg.vigia = setTimeout(carregarTelegram, 4000);
+    if (!painel.hidden && abaAtual === 'agenda' && JSON.stringify([tg.dados, tg.erro]) !== antes) desenharAgenda();
+  }
+  function secaoTelegram() {
+    if (embutido) return '';
+    var d = tg.dados, topo = function (fase) { return '<section class="projeto" id="sec-telegram"><div class="projeto-topo"><h3>Telegram</h3><span class="fase">' + fase + '</span></div>'; };
+    if (!d) return topo(tg.erro ? 'Erro' : '...') + (tg.erro ? '<p class="erro">' + esc(tg.erro) + ' <button type="button" class="link" data-tg-recarregar>Tentar de novo</button></p>' : '<p class="painel-dica">Carregando...</p>') + '</section>';
+    if (!d.configurado) return topo('Falta o bot') + '<p class="painel-dica">Falta gravar o segredo TELEGRAM_BOT_TOKEN no Cloudflare (Pages › lab-hub › Variáveis e segredos) e publicar de novo.</p></section>';
+    var bot = d.bot ? '@' + esc(d.bot) : 'o bot';
+    var h = topo(d.pareado && d.ligado ? 'Ligado' : d.codigo ? 'Esperando você' : 'Desligado');
+    if (d.erro) h += '<p class="erro">' + esc(d.erro) + '</p>';
+    if (d.pareado && d.ligado) {
+      h += '<p class="painel-dica">Fale com a Jean por ' + bot + ', por texto ou áudio, de qualquer lugar (não precisa de tela aberta). Ligado à conversa de ' + esc(d.pareado.nome) + ' desde ' + esc(data(d.pareado.desde)) + '.</p>' +
+        '<label class="chave"><input type="checkbox" id="tg-lembretes"' + (d.avisar_lembretes ? ' checked' : '') + '> <span>Mandar os lembretes também no Telegram</span></label>' +
+        '<p class="ag-detalhe">O lembrete vai para o Telegram quando uma tela da Jean der o aviso (ex.: o tablet do setup).</p>' +
+        (d.erro_recente ? '<p class="erro">Último erro do Telegram (24 h): ' + esc(d.erro_recente) + '</p>' : '') +
+        '<div class="proposta-botoes" style="justify-content:flex-start"><button type="button" class="link perigo" data-tg-desligar>Desligar o Telegram</button></div>';
+    } else if (d.codigo) {
+      var min = Math.max(1, Math.round((d.codigo.expira - Date.now()) / 60000));
+      h += '<p class="painel-dica">Abra ' + bot + ' e toque em <strong>Iniciar</strong>. Se o botão não aparecer, envie a mensagem abaixo para o bot. Vale por ' + min + ' min, uma vez só.</p>' +
+        (d.codigo.link ? '<a class="primario botao-link" href="' + esc(d.codigo.link) + '" target="_blank" rel="noopener">Abrir ' + bot + ' no Telegram</a>' : '') +
+        '<p class="tg-codigo"><code>/start ' + esc(d.codigo.codigo) + '</code></p>' +
+        '<p class="ag-detalhe">Esperando a sua mensagem... esta tela atualiza sozinha.</p>' +
+        '<div class="proposta-botoes" style="justify-content:flex-start"><button type="button" class="mini" data-tg-conectar>Gerar outro código</button></div>';
+    } else {
+      h += '<p class="painel-dica">' + (d.pareado ? 'O bot ficou desligado da Jean. Ligue de novo.' : 'Ligue ' + bot + ' à Jean para conversar por texto e áudio de qualquer lugar, e receber os lembretes.') + '</p>' +
+        '<div class="proposta-botoes" style="justify-content:flex-start"><button type="button" class="primario" data-tg-conectar>Ligar o Telegram</button></div>';
+    }
+    return h + '<p class="erro" id="tg-erro" hidden></p></section>';
+  }
+  corpoPainel.addEventListener('click', async function (ev) {
+    if (ev.target.closest('[data-tg-recarregar]')) { tg.erro = ''; return carregarTelegram(); }
+    if (ev.target.closest('[data-tg-desligar]')) {
+      apagarPendente = { tipo: 'telegram' };
+      $('confirmar-titulo').textContent = 'Desligar o Telegram?';
+      $('confirmar-texto').textContent = 'A Jean para de responder no Telegram e não manda mais lembretes lá. As conversas já feitas continuam aqui. Dá para ligar de novo quando quiser.';
+      $('confirmar-sim').textContent = 'Desligar';
+      mostrarErro($('janela-confirmar'), '');
+      return $('janela-confirmar').showModal();
+    }
+    var b = ev.target.closest('[data-tg-conectar]');
+    if (!b) return;
+    b.disabled = true;
+    try { tg.dados = await api('/telegram/conectar', { method: 'POST', body: '{}' }); desenharAgenda(); carregarTelegram(); }
+    catch (e) { b.disabled = false; var er = $('tg-erro'); if (er) { er.textContent = erroDeRede(e); er.hidden = false; } }
+  });
+  corpoPainel.addEventListener('change', async function (ev) {
+    if (ev.target.id !== 'tg-lembretes') return;
+    try { tg.dados = await api('/telegram', { method: 'PATCH', body: JSON.stringify({ avisar_lembretes: ev.target.checked }) }); }
+    catch (e) { ev.target.checked = !ev.target.checked; alertaPainel(erroDeRede(e)); }
   });
 
   // ---------------------------------------------------------------- Modo escuta (17/12)

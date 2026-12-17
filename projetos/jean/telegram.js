@@ -1,0 +1,290 @@
+// projetos/jean/telegram.js - a Jean no Telegram (pedido do dono em 17/12/2026).
+// Lab Hub, Claude (Opus 5.5), 17/12/2026.
+//
+// Como funciona:
+//  - O bot e do dono (criado no @BotFather). O token fica SO no segredo TELEGRAM_BOT_TOKEN do
+//    Pages; ninguem le de volta. Nada de outro segredo: a senha que o Telegram manda em cada
+//    chamada (cabecalho X-Telegram-Bot-Api-Secret-Token) e calculada a partir do token.
+//  - O Telegram chama a Jean (webhook) em /api/p/jean/maquina/telegram, rota sem sessao: quem
+//    confere e este arquivo (a senha acima). Por isso funciona com tablet e PC desligados.
+//  - So UMA conversa do Telegram fala com a Jean: a do dono, ligada por um codigo de uso unico
+//    gerado no Pulso (vale 15 min). Qualquer outra pessoa que achar o bot recebe uma recusa.
+//  - Texto e audio (o Gemini ouve). Proposta (nota, tarefa, missao...) vem com botoes
+//    Confirmar / Recusar. A conversa do Telegram continua a mesma ate 6 h parada.
+//  - Lembrete: quando uma tela da Jean da o aviso, ele tambem vai para o Telegram (o dono
+//    recebe mesmo longe do tablet). Sem tela aberta, so com o despertador (fica para depois).
+//
+// Estado em jean_config: telegram_par (codigo pendente), telegram_chat (o dono),
+// telegram_ultimo (ultimo update tratado: o Telegram repete o que demorou), telegram_conversa,
+// telegram_lembretes ('0' = nao mandar lembretes).
+
+import { db } from '../../lib/db.js';
+
+// JEAN_TELEGRAM_API: so para teste local (um Telegram de mentira); em producao fica vazio.
+const apiTg = (env) => env.JEAN_TELEGRAM_API || 'https://api.telegram.org/';
+const VALIDADE_CODIGO_MS = 15 * 60 * 1000;
+const CONVERSA_PARADA_MS = 6 * 3600 * 1000;
+const MAX_MSG = 3800; // o Telegram aceita 4096; folga para as marcas de HTML
+
+export class ErroTelegram extends Error {}
+
+export function telegramConfigurado(env) { return !!env.TELEGRAM_BOT_TOKEN; }
+
+async function tg(env, metodo, corpo) {
+  const r = await fetch(apiTg(env) + 'bot' + env.TELEGRAM_BOT_TOKEN + '/' + metodo, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo || {}),
+    signal: AbortSignal.timeout(20000),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!d.ok) throw new ErroTelegram(d.description || 'o Telegram respondeu ' + r.status);
+  return d.result;
+}
+
+// Senha do webhook: HMAC do token. Muda sozinha se o dono trocar o token do bot.
+async function senhaDoWebhook(env) {
+  const chave = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.TELEGRAM_BOT_TOKEN), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const assinatura = await crypto.subtle.sign('HMAC', chave, new TextEncoder().encode('jean-telegram-webhook'));
+  return [...new Uint8Array(assinatura)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function ler(env, chave) {
+  const l = await db(env).first('SELECT valor FROM jean_config WHERE chave = ?', chave);
+  if (!l) return null;
+  try { return JSON.parse(l.valor); } catch { return l.valor; }
+}
+async function gravar(env, chave, valor) {
+  await db(env).run('INSERT INTO jean_config (chave, valor, atualizada_em) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizada_em = excluded.atualizada_em',
+    chave, typeof valor === 'string' ? valor : JSON.stringify(valor), new Date().toISOString());
+}
+async function apagar(env, chave) { await db(env).run('DELETE FROM jean_config WHERE chave = ?', chave); }
+
+function codigoNovo() {
+  const letras = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sem 0/O/1/I
+  const b = crypto.getRandomValues(new Uint8Array(8));
+  return [...b].map((x) => letras[x % letras.length]).join('');
+}
+
+// ------------------------------------------------------------------ Pulso (com sessao)
+export async function situacao(env) {
+  if (!telegramConfigurado(env)) return { configurado: false };
+  const [chat, par, lembretes] = await Promise.all([ler(env, 'telegram_chat'), ler(env, 'telegram_par'), ler(env, 'telegram_lembretes')]);
+  const s = { configurado: true, pareado: chat ? { nome: chat.nome, desde: chat.desde } : null, avisar_lembretes: lembretes !== '0' && lembretes !== 0 };
+  try {
+    const [eu, info] = await Promise.all([tg(env, 'getMe'), tg(env, 'getWebhookInfo')]);
+    s.bot = eu.username;
+    s.ligado = !!info.url && info.url.includes('/api/p/jean/maquina/telegram');
+    if (info.last_error_message && info.last_error_date && Date.now() / 1000 - info.last_error_date < 86400) s.erro_recente = info.last_error_message;
+  } catch (e) {
+    s.erro = 'O Telegram recusou o token do bot (' + e.message + '). Confira o segredo TELEGRAM_BOT_TOKEN.';
+  }
+  if (par && par.expira > Date.now() && !chat) s.codigo = { codigo: par.codigo, expira: par.expira, link: s.bot ? `https://t.me/${s.bot}?start=${par.codigo}` : null };
+  return s;
+}
+
+// Liga o webhook (endereco desta publicacao) e gera o codigo de uso unico.
+export async function conectar(env, u, origem) {
+  if (!telegramConfigurado(env)) throw new ErroTelegram('Falta o segredo TELEGRAM_BOT_TOKEN no Cloudflare.');
+  await tg(env, 'setWebhook', {
+    url: origem + '/api/p/jean/maquina/telegram', secret_token: await senhaDoWebhook(env),
+    allowed_updates: ['message', 'callback_query'], drop_pending_updates: true, max_connections: 5,
+  });
+  await tg(env, 'setMyCommands', { commands: [{ command: 'nova', description: 'Começar uma conversa nova' }] }).catch(() => {});
+  const par = { codigo: codigoNovo(), usuario_id: u.id, expira: Date.now() + VALIDADE_CODIGO_MS };
+  await gravar(env, 'telegram_par', par);
+  return situacao(env);
+}
+
+export async function desconectar(env) {
+  if (telegramConfigurado(env)) await tg(env, 'deleteWebhook', { drop_pending_updates: true }).catch(() => {});
+  for (const k of ['telegram_chat', 'telegram_par', 'telegram_conversa']) await apagar(env, k);
+}
+
+export async function mudarLembretes(env, sim) { await gravar(env, 'telegram_lembretes', sim ? '1' : '0'); }
+
+// Uma tela da Jean deu o aviso do lembrete: vai tambem para o Telegram do dono.
+export async function lembreteNoTelegram(env, usuarioId, texto) {
+  if (!telegramConfigurado(env)) return;
+  const [chat, quer] = await Promise.all([ler(env, 'telegram_chat'), ler(env, 'telegram_lembretes')]);
+  if (!chat || chat.usuario_id !== usuarioId || quer === '0' || quer === 0) return;
+  await tg(env, 'sendMessage', { chat_id: chat.chat_id, text: '⏰ Lembrete: ' + texto });
+}
+
+// ------------------------------------------------------------------ webhook (sem sessao)
+// fala = { registrarFala, responderEmStreaming, transcrever, decidirAcao, contar, anotarErro }
+// (vem do api.js, para este arquivo nao depender dele em circulo).
+export async function webhook({ request, env, json }, fala) {
+  if (!telegramConfigurado(env)) return json({ erro: 'telegram desligado' }, 404);
+  const senha = request.headers.get('x-telegram-bot-api-secret-token') || '';
+  if (senha !== await senhaDoWebhook(env)) return json({ erro: 'nao autorizado' }, 401);
+  const up = await request.json().catch(() => null);
+  if (!up || typeof up.update_id !== 'number') return json({ ok: true });
+
+  // O Telegram repete o update se a resposta demorou: trata cada um uma vez so.
+  const r = await db(env).run(
+    "INSERT INTO jean_config (chave, valor, atualizada_em) VALUES ('telegram_ultimo', ?1, ?2) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizada_em = excluded.atualizada_em WHERE CAST(jean_config.valor AS INTEGER) < CAST(excluded.valor AS INTEGER)",
+    String(up.update_id), new Date().toISOString(),
+  );
+  if (!r.meta.changes) return json({ ok: true });
+
+  try {
+    if (up.callback_query) await botao(env, up.callback_query, fala);
+    else if (up.message) await mensagem(env, up.message, fala);
+  } catch (e) {
+    console.error('[jean/telegram]', e && e.message);
+    await fala.anotarErro(env, 'telegram', 'Telegram: ' + ((e && e.message) || 'erro'), e);
+    const chatId = (up.message && up.message.chat.id) || (up.callback_query && up.callback_query.message && up.callback_query.message.chat.id);
+    if (chatId) await tg(env, 'sendMessage', { chat_id: chatId, text: 'Algo falhou do meu lado: ' + ((e && e.message) || 'erro') + '. Tente de novo.' }).catch(() => {});
+  }
+  return json({ ok: true }); // sempre 200: erro aqui nao deve fazer o Telegram repetir
+}
+
+async function donoDoChat(env, chatId) {
+  const chat = await ler(env, 'telegram_chat');
+  if (!chat || chat.chat_id !== chatId) return null;
+  const u = await db(env).first('SELECT id, email, nome, perfil, ativo FROM usuarios WHERE id = ?', chat.usuario_id);
+  return u && u.ativo ? u : null;
+}
+
+async function mensagem(env, msg, fala) {
+  const chatId = msg.chat.id;
+  const texto = (msg.text || msg.caption || '').trim();
+  const inicio = texto.match(/^\/start(?:@\w+)?\s*(\S*)/i);
+
+  if (inicio && inicio[1]) {
+    const par = await ler(env, 'telegram_par');
+    if (par && par.expira > Date.now() && inicio[1].toUpperCase() === par.codigo && msg.chat.type === 'private') {
+      const nome = [msg.from && msg.from.first_name, msg.from && msg.from.last_name].filter(Boolean).join(' ') || 'você';
+      await gravar(env, 'telegram_chat', { chat_id: chatId, usuario_id: par.usuario_id, nome, desde: new Date().toISOString() });
+      await apagar(env, 'telegram_par');
+      await fala.registrarEvento(env, 'info', 'telegram', 'Telegram ligado à conversa de ' + nome);
+      return tg(env, 'sendMessage', { chat_id: chatId, text: `Pronto, ${nome.split(' ')[0]}! Agora é só me escrever ou mandar áudio por aqui. Os lembretes também chegam aqui quando uma tela minha der o aviso. /nova começa uma conversa nova.` });
+    }
+  }
+
+  const u = await donoDoChat(env, chatId);
+  if (!u) {
+    if (msg.chat.type !== 'private') return null;
+    return tg(env, 'sendMessage', { chat_id: chatId, text: 'Este assistente é particular. Se você é o dono, gere um código em Jean › Pulso › Agenda › Telegram.' });
+  }
+
+  if (/^\/nova\b/i.test(texto)) {
+    await apagar(env, 'telegram_conversa');
+    return tg(env, 'sendMessage', { chat_id: chatId, text: 'Conversa nova. Pode falar.' });
+  }
+  if (inicio) return tg(env, 'sendMessage', { chat_id: chatId, text: 'Oi! Estou aqui. Pode escrever ou mandar áudio.' });
+
+  const audio = msg.voice || msg.audio;
+  if (!texto && !audio) return tg(env, 'sendMessage', { chat_id: chatId, text: 'Por enquanto eu entendo texto e áudio.' });
+
+  await tg(env, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+  let falaDono = texto, ouvido = null;
+  if (audio) {
+    if ((audio.file_size || 0) > 8 * 1024 * 1024) return tg(env, 'sendMessage', { chat_id: chatId, text: 'Áudio grande demais (máximo de uns 8 MB).' });
+    const arq = await tg(env, 'getFile', { file_id: audio.file_id });
+    const r = await fetch(apiTg(env) + 'file/bot' + env.TELEGRAM_BOT_TOKEN + '/' + arq.file_path, { signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new ErroTelegram('não consegui baixar o áudio do Telegram');
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    const mime = msg.voice ? 'audio/ogg' : (audio.mime_type || 'audio/mpeg');
+    ouvido = await fala.transcrever(env, bytes, mime);
+    await fala.contar(env, 'gemini_transcricao');
+    if (!ouvido.transcricao) return tg(env, 'sendMessage', { chat_id: chatId, text: 'Não consegui entender o áudio. Pode repetir?' });
+    falaDono = ouvido.transcricao;
+  }
+
+  // Continua a conversa do Telegram (ate 6 h parada) ou comeca outra.
+  const atual = await ler(env, 'telegram_conversa');
+  const continuar = atual && atual.id && Date.now() - new Date(atual.ultima).getTime() < CONVERSA_PARADA_MS ? atual.id : null;
+  let conversa = await fala.registrarFala(env, u, continuar, null, falaDono.slice(0, 20000), audio ? 'audio' : 'texto', audio ? { segundos: audio.duration || null, telegram: true } : { telegram: true });
+  if (!conversa) conversa = await fala.registrarFala(env, u, null, null, falaDono.slice(0, 20000), audio ? 'audio' : 'texto', { telegram: true });
+  await gravar(env, 'telegram_conversa', { id: conversa.id, ultima: new Date().toISOString() });
+
+  const resposta = fala.responderEmStreaming({ env, u, conversa, waitUntil: null, de: null, pagina: 'Telegram (celular do dono)', voz: false, ouvido });
+  const { texto: dito, acoes, erro } = await lerRespostaSse(resposta);
+
+  if (ouvido) await enviarTexto(env, chatId, '🎤 <i>' + escapar(ouvido.transcricao.slice(0, 500)) + '</i>', true);
+  if (dito.trim()) await enviarTexto(env, chatId, dito);
+  for (const a of acoes) await enviarProposta(env, chatId, a);
+  if (erro) await tg(env, 'sendMessage', { chat_id: chatId, text: '⚠️ ' + erro });
+  if (!dito.trim() && !acoes.length && !erro) await tg(env, 'sendMessage', { chat_id: chatId, text: 'Não tenho uma resposta agora. Tente de novo.' });
+}
+
+// Le a resposta em streaming (o mesmo caminho da tela) ate o fim.
+async function lerRespostaSse(resposta) {
+  const leitor = resposta.body.getReader(), dec = new TextDecoder();
+  let resto = '', texto = '', erro = null;
+  const acoes = [];
+  for (;;) {
+    const p = await leitor.read();
+    if (p.done) break;
+    resto += dec.decode(p.value, { stream: true });
+    let i;
+    while ((i = resto.indexOf('\n\n')) >= 0) {
+      const linha = resto.slice(0, i).trim();
+      resto = resto.slice(i + 2);
+      if (!linha.startsWith('data:')) continue;
+      let ev;
+      try { ev = JSON.parse(linha.slice(5)); } catch { continue; }
+      if (ev.tipo === 'texto') texto += ev.t;
+      else if (ev.tipo === 'acao') acoes.push(ev.acao);
+      else if (ev.tipo === 'erro') erro = ev.erro;
+    }
+  }
+  return { texto, acoes, erro };
+}
+
+async function enviarProposta(env, chatId, a) {
+  if (!a || a.estado !== 'pendente') return;
+  await tg(env, 'sendMessage', {
+    chat_id: chatId, text: '📝 Proposta: ' + a.resumo,
+    reply_markup: { inline_keyboard: [[{ text: '✅ Confirmar', callback_data: `a:${a.id}:c` }, { text: 'Recusar', callback_data: `a:${a.id}:r` }]] },
+  });
+}
+
+async function botao(env, cb, fala) {
+  const chatId = cb.message && cb.message.chat.id;
+  const u = chatId ? await donoDoChat(env, chatId) : null;
+  const m = String(cb.data || '').match(/^a:(\d+):([cr])$/);
+  if (!u || !m) return tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Não reconheci este botão.' });
+  const decisao = m[2] === 'c' ? 'confirmar' : 'recusar';
+  const r = await fala.decidirAcao(env, u, 'telegram', Number(m[1]), decisao);
+  const ok = r.status === 200;
+  const marca = ok ? (decisao === 'confirmar' ? '✅ Confirmado' : '✖️ Recusado') : '⚠️ ' + ((r.corpo && r.corpo.erro) || 'não deu certo');
+  await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: marca.replace(/^\S+\s/, '') });
+  await tg(env, 'editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: (cb.message.text || 'Proposta') + '\n\n' + marca }).catch(() => {});
+}
+
+// ------------------------------------------------------------------ texto
+function escapar(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+// Markdown da Jean -> o HTML simples que o Telegram aceita (b, i, code, pre, a).
+export function paraHtml(md) {
+  const blocos = [];
+  let t = String(md).replace(/```[^\n`]*\n?([\s\S]*?)(```|$)/g, (_, c) => { blocos.push('<pre>' + escapar(c.replace(/\s+$/, '')) + '</pre>'); return '\u0000' + (blocos.length - 1) + '\u0000'; });
+  t = escapar(t)
+    .replace(/^#{1,6}\s+(.+)$/gm, '<b>$1</b>')
+    .replace(/^(\s*)[-*]\s+/gm, '$1• ')
+    .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<i>$2</i>')
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>');
+  return t.replace(/\u0000(\d+)\u0000/g, (_, i) => blocos[Number(i)]);
+}
+
+function pedacos(md) {
+  const saida = [];
+  let atual = '';
+  for (const par of String(md).split(/\n{2,}/)) {
+    if ((atual + '\n\n' + par).length > MAX_MSG && atual) { saida.push(atual); atual = ''; }
+    atual = atual ? atual + '\n\n' + par : par;
+    while (atual.length > MAX_MSG) { saida.push(atual.slice(0, MAX_MSG)); atual = atual.slice(MAX_MSG); }
+  }
+  if (atual) saida.push(atual);
+  return saida;
+}
+
+async function enviarTexto(env, chatId, texto, jaHtml = false) {
+  for (const p of jaHtml ? [texto] : pedacos(texto)) {
+    try { await tg(env, 'sendMessage', { chat_id: chatId, text: jaHtml ? p : paraHtml(p), parse_mode: 'HTML', link_preview_options: { is_disabled: true } }); }
+    catch { await tg(env, 'sendMessage', { chat_id: chatId, text: p.replace(/<[^>]+>/g, '') }); } // HTML recusado: vai como texto puro
+  }
+}

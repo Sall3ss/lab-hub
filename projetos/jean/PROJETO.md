@@ -21,7 +21,7 @@ Beta.
 | O quê | Onde |
 | --- | --- |
 | Tela | `public/projetos/jean/` (atalho `/jean`) |
-| Servidor (rotas `/api/p/jean/...`) | `projetos/jean/api.js` (rotas), `motor.js` (Gemini), `personalidade.js` (quem a Jean é), `contexto.js` (o que ela enxerga), `ferramentas.js` (consultas e propostas), `missoes.js` (missões: plano, etapas, uso do dia), `lembretes.js` (lembretes simples), `monitor.js` (Monitor); tela da escuta em `public/projetos/jean/escuta.js` + `escuta/` |
+| Servidor (rotas `/api/p/jean/...`) | `projetos/jean/api.js` (rotas), `motor.js` (Gemini), `personalidade.js` (quem a Jean é), `contexto.js` (o que ela enxerga), `ferramentas.js` (consultas e propostas), `missoes.js` (missões: plano, etapas, uso do dia), `lembretes.js` (lembretes simples), `monitor.js` (Monitor), `telegram.js` (Telegram); tela da escuta em `public/projetos/jean/escuta.js` + `escuta/` |
 | Retrato dos projetos | `projetos/jean/contexto-gerado.js`, GERADO por `scripts/jean-contexto.mjs` (roda no deploy) |
 | Tabelas | prefixo `jean_`, migrations `0005_jean_base.sql`, `0012_jean_google.sql`, `0044_jean_missoes.sql`, `0046_jean_lembretes.sql`, `0047_jean_conversa_rapida.sql` |
 | Esta ficha | `projetos/jean/PROJETO.md` |
@@ -498,10 +498,32 @@ Telegram → palavra de chamada "Jean" no tablet.
     não dispara em fala comum; pedido, alarme falso e "só o nome" pela tela; PC (1280) e
     celular (390) sem erro. FALTA: o dono testar a voz dele no tablet (não há gravação de
     "Djin" em português aqui) e ajustar a sensibilidade.
+- **17/12: Telegram (dono: "gostei dessa ideia"; despertador fica por último).** Bot do dono
+  (criado no @BotFather; segredo `TELEGRAM_BOT_TOKEN`, gravado por ele). `projetos/jean/telegram.js`.
+  - O Telegram chama a Jean em `/api/p/jean/maquina/telegram` (porta sem sessão, a mesma do
+    agente do Cortex): funciona com tablet e PC desligados. Conferência: cabeçalho
+    `X-Telegram-Bot-Api-Secret-Token` = HMAC do token (nenhum segredo a mais).
+  - Só a conversa do dono fala com a Jean: ligada por código de uso único (15 min) gerado em
+    Pulso › Agenda › Telegram (botão abre o bot com o código pronto). Estranho recebe "assistente
+    particular". Desligar (com confirmação) esquece a conversa e tira o webhook.
+  - Texto e áudio (o Gemini ouve o áudio do Telegram). Mesma Jean da tela (ferramentas,
+    lembrete direto, missões); propostas vêm com botões Confirmar/Recusar. A conversa do
+    Telegram continua a mesma até 6 h parada; `/nova` começa outra. Aparece na lateral da tela.
+  - Update repetido pelo Telegram é tratado uma vez só (`telegram_ultimo` em jean_config).
+  - Lembrete: quando uma tela da Jean dá o aviso, ele também vai para o Telegram (chave
+    "Mandar os lembretes também no Telegram", ligada por padrão). Sem tela aberta, o aviso
+    só existe com o despertador (último da fila, decisão do dono em 17/12).
+  - Estado em `jean_config`: telegram_par, telegram_chat, telegram_ultimo, telegram_conversa,
+    telegram_lembretes. Sem migration nova.
+  - Testado aqui com um Telegram de mentira (`JEAN_TELEGRAM_API`, só local): senha errada 401,
+    estranho recusado, código errado/certo, texto, repetido, lembrete direto, proposta com
+    botões (confirmar, recusar, clicar de novo), áudio, lembrete chegando no Telegram; tela
+    no PC (1280) e celular (390) sem erro. FALTA: o dono ligar o bot dele no Pulso.
 
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer
-  se atende/dispara à toa. Próximo: o despertador da Cloudflare, depois Telegram.
+  se atende/dispara à toa. Telegram no ar (17/12), falta o dono ligar em Pulso › Agenda.
+  Próximo: rotinas (4) ou comandar os projetos (8); despertador por último (dono, 17/12).
 - Agenda Google: falta o dono conectar (Pulso › Agenda) e o primeiro lembrete real.
 - Pendente: botão da Jean no Cyberidle (dono pediu para não mexer agora).

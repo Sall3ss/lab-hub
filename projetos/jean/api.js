@@ -31,6 +31,12 @@
 //   POST   /lembretes              { texto, horario?, data?, em_minutos? } (Pulso)
 //   POST   /lembretes/:id/avisar   a tela pega o lembrete para falar (so o primeiro aparelho)
 //   DELETE /lembretes/:id          cancela
+//   POST   /chamada?seguinte       Modo escuta (17/12): confere se o nome foi dito e devolve o pedido
+//   GET    /telegram               situacao do bot (17/12, telegram.js)
+//   POST   /telegram/conectar      liga o webhook e gera o codigo de uso unico (15 min)
+//   PATCH  /telegram               { avisar_lembretes }
+//   DELETE /telegram               desliga o bot e esquece a conversa do dono
+//   POST   /maquina/telegram       o Telegram chama aqui (sem sessao; senha no cabecalho)
 //
 // A conversa so nasce no banco quando a primeira mensagem e enviada: "Nova conversa" na
 // tela nao grava nada (fundamento: nao gravar sem intencao).
@@ -47,6 +53,7 @@ import { dadosDoMonitor, salvarConfig } from './monitor.js';
 import { somarUso, registrarEvento } from './missoes.js';
 import { criarMissao, listarMissoes, avancarDoUsuario, cancelarMissao, retomarMissao, excluirMissao, missoesParaContexto } from './missoes.js';
 import { calcularQuando, criarLembrete, listarLembretes, cancelarLembrete, pegarParaAvisar, entenderPedidoDeLembrete, quandoEmTexto } from './lembretes.js';
+import * as Telegram from './telegram.js';
 import { agendaConfigurada, urlParaConectar, voltaDoGoogle, estadoDaAgenda, desconectar, eventosDaAgenda, ErroAgenda } from './agenda.js';
 
 const MAX_TEXTO = 20000;         // caracteres por mensagem
@@ -139,7 +146,8 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
     return json({ ok: true, ...r });
   }
 
-  if (rota === 'lembretes') return await rotasLembretes({ request, env, data, u, id, sub, metodo, json });
+  if (rota === 'telegram') return await rotasTelegram({ request, env, data, u, id, metodo, json });
+  if (rota === 'lembretes') return await rotasLembretes({ request, env, data, u, id, sub, metodo, json, waitUntil });
   if (rota === 'missoes') return await rotasMissoes({ request, env, data, u, id, sub, metodo, json });
 
   if (rota === 'agenda') return await rotasAgenda({ request, env, data, u, id, metodo, json });
@@ -287,6 +295,45 @@ async function chamadaPeloNome({ request, env, json }) {
   await contar(env, 'escuta_chamadas');
   const pedido = texto.replace(NOME_NO_COMECO, '').trim();
   return json({ texto, pedido: pedido.slice(0, MAX_TEXTO), so_nome: !pedido.replace(/[\p{P}\s]/gu, '') });
+}
+
+// ------------------------------------------------------------------ Telegram (17/12)
+// Rotas de maquina: o Telegram chama sem sessao (a porta unica so encaminha; quem confere a
+// senha e telegram.js).
+export async function maquina({ request, env, partes, metodo, json }) {
+  if (partes[0] === 'telegram' && metodo === 'POST') {
+    return Telegram.webhook({ request, env, json }, {
+      registrarFala, responderEmStreaming, decidirAcao, contar, anotarErro, registrarEvento,
+      transcrever: (e, bytes, mime) => transcrever(e, bytes, mime, ['Jean', 'Lab Hub', 'Pulso', ...todosOsProjetos().map((p) => p.titulo)]),
+    });
+  }
+  return json({ erro: 'rota nao encontrada' }, 404);
+}
+
+async function rotasTelegram({ request, env, data, u, id, metodo, json }) {
+  try {
+    if (!id && metodo === 'GET') return json(await Telegram.situacao(env));
+    if (id === 'conectar' && metodo === 'POST') {
+      const s = await Telegram.conectar(env, u, new URL(request.url).origin);
+      await auditar(env, { quem: u.email, acao: 'jean-telegram-conectar', entidade: 'jean_config', ip: data.ip });
+      return json(s);
+    }
+    if (!id && metodo === 'PATCH') {
+      const corpo = await request.json().catch(() => ({}));
+      await Telegram.mudarLembretes(env, !!corpo.avisar_lembretes);
+      await auditar(env, { quem: u.email, acao: 'jean-telegram-lembretes', entidade: 'jean_config', depois: { avisar_lembretes: !!corpo.avisar_lembretes }, ip: data.ip });
+      return json(await Telegram.situacao(env));
+    }
+    if (!id && metodo === 'DELETE') {
+      await Telegram.desconectar(env);
+      await auditar(env, { quem: u.email, acao: 'jean-telegram-desligar', entidade: 'jean_config', ip: data.ip });
+      return json({ ok: true });
+    }
+  } catch (e) {
+    if (e instanceof Telegram.ErroTelegram) return json({ erro: 'Telegram: ' + e.message }, 502);
+    throw e;
+  }
+  return json({ erro: 'rota nao encontrada' }, 404);
 }
 
 // Modo C: a voz da Jean. Repassa o streaming do Google direto para a tela.
@@ -550,7 +597,7 @@ async function rotasMissoes({ request, env, data, u, id, sub, metodo, json }) {
 }
 
 // Lembretes simples (17/12/2026). Ver lembretes.js.
-async function rotasLembretes({ request, env, data, u, id, sub, metodo, json }) {
+async function rotasLembretes({ request, env, data, u, id, sub, metodo, json, waitUntil }) {
   if (!id && metodo === 'GET') return json({ lembretes: await listarLembretes(env, u), agora: new Date().toISOString() });
   if (!id && metodo === 'POST') {
     const corpo = await request.json().catch(() => ({}));
@@ -561,7 +608,16 @@ async function rotasLembretes({ request, env, data, u, id, sub, metodo, json }) 
     await auditar(env, { quem: u.email, acao: 'lembrete-criar', entidade: 'jean_lembretes', entidade_id: r.id, depois: r, ip: data.ip });
     return json({ ok: true, ...r, ficou_para_amanha: !!q.ficou_para_amanha }, 201);
   }
-  if (id && sub === 'avisar' && metodo === 'POST') return json({ ok: await pegarParaAvisar(env, u, id) });
+  if (id && sub === 'avisar' && metodo === 'POST') {
+    const ok = await pegarParaAvisar(env, u, id);
+    // 17/12: o aviso tambem vai para o Telegram do dono (se ligado), para quem saiu de perto.
+    if (ok && Telegram.telegramConfigurado(env)) {
+      const l = await db(env).first('SELECT texto FROM jean_lembretes WHERE id = ?', Number(id));
+      const envio = Telegram.lembreteNoTelegram(env, u.id, l ? l.texto : 'lembrete').catch((e) => anotarErro(env, 'telegram', 'Lembrete no Telegram: ' + e.message, e));
+      if (waitUntil) waitUntil(envio); else await envio;
+    }
+    return json({ ok });
+  }
   if (id && !sub && metodo === 'DELETE') {
     if (!(await cancelarLembrete(env, u, id))) return json({ erro: 'Lembrete não encontrado ou já avisado.' }, 404);
     await auditar(env, { quem: u.email, acao: 'lembrete-cancelar', entidade: 'jean_lembretes', entidade_id: Number(id), ip: data.ip });
