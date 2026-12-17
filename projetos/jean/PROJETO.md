@@ -453,6 +453,8 @@ Telegram → palavra de chamada "Jean" no tablet.
   Alexa); horário já passado vai para amanhã e a resposta diz isso. (3) Resposta vazia do
   Gemini depois de ferramenta ganha texto de reserva montado pelo resultado da ferramenta.
   Testado aqui: frase dobrada, "daqui a 1 minuto" tocou e falou, conversa fora da lateral.
+- **17/12: lembrete CONFIRMADO pelo dono no tablet** ("funcionou perfeitamente"): pediu pelo
+  microfone, ela respondeu "Combinado", falou na hora e deixou o aviso na tela.
 - **Chamar pelo nome ("Jean, ...") sem tocar no microfone:** perguntado de novo em 17/12.
   Possível, com limites (resposta ao dono no mesmo dia). Ordem: depois do Monitor (dono
   perguntou e Claude recomendou em 17/12).
