@@ -21,3 +21,6 @@ desktop.ini
 
 # logs e temporarios
 *.log
+
+# gerado no deploy (versao publicada da Jean)
+public/projetos/jean/versao.json

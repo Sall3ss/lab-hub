@@ -432,6 +432,16 @@ Telegram → palavra de chamada "Jean" no tablet.
   conversa na lateral"). Conversa que nasce só para lembrete (criar, ver, cancelar) fica fora
   da lista lateral e é apagada depois de 24 h (o lembrete continua). Se seguir com outro
   assunto, vira conversa normal e aparece. Migration 0047 (`jean_conversas.rapida`).
+- **17/12: lembrete das 11h ("pedir marmita") não tocou no tablet** (nem voz nem cartão).
+  Sem acesso ao banco de produção daqui (de propósito), as causas prováveis pelo código:
+  (1) o tablet estava com a página da Jean aberta desde ANTES da publicação dos lembretes, e
+  a página velha não sabe conferi-los; (2) o Gemini mandar `em_minutos` vazio/0 junto com o
+  horário dava erro e a Jean podia confirmar mesmo assim. Correções: o deploy gera
+  `public/projetos/jean/versao.json` (não versionado) e a página confere a cada 10 min e ao
+  voltar para ela; com versão nova e a Jean parada (sem texto no campo, sem voz, sem
+  janela aberta), recarrega sozinha. Horário manda sobre `em_minutos`. A Jean só confirma
+  com "lembrete_criado". No Pulso › Agenda: "Esta tela conferiu os lembretes às HH:MM ·
+  versão X". A recarga automática só vale depois de o tablet carregar esta versão uma vez.
 - **Chamar pelo nome ("Jean, ...") sem tocar no microfone:** perguntado de novo em 17/12.
   Possível, com limites (resposta ao dono no mesmo dia). Ordem: depois do Monitor (dono
   perguntou e Claude recomendou em 17/12).

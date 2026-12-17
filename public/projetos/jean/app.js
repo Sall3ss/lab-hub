@@ -1213,6 +1213,8 @@
       '<p class="painel-dica">Peça na conversa ou por voz: "Jean, me lembre de pedir marmita às 11h". Na hora, ela fala e deixa o aviso na tela (com esta página aberta em algum aparelho).</p>' +
       (LembretesJean.erroMeus() ? '<p class="erro">' + esc(LembretesJean.erroMeus()) + '</p>' : '') +
       (ativos.length ? ativos.map(linha).join('') : '<p class="painel-vazio">Nenhum lembrete marcado.</p>') +
+      '<p class="ag-detalhe lem-saude">' + (LembretesJean.conferidoEm() ? 'Esta tela conferiu os lembretes às ' + LembretesJean.hora(new Date(LembretesJean.conferidoEm()).toISOString()) : 'Esta tela ainda não conferiu os lembretes') +
+        (versaoTela ? ' · versão ' + esc(versaoTela.versao) : '') + '</p>' +
       (feitos.length ? '<details><summary>' + feitos.length + ' já avisado' + (feitos.length > 1 ? 's' : '') + ' (24 h)</summary>' + feitos.map(linha).join('') + '</details>' : '') +
       '<form class="lembrete-novo" id="lembrete-novo"><input type="text" id="lem-texto" maxlength="300" placeholder="Lembrar de..." aria-label="O que lembrar">' +
       '<input type="time" id="lem-hora" aria-label="Horário"><button type="submit" class="mini">Criar</button></form>' +
@@ -1334,6 +1336,32 @@
   function alertaPainel(msg) {
     corpoPainel.insertAdjacentHTML('afterbegin', '<p class="erro">' + esc(msg) + '</p>');
   }
+
+  // ---------------------------------------------------------------- versão nova
+  // 17/12: o lembrete das 11h não tocou porque o tablet seguia com a página antiga (aberta
+  // antes da publicação). A página confere a versão publicada (arquivo gerado no deploy) a
+  // cada 10 min e ao voltar para ela; se mudou e a Jean está parada, recarrega sozinha.
+  // Os avisos não vistos ficam guardados no aparelho e voltam depois de recarregar.
+  var versaoTela = null;
+  async function lerVersao() {
+    try { var r = await fetch('/projetos/jean/versao.json', { cache: 'no-store' }); return r.ok ? await r.json() : null; }
+    catch (e) { return null; }
+  }
+  function parada() {
+    return !estado.gerando && !conversaVoz.ativa && !gravacao && !ditado && !(window.VozJean && VozJean.falando()) &&
+      !campo.value.trim() && !document.querySelector('dialog[open]') && !motorRodando;
+  }
+  async function conferirVersao() {
+    var v = await lerVersao();
+    if (!v) return;
+    if (!versaoTela) { versaoTela = v; return; }
+    if (v.versao === versaoTela.versao) return;
+    if (parada()) location.reload();
+    else setTimeout(conferirVersao, 60000); // ocupada: tenta de novo em 1 min
+  }
+  conferirVersao();
+  setInterval(conferirVersao, 10 * 60 * 1000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) conferirVersao(); });
 
   // ---------------------------------------------------------------- início
   $('abrir-lateral').addEventListener('click', function () { lateral(true); });

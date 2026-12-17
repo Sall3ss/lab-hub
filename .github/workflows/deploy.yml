@@ -74,6 +74,12 @@ jobs:
       - name: Gerar o contexto da Jean
         run: node scripts/jean-contexto.mjs
 
+      # Jean (17/12/2026): versao publicada. A pagina da Jean fica aberta o dia todo no
+      # tablet; ela confere este arquivo e se recarrega sozinha quando sai versao nova
+      # (o lembrete das 11h nao tocou num tablet com a pagina antiga). Claude (Opus 5.5).
+      - name: Versao da Jean
+        run: echo "{\"versao\":\"${GITHUB_SHA::7}\",\"publicado_em\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > public/projetos/jean/versao.json
+
       - name: Publicar Pages
         uses: cloudflare/wrangler-action@v3
         with:

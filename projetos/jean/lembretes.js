@@ -33,7 +33,8 @@ export function quandoEmTexto(iso) {
  */
 export function calcularQuando({ em_minutos, horario, data }) {
   const agora = Date.now();
-  if (em_minutos !== undefined && em_minutos !== null && em_minutos !== '') {
+  // 17/12: o modelo pode mandar em_minutos vazio/0 junto com o horario: o horario manda.
+  if (!horario && em_minutos !== undefined && em_minutos !== null && em_minutos !== '') {
     const m = Number(em_minutos);
     if (!(m >= 1 && m <= 60 * 24 * 60)) return { erro: 'em_minutos deve ser entre 1 e 86400' };
     return { iso: new Date(agora + Math.round(m) * 60000).toISOString() };

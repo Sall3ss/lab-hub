@@ -19,7 +19,7 @@ var LembretesJean = (function () {
   var op = null, eventos = [], estado = null, ultimaBusca = 0, buscando = false, erro = null;
   var fila = [], falandoAgora = false, travaTela = null;
   // 17/12: lembretes simples da Jean ("me lembre de pedir marmita às 11h"), fora do Google.
-  var meus = [], erroMeus = null, tentados = {}, buscandoMeus = false;
+  var meus = [], erroMeus = null, tentados = {}, buscandoMeus = false, conferidoEm = 0;
   var LEMBRETES_MS = 2 * 60 * 1000, ATRASO_MAX_MS = 12 * 3600 * 1000;
 
   function ler(chave, padrao) { try { var v = localStorage.getItem(chave); return v === null ? padrao : v; } catch (e) { return padrao; } }
@@ -70,6 +70,7 @@ var LembretesJean = (function () {
   // Só o primeiro aparelho que pegar fala; os outros nao repetem.
   function conferirMeus() {
     var agora = Date.now();
+    conferidoEm = agora;
     meus.forEach(function (l) {
       if (l.estado !== 'ativo' || tentados[l.id]) return;
       var t = new Date(l.quando).getTime();
@@ -324,6 +325,7 @@ var LembretesJean = (function () {
     },
     aviso: aviso,
     meus: function () { return meus; },
+    conferidoEm: function () { return conferidoEm; },
     erroMeus: function () { return erroMeus; },
     atualizarMeus: buscarMeus,
     quantoFalta: quantoFalta,
