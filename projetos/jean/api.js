@@ -25,6 +25,8 @@
 //   POST   /missoes/avancar        { missao_id? } avanca UMA etapa (tela aberta)
 //   POST   /missoes/:id/cancelar | /missoes/:id/retomar
 //   DELETE /missoes/:id            so missao parada
+//   GET    /monitor                Monitor (17/12, monitor.js): uso do dia, erros, missoes, lembretes
+//   PATCH  /monitor                { trabalhar_sozinha?, teto_gemini_dia? }
 //   GET    /lembretes              lembretes simples (17/12, lembretes.js)
 //   POST   /lembretes              { texto, horario?, data?, em_minutos? } (Pulso)
 //   POST   /lembretes/:id/avisar   a tela pega o lembrete para falar (so o primeiro aparelho)
@@ -41,6 +43,8 @@ import { responder, ErroMotor, transcrever, vozDoGemini } from './motor.js';
 import { instrucaoDeSistema } from './personalidade.js';
 import { contextoParaJean, dadosDoPainel, projetoPorSlug, todosOsProjetos } from './contexto.js';
 import { declaracoes, executar, decidirAcao, publica, PROPOSTAS } from './ferramentas.js';
+import { dadosDoMonitor, salvarConfig } from './monitor.js';
+import { somarUso, registrarEvento } from './missoes.js';
 import { criarMissao, listarMissoes, avancarDoUsuario, cancelarMissao, retomarMissao, excluirMissao, missoesParaContexto } from './missoes.js';
 import { calcularQuando, criarLembrete, listarLembretes, cancelarLembrete, pegarParaAvisar, entenderPedidoDeLembrete, quandoEmTexto } from './lembretes.js';
 import { agendaConfigurada, urlParaConectar, voltaDoGoogle, estadoDaAgenda, desconectar, eventosDaAgenda, ErroAgenda } from './agenda.js';
@@ -124,6 +128,15 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
   }
 
   if (rota === 'painel' && metodo === 'GET') return json(await dadosDoPainel(env, u.id));
+
+  if (rota === 'monitor' && !id && metodo === 'GET') return json(await dadosDoMonitor(env, u));
+  if (rota === 'monitor' && !id && metodo === 'PATCH') {
+    const corpo = await request.json().catch(() => ({}));
+    const r = await salvarConfig(env, corpo);
+    if (r.erro) return json({ erro: r.erro }, 400);
+    await auditar(env, { quem: u.email, acao: 'jean-monitor-config', entidade: 'jean_config', depois: r.mudou, ip: data.ip });
+    return json({ ok: true, ...r });
+  }
 
   if (rota === 'lembretes') return await rotasLembretes({ request, env, data, u, id, sub, metodo, json });
   if (rota === 'missoes') return await rotasMissoes({ request, env, data, u, id, sub, metodo, json });
@@ -221,8 +234,14 @@ async function mensagemDeAudio({ request, env, u, json, waitUntil }) {
   if (bytes.length > MAX_AUDIO) return json({ erro: 'Áudio grande demais (máximo de uns 8 MB, perto de 10 minutos).' }, 413);
 
   let ouvido;
-  try { ouvido = await transcrever(env, bytes, mime, ['Jean', 'Lab Hub', 'Pulso', ...todosOsProjetos().map((p) => p.titulo)]); }
-  catch (e) { return json({ erro: e instanceof ErroMotor ? e.message : 'Não foi possível ouvir o áudio agora. Tente de novo.' }, 502); }
+  try {
+    ouvido = await transcrever(env, bytes, mime, ['Jean', 'Lab Hub', 'Pulso', ...todosOsProjetos().map((p) => p.titulo)]);
+    await contar(env, 'gemini_transcricao');
+  } catch (e) {
+    const msg = e instanceof ErroMotor ? e.message : 'Não foi possível ouvir o áudio agora. Tente de novo.';
+    await anotarErro(env, 'transcrição', msg, e);
+    return json({ erro: msg }, 502);
+  }
   if (!ouvido.transcricao) return json({ erro: 'Não consegui entender o áudio. Fale mais perto do microfone e tente de novo.' }, 422);
 
   const conversa = await registrarFala(env, u, Number(url.searchParams.get('conversa_id')) || null, op.de,
@@ -239,10 +258,12 @@ async function falar({ request, env, json }) {
   if (env.JEAN_SIMULADO === '1') return json({ erro: 'modo simulado: use a voz do navegador', reserva: true }, 503);
   try {
     const { resposta, modelo } = await vozDoGemini(env, texto);
+    await contar(env, 'gemini_voz');
     return new Response(resposta.body, {
       headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'x-jean-voz': modelo },
     });
   } catch (e) {
+    await anotarErro(env, 'voz', (e instanceof ErroMotor ? e.message : 'A voz do Gemini não respondeu.') + ' (usou a voz do navegador)', e);
     return json({ erro: e instanceof ErroMotor ? e.message : 'A voz do Gemini não respondeu.', reserva: true }, e && e.status === 429 ? 429 : 502);
   }
 }
@@ -292,7 +313,7 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
     if (!clienteFoi) escritor.write(enc.encode(': pulso\n\n')).catch(() => { clienteFoi = true; });
   }, 15000);
   const trabalho = (async () => {
-    let resposta = '', fim = null, erro = null;
+    let resposta = '', fim = null, erro = null, erroOriginal = null;
     const acoes = [], feitas = [];
     // Tempos de cada etapa (14/11: "esta demorando mais que o normal"), mostrados na tela.
     const inicioResposta = Date.now();
@@ -337,10 +358,14 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
       }
     } catch (e) {
       if (e !== PULAR) {
+        erroOriginal = e;
         erro = e instanceof ErroMotor ? e.message : 'Não foi possível falar com o Gemini agora. Tente de novo.';
         if (!(e instanceof ErroMotor)) console.error('[jean/mensagem]', e && e.message);
       }
     }
+    if (fim && fim.motor === 'comando direto') await contar(env, 'comandos_diretos');
+    else if (fim) await contar(env, 'gemini_conversa', fim.rodadas || 1);
+    if (erro) await anotarErro(env, 'conversa', erro, erroOriginal);
     // O Gemini às vezes usa a ferramenta e termina SEM escrever nada (17/12: o dono ficou sem
     // retorno). A resposta é montada pelo que as ferramentas fizeram.
     if (!erro && !resposta.trim() && !acoes.length && fim) {
@@ -388,6 +413,17 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
 
 const FERRAMENTAS_RAPIDAS = ['criar_lembrete', 'listar_lembretes', 'cancelar_lembrete'];
 const PULAR = Symbol('resolvido sem o Gemini');
+
+// Monitor (17/12): conta o uso e anota erros. Nunca derruba a resposta por causa disso.
+async function contar(env, chave, n = 1) {
+  try { await somarUso(env, chave, n); } catch (e) { console.error('[jean/monitor] contar', e && e.message); }
+}
+async function anotarErro(env, origem, msg, e) {
+  try {
+    if (e && e.status === 429) await somarUso(env, 'gemini_limite');
+    await registrarEvento(env, 'erro', origem, msg);
+  } catch (x) { console.error('[jean/monitor] erro', x && x.message); }
+}
 
 async function lembreteDireto(env, u, conversaId, texto) {
   const pedido = entenderPedidoDeLembrete(texto);

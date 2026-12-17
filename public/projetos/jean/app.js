@@ -861,6 +861,7 @@
         x.classList.toggle('ativa', x === b); x.setAttribute('aria-selected', x === b ? 'true' : 'false');
       });
       if (abaAtual === 'agenda') LembretesJean.atualizar();
+      if (abaAtual === 'monitor') return carregarMonitor();
       desenharPainel();
     });
   });
@@ -868,6 +869,7 @@
   async function carregarPainel() {
     if (abaAtual === 'agenda') { desenharAgenda(); return LembretesJean.atualizar(); }
     if (abaAtual === 'missoes') { desenharMissoes(); return carregarMissoes(); }
+    if (abaAtual === 'monitor') return carregarMonitor();
     if (!dadosPainel) corpoPainel.innerHTML = '<p class="vazio-lateral">Carregando...</p>';
     try { dadosPainel = await api('/painel'); desenharPainel(); }
     catch (e) { corpoPainel.innerHTML = '<p class="vazio-lateral">Não foi possível carregar. <button type="button" class="link" data-recarregar-painel>Tentar de novo</button></p>'; }
@@ -880,6 +882,7 @@
   function desenharPainel() {
     if (abaAtual === 'agenda') return desenharAgenda();
     if (abaAtual === 'missoes') return desenharMissoes();
+    if (abaAtual === 'monitor') return desenharMonitor();
     if (!dadosPainel) return;
     if (abaAtual === 'memorias') {
       var ms = dadosPainel.memorias;
@@ -1193,6 +1196,112 @@
     $('confirmar-sim').textContent = can ? 'Cancelar missão' : 'Excluir';
     mostrarErro($('janela-confirmar'), '');
     $('janela-confirmar').showModal();
+  });
+
+  // ---- Aba "Monitor" (17/12): como a Jean está rodando (servidor: monitor.js).
+  // Atualiza ao abrir, no botão e a cada 60 s só enquanto a aba está aberta.
+  var monitor = null, monitorErro = '', monitorTimer = null;
+  var NOME_USO = [
+    ['gemini_conversa', 'Conversa (texto e respostas)'],
+    ['gemini_voz', 'Voz da Jean (fala)'],
+    ['gemini_transcricao', 'Áudio gravado (transcrição)'],
+    ['gemini_missoes', 'Missões'],
+  ];
+  var NOME_ESTADO = { planejando: 'planejando', andamento: 'em andamento', esperando: 'esperando o seu OK', erro: 'parada com erro' };
+
+  async function carregarMonitor() {
+    clearTimeout(monitorTimer);
+    if (!monitor) desenharMonitor();
+    try { monitor = await api('/monitor'); monitorErro = ''; }
+    catch (e) { monitorErro = erroDeRede(e); }
+    if (abaAtual !== 'monitor' || painel.hidden) return;
+    desenharMonitor();
+    monitorTimer = setTimeout(function () { if (abaAtual === 'monitor' && !painel.hidden) carregarMonitor(); }, 60000);
+  }
+
+  function horaDe(iso) { return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }); }
+  function diaCurto(d) { var p = d.split('-'); return p[2] + '/' + p[1]; }
+
+  function desenharMonitor() {
+    if (!monitor) {
+      corpoPainel.innerHTML = monitorErro ? '<p class="erro">' + esc(monitorErro) + ' <button type="button" class="link" data-recarregar-painel>Tentar de novo</button></p>' : '<p class="vazio-lateral">Carregando...</p>';
+      return;
+    }
+    var m = monitor, u = m.uso_hoje, c = m.config;
+    var totalGemini = NOME_USO.reduce(function (s, k) { return s + (u[k[0]] || 0); }, 0);
+    var usoMissoes = u.gemini_missoes || 0, pctTeto = Math.min(100, Math.round(usoMissoes / c.teto_gemini_dia * 100));
+    var linhasUso = NOME_USO.map(function (k) {
+      return '<div class="mon-linha"><span>' + k[1] + '</span><strong>' + (u[k[0]] || 0) + '</strong></div>';
+    }).join('');
+    var limite = u.gemini_limite || 0;
+    var semana = m.semana.slice(1).map(function (d) {
+      return '<div class="mon-linha"><span>' + diaCurto(d.dia) + '</span><strong>' + d.gemini + ' pedido' + (d.gemini === 1 ? '' : 's') + (d.erros ? ' · ' + d.erros + ' erro' + (d.erros === 1 ? '' : 's') : '') + '</strong></div>';
+    }).join('');
+    var pe = m.missoes.por_estado;
+    var ativas = m.missoes.ativas.map(function (x) {
+      return '<div class="mon-linha"><span>' + esc(x.titulo) + '</span><strong>' + esc(NOME_ESTADO[x.estado] || x.estado) + '</strong></div>' +
+        (x.estado === 'erro' && x.erro ? '<p class="ag-detalhe mon-sub">' + esc(x.erro) + '</p>' : '');
+    }).join('');
+    var eventos = m.eventos.map(function (e) {
+      return '<div class="mon-evento mon-' + e.tipo + '"><span class="mon-hora">' + data(e.quando) + ' ' + horaDe(e.quando) + '</span>' +
+        '<span class="etiqueta">' + esc(e.origem) + '</span> ' + esc(e.texto) + '</div>';
+    }).join('');
+    var d = m.despertador;
+    corpoPainel.innerHTML =
+      '<div class="mon-topo"><span class="ag-detalhe">Atualizado às ' + horaDe(m.agora) + '</span><button type="button" class="mini" data-recarregar-painel>Atualizar</button></div>' +
+      (monitorErro ? '<p class="erro">' + esc(monitorErro) + '</p>' : '') +
+
+      '<section class="projeto"><div class="projeto-topo"><h3>Gemini da Jean hoje</h3><span class="fase">' + totalGemini + ' pedido' + (totalGemini === 1 ? '' : 's') + '</span></div>' +
+      linhasUso +
+      '<div class="mon-linha"><span>Pedidos resolvidos sem o Gemini (lembretes)</span><strong>' + (u.comandos_diretos || 0) + '</strong></div>' +
+      (limite ? '<p class="erro">O Google recusou ' + limite + ' pedido' + (limite === 1 ? '' : 's') + ' hoje por limite da cota grátis. A cota diária volta por volta das 05:00.</p>' : '') +
+      '<p class="painel-dica">Chave própria da Jean, separada do Cortex. O Google não mostra o saldo da cota grátis: aqui é o que a Jean pediu.</p>' +
+      (semana ? '<details><summary>Últimos dias</summary>' + semana + '</details>' : '') +
+      '</section>' +
+
+      '<section class="projeto"><div class="projeto-topo"><h3>Missões</h3><span class="fase">' + usoMissoes + ' de ' + c.teto_gemini_dia + ' hoje</span></div>' +
+      '<div class="mon-barra" role="img" aria-label="' + pctTeto + '% do teto diário das missões"><span style="width:' + pctTeto + '%"></span></div>' +
+      '<div class="mon-linha"><span>Em andamento</span><strong>' + ((pe.planejando || 0) + (pe.andamento || 0)) + '</strong></div>' +
+      '<div class="mon-linha"><span>Esperando o seu OK</span><strong>' + (pe.esperando || 0) + '</strong></div>' +
+      '<div class="mon-linha"><span>Paradas com erro</span><strong>' + (pe.erro || 0) + '</strong></div>' +
+      '<div class="mon-linha"><span>Concluídas hoje</span><strong>' + m.missoes.concluidas_hoje + '</strong></div>' +
+      (ativas ? '<h4>Abertas</h4>' + ativas : '') +
+      '<form class="mon-teto" id="mon-teto"><label for="mon-teto-n">Teto diário de pedidos das missões</label>' +
+      '<input type="number" id="mon-teto-n" min="10" max="1000" step="10" value="' + c.teto_gemini_dia + '"><button type="submit" class="mini">Salvar</button></form>' +
+      '<p class="erro" id="mon-teto-erro" hidden></p>' +
+      '</section>' +
+
+      '<section class="projeto"><div class="projeto-topo"><h3>Trabalhando sozinha</h3><span class="fase">' + (c.trabalhar_sozinha ? 'Ligado' : 'Desligado') + '</span></div>' +
+      '<label class="chave"><input type="checkbox" id="mon-sozinha"' + (c.trabalhar_sozinha ? ' checked' : '') + '> <span>Deixar a Jean avançar missões com a página fechada</span></label>' +
+      (d ? '<div class="mon-linha"><span>Última acordada</span><strong>' + data(d.quando) + ' ' + horaDe(d.quando) + '</strong></div><p class="ag-detalhe mon-sub">' + esc(d.fez || '') + '</p>'
+        : '<p class="painel-dica">O despertador da Cloudflare ainda não foi instalado (próxima etapa). Até lá, as missões andam com esta página aberta.</p>') +
+      '</section>' +
+
+      '<section class="projeto"><div class="projeto-topo"><h3>Lembretes</h3><span class="fase">' + m.lembretes.ativos + ' ativo' + (m.lembretes.ativos === 1 ? '' : 's') + '</span></div>' +
+      (m.lembretes.proximo ? '<div class="mon-linha"><span>Próximo: ' + esc(m.lembretes.proximo.texto) + '</span><strong>' + data(m.lembretes.proximo.quando) + ' ' + horaDe(m.lembretes.proximo.quando) + '</strong></div>' : '<p class="painel-vazio">Nenhum marcado.</p>') +
+      (LembretesJean.conferidoEm() ? '<p class="ag-detalhe">Esta tela conferiu os lembretes às ' + horaDe(new Date(LembretesJean.conferidoEm()).toISOString()) + (versaoTela ? ' · versão ' + esc(versaoTela.versao) : '') + '</p>' : '') +
+      '</section>' +
+
+      '<section class="projeto"><div class="projeto-topo"><h3>O que aconteceu</h3><span class="fase">' + (m.uso_hoje.erros || 0) + ' erro' + ((m.uso_hoje.erros || 0) === 1 ? '' : 's') + ' hoje</span></div>' +
+      (eventos || '<p class="painel-vazio">Nada registrado nos últimos 14 dias.</p>') +
+      '</section>';
+  }
+
+  corpoPainel.addEventListener('change', async function (ev) {
+    if (ev.target.id !== 'mon-sozinha') return;
+    ev.target.disabled = true;
+    try { await api('/monitor', { method: 'PATCH', body: JSON.stringify({ trabalhar_sozinha: ev.target.checked }) }); }
+    catch (e) { alertaPainel(erroDeRede(e)); }
+    carregarMonitor();
+  });
+  corpoPainel.addEventListener('submit', async function (ev) {
+    if (ev.target.id !== 'mon-teto') return;
+    ev.preventDefault();
+    var erroT = $('mon-teto-erro'), n = Number($('mon-teto-n').value);
+    erroT.hidden = true;
+    if (!(n >= 10 && n <= 1000)) { erroT.textContent = 'Use um número entre 10 e 1000.'; erroT.hidden = false; return; }
+    try { await api('/monitor', { method: 'PATCH', body: JSON.stringify({ teto_gemini_dia: n }) }); carregarMonitor(); }
+    catch (e) { erroT.textContent = erroDeRede(e); erroT.hidden = false; }
   });
 
   // ---- Aba "Agenda" (16/11): Agenda Google, lembretes por voz

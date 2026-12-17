@@ -520,3 +520,22 @@ img.avatar { width: 2.1rem; height: 2.1rem; border-radius: 0; background: none; 
 .lembrete-novo input[type=text] { flex: 1 1 10rem; }
 .lembrete-novo input:focus { outline: none; border-color: var(--destaque); }
 .lembrete-lembrete .lembrete-icone { color: #2a1200; }
+/* 17/12: Monitor (Pulso). Claude (Opus 5.5) */
+.mon-topo { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .6rem; }
+.mon-linha { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; font-size: .88rem; padding: .2rem 0; border-bottom: 1px dashed rgb(27 42 49 / .7); }
+.mon-linha span { color: var(--suave); min-width: 0; overflow-wrap: anywhere; }
+.mon-linha strong { font-family: var(--fonte-mono); font-weight: 600; white-space: nowrap; }
+.mon-sub { margin: .1rem 0 .3rem; }
+.mon-barra { height: .45rem; border-radius: 999px; background: var(--borda); overflow: hidden; margin: .2rem 0 .3rem; }
+.mon-barra span { display: block; height: 100%; background: linear-gradient(90deg, var(--ciano), var(--dourado)); border-radius: 999px; }
+.mon-teto { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .5rem; font-size: .85rem; color: var(--suave); }
+.mon-teto label { flex: 1 1 12rem; }
+.mon-teto input { width: 5.5rem; font: inherit; padding: .35rem .5rem; border-radius: .5rem; border: 1px solid var(--borda); background: var(--painel); color: var(--texto); }
+.mon-evento { font-size: .82rem; line-height: 1.4; padding: .3rem 0; border-bottom: 1px dashed rgb(27 42 49 / .7); overflow-wrap: anywhere; }
+.mon-hora { font-family: var(--fonte-mono); font-size: .72rem; color: var(--suave); margin-right: .35rem; }
+.mon-erro .etiqueta { color: #ff8a8a; border-color: rgb(255 120 120 / .4); }
+@media (max-width: 480px) { .aba { padding: .6rem .45rem; font-size: .8rem; } }
+/* 5 abas no Pulso (Monitor entrou): cabem inteiras no PC */
+.abas { padding: 0 .5rem; }
+.aba { padding: .6rem .5rem; font-size: .86rem; }
+@media (max-width: 480px) { .aba { padding: .6rem .45rem; font-size: .8rem; } }

@@ -225,6 +225,7 @@ async function avancarMissao(env, u, m, origem) {
     const msg = e instanceof ErroMotor ? e.message : 'Falha inesperada: ' + (e && e.message);
     if (!(e instanceof ErroMotor)) console.error('[jean/missoes]', m.id, e && e.stack);
     const limite = e instanceof ErroMotor && e.status === 429;
+    if (limite) await somarUso(env, 'gemini_limite');
     const tentativas = m.tentativas + 1;
     const desiste = !limite && tentativas >= MAX_TENTATIVAS;
     const espera = limite ? ESPERA_LIMITE_MS : ESPERA_ERRO_MS;

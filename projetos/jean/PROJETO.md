@@ -21,7 +21,7 @@ Beta.
 | O quê | Onde |
 | --- | --- |
 | Tela | `public/projetos/jean/` (atalho `/jean`) |
-| Servidor (rotas `/api/p/jean/...`) | `projetos/jean/api.js` (rotas), `motor.js` (Gemini), `personalidade.js` (quem a Jean é), `contexto.js` (o que ela enxerga), `ferramentas.js` (consultas e propostas), `missoes.js` (missões: plano, etapas, uso do dia), `lembretes.js` (lembretes simples) |
+| Servidor (rotas `/api/p/jean/...`) | `projetos/jean/api.js` (rotas), `motor.js` (Gemini), `personalidade.js` (quem a Jean é), `contexto.js` (o que ela enxerga), `ferramentas.js` (consultas e propostas), `missoes.js` (missões: plano, etapas, uso do dia), `lembretes.js` (lembretes simples), `monitor.js` (Monitor) |
 | Retrato dos projetos | `projetos/jean/contexto-gerado.js`, GERADO por `scripts/jean-contexto.mjs` (roda no deploy) |
 | Tabelas | prefixo `jean_`, migrations `0005_jean_base.sql`, `0012_jean_google.sql`, `0044_jean_missoes.sql`, `0046_jean_lembretes.sql`, `0047_jean_conversa_rapida.sql` |
 | Esta ficha | `projetos/jean/PROJETO.md` |
@@ -455,13 +455,25 @@ Telegram → palavra de chamada "Jean" no tablet.
   Testado aqui: frase dobrada, "daqui a 1 minuto" tocou e falou, conversa fora da lateral.
 - **17/12: lembrete CONFIRMADO pelo dono no tablet** ("funcionou perfeitamente"): pediu pelo
   microfone, ela respondeu "Combinado", falou na hora e deixou o aviso na tela.
+- **17/12: Monitor (item 1 da lista; dono: "pode seguir, vamos fazer o 1").** Aba Monitor no
+  Pulso (`monitor.js`, rotas GET/PATCH `/monitor`): pedidos ao Gemini DA JEAN hoje por tipo
+  (conversa, voz, transcrição, missões) e os resolvidos sem o Gemini (lembretes); recusas por
+  limite (com "volta por volta das 05:00"); últimos 7 dias; missões (teto do dia com barra,
+  em andamento, esperando OK, com erro, concluídas hoje, abertas) e o teto ajustável (10 a
+  1000); interruptor "trabalhando sozinha" (vale quando o despertador existir); lembretes
+  (próximo e a hora em que a tela conferiu); "O que aconteceu" (erros e marcos, 14 dias).
+  Atualiza ao abrir, no botão e a cada 60 s só com a aba aberta. Contadores novos em
+  `jean_uso`: gemini_conversa, gemini_voz, gemini_transcricao, comandos_diretos,
+  gemini_limite; erros de conversa, voz e transcrição vão para `jean_eventos`. O Google não
+  informa o saldo da cota grátis: o Monitor conta o que a Jean pediu. Testado no PC (1280),
+  tablet (1024) e celular (390), sem erro.
 - **Chamar pelo nome ("Jean, ...") sem tocar no microfone:** perguntado de novo em 17/12.
   Possível, com limites (resposta ao dono no mesmo dia). Ordem: depois do Monitor (dono
   perguntou e Claude recomendou em 17/12).
 
 ## Próximo passo
 
-- Agente: Monitor (Pulso), depois o despertador da Cloudflare, depois Telegram e a palavra
-  de chamada "Jean" (reconhecimento local no tablet, a verificar).
+- Agente: Monitor no ar (17/12). Próximo: Modo escuta "Jean" (palavra de chamada no tablet,
+  reconhecimento local, a verificar), depois o despertador da Cloudflare, depois Telegram.
 - Agenda Google: falta o dono conectar (Pulso › Agenda) e o primeiro lembrete real.
 - Pendente: botão da Jean no Cyberidle (dono pediu para não mexer agora).
