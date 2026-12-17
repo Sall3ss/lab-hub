@@ -442,6 +442,17 @@ Telegram → palavra de chamada "Jean" no tablet.
   janela aberta), recarrega sozinha. Horário manda sobre `em_minutos`. A Jean só confirma
   com "lembrete_criado". No Pulso › Agenda: "Esta tela conferiu os lembretes às HH:MM ·
   versão X". A recarga automática só vale depois de o tablet carregar esta versão uma vez.
+- **17/12 (2): o print do dono mostrou "0 ativos" e nenhum avisado: o lembrete nunca foi
+  gravado, e a Jean não deu retorno nenhum** (o Gemini usou a ferramenta e terminou sem texto).
+  Correções: (1) pedido simples de lembrete é reconhecido pelo servidor, SEM o Gemini
+  (`entenderPedidoDeLembrete` em `projetos/jean/lembretes.js`): "me lembre/lembra/avisa de X
+  às 11h/11:00/11hs/3 da tarde/onze e meia/meio-dia", "amanhã às 8h", "daqui a 20 minutos /
+  meia hora"; frase dobrada do ditado vira uma; resposta fixa "Combinado: hoje às 11:00 eu te
+  lembro de X." Mais rápido e sem gastar cota. Sem horário ou frase fora do padrão segue
+  para o Gemini. (2) "às 3" sem "da tarde", com 3h já passada e 15h por vir, vira 15h (como a
+  Alexa); horário já passado vai para amanhã e a resposta diz isso. (3) Resposta vazia do
+  Gemini depois de ferramenta ganha texto de reserva montado pelo resultado da ferramenta.
+  Testado aqui: frase dobrada, "daqui a 1 minuto" tocou e falou, conversa fora da lateral.
 - **Chamar pelo nome ("Jean, ...") sem tocar no microfone:** perguntado de novo em 17/12.
   Possível, com limites (resposta ao dono no mesmo dia). Ordem: depois do Monitor (dono
   perguntou e Claude recomendou em 17/12).

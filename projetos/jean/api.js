@@ -42,7 +42,7 @@ import { instrucaoDeSistema } from './personalidade.js';
 import { contextoParaJean, dadosDoPainel, projetoPorSlug, todosOsProjetos } from './contexto.js';
 import { declaracoes, executar, decidirAcao, publica, PROPOSTAS } from './ferramentas.js';
 import { criarMissao, listarMissoes, avancarDoUsuario, cancelarMissao, retomarMissao, excluirMissao, missoesParaContexto } from './missoes.js';
-import { calcularQuando, criarLembrete, listarLembretes, cancelarLembrete, pegarParaAvisar } from './lembretes.js';
+import { calcularQuando, criarLembrete, listarLembretes, cancelarLembrete, pegarParaAvisar, entenderPedidoDeLembrete, quandoEmTexto } from './lembretes.js';
 import { agendaConfigurada, urlParaConectar, voltaDoGoogle, estadoDaAgenda, desconectar, eventosDaAgenda, ErroAgenda } from './agenda.js';
 
 const MAX_TEXTO = 20000;         // caracteres por mensagem
@@ -293,7 +293,7 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
   }, 15000);
   const trabalho = (async () => {
     let resposta = '', fim = null, erro = null;
-    const acoes = [];
+    const acoes = [], feitas = [];
     // Tempos de cada etapa (14/11: "esta demorando mais que o normal"), mostrados na tela.
     const inicioResposta = Date.now();
     let primeiraPalavra = 0;
@@ -306,6 +306,17 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
         conversa.id, MAX_HISTORICO,
       )).reverse();
       while (falas.length && falas[0].papel !== 'usuario') falas.shift();
+      // Pedido simples de lembrete ("me lembre de X às 11h"): resolvido aqui, sem o Gemini
+      // (17/12: pelo Gemini o pedido do dono não virou lembrete e a resposta veio vazia).
+      const textoDono = falas.length ? falas[falas.length - 1].conteudo : '';
+      const direto = await lembreteDireto(env, u, conversa.id, textoDono);
+      if (direto) {
+        resposta = direto.resposta;
+        fim = { motor: 'comando direto', ferramentas: ['criar_lembrete'] };
+        primeiraPalavra = Date.now() - inicioResposta;
+        await enviar({ tipo: 'texto', t: resposta });
+        throw PULAR;
+      }
       // Fala que veio por audio: a Jean sabe disso e do tom percebido (so neste turno).
       if (ouvido && falas.length) {
         const ult = falas[falas.length - 1];
@@ -315,7 +326,7 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
       const missoes = await missoesParaContexto(env, u.id);
       if (missoes) sistema += '\n\n' + missoes;
       if (voz) sistema += '\n\n## Esta resposta vai ser FALADA em voz alta\nResponda como numa conversa falada: curto (até umas 4 frases), sem listas longas, sem tabela e sem código, a menos que o dono peça. Se precisar de código ou lista longa, diga que deixou na tela.';
-      const exec = (nome, args) => executar(env, u, conversa.id, nome, args);
+      const exec = async (nome, args) => { const r = await executar(env, u, conversa.id, nome, args); feitas.push({ nome, resposta: r.resposta }); return r; };
       for await (const p of responder(env, { sistema, historico: falas, ferramentas: declaracoes(), executar: exec, propostas: PROPOSTAS, pensamento: voz ? (env.JEAN_PENSAMENTO_VOZ || 'MINIMAL') : null })) {
         if (p.fim) { fim = p; break; }
         if (p.texto && !primeiraPalavra) primeiraPalavra = Date.now() - inicioResposta;
@@ -325,8 +336,16 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
         if (clienteFoi) break; // apertou "Parar" ou fechou a tela: nao gasta cota a toa
       }
     } catch (e) {
-      erro = e instanceof ErroMotor ? e.message : 'Não foi possível falar com o Gemini agora. Tente de novo.';
-      if (!(e instanceof ErroMotor)) console.error('[jean/mensagem]', e && e.message);
+      if (e !== PULAR) {
+        erro = e instanceof ErroMotor ? e.message : 'Não foi possível falar com o Gemini agora. Tente de novo.';
+        if (!(e instanceof ErroMotor)) console.error('[jean/mensagem]', e && e.message);
+      }
+    }
+    // O Gemini às vezes usa a ferramenta e termina SEM escrever nada (17/12: o dono ficou sem
+    // retorno). A resposta é montada pelo que as ferramentas fizeram.
+    if (!erro && !resposta.trim() && !acoes.length && fim) {
+      resposta = respostaDeReserva(feitas);
+      await enviar({ tipo: 'texto', t: resposta });
     }
     // Grava o que chegou, mesmo que a pessoa tenha fechado a tela no meio.
     let mensagemId = null;
@@ -368,6 +387,28 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
 }
 
 const FERRAMENTAS_RAPIDAS = ['criar_lembrete', 'listar_lembretes', 'cancelar_lembrete'];
+const PULAR = Symbol('resolvido sem o Gemini');
+
+async function lembreteDireto(env, u, conversaId, texto) {
+  const pedido = entenderPedidoDeLembrete(texto);
+  if (!pedido) return null;
+  const q = calcularQuando(pedido);
+  if (q.erro) return null; // deixa a Jean conversar sobre o problema
+  const r = await criarLembrete(env, u, { texto: pedido.texto, quando: q.iso, conversaId });
+  if (r.erro) return { resposta: `Não consegui marcar o lembrete: ${r.erro}.` };
+  return {
+    resposta: `Combinado: ${quandoEmTexto(r.quando)} eu te lembro de ${r.texto}.` +
+      (q.ficou_para_amanha ? ' Esse horário já tinha passado hoje, então ficou para amanhã. Se era outro horário, é só me dizer.' : ''),
+  };
+}
+
+function respostaDeReserva(feitas) {
+  const criado = feitas.find((f) => f.nome === 'criar_lembrete' && f.resposta && f.resposta.situacao === 'lembrete_criado');
+  if (criado) return `Combinado: ${criado.resposta.quando} eu te lembro de ${criado.resposta.texto}.`;
+  const falhou = feitas.find((f) => f.resposta && f.resposta.erro);
+  if (falhou) return `Não consegui concluir (${falhou.nome.replace(/_/g, ' ')}: ${falhou.resposta.erro}). Pode repetir de outro jeito?`;
+  return 'Não consegui escrever a resposta desta vez. Pode repetir?';
+}
 
 async function apagarRapidasVelhas(env, usuarioId) {
   const limite = new Date(Date.now() - 864e5).toISOString();
