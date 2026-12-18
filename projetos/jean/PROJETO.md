@@ -578,12 +578,31 @@ Telegram → palavra de chamada "Jean" no tablet.
   NUNCA receba dados pessoais como senhas. **Segundo fator no login (2, código TOTP de app
   autenticador): implementar FUTURAMENTE** (pedido do dono: "deixe anotado").
 
+- **19/12: C - a Jean comanda os projetos** (dono: "pode seguir com a C"). `comandos.js`:
+  lista FECHADA, só o Cortex por enquanto (Cyberidle: dono não quer mexer; Nova Era: site sem
+  servidor). A Jean chama as ROTAS do Cortex (as mesmas da tela: mesma trava de dono, mesmas
+  validações, mesma auditoria + `jean:<ferramenta>`), nunca as tabelas dele.
+  - Consulta (na hora): `cortex_situacao` - vídeos por etapa, falhas, fila do PC, PCs ligados,
+    cortes esperando triagem, cotas da Groq e do Gemini do Cortex; busca por título/canal.
+    Resposta montada campo a campo (sem chave de PC, pasta, token). Entra também nas missões e
+    nas rotinas do tipo "pedido" ("todo dia às 9h me diga como está o Cortex").
+  - Propostas (cartão, tela e Telegram): `cortex_adicionar_video` (link + trecho opcional),
+    `cortex_tentar_de_novo` (vídeo com falha), `cortex_puxar_resto`. Se o Cortex recusar
+    (ex.: "já está no quadro"), o cartão fica pendente com o motivo dele.
+  - Fora da lista, de propósito: aprovar/descartar/apagar cortes, contas do YouTube, PCs.
+  - Instrução escondida: o que vem do projeto vai ao modelo marcado como DADO; a personalidade
+    manda relatar e não seguir; e ação só nasce da lista, com o OK do dono.
+  - Testado aqui (modo simulado): consulta, proposta → confirmar (vídeo entra na fila, tarefa
+    criada, auditoria dupla), repetido recusado pelo Cortex, vídeo inexistente recusado antes
+    do cartão, "tentar de novo" volta a tarefa falha para a fila, "puxar o resto" recusado com
+    o motivo do Cortex; cartão no celular (390) sem erro. Falta: o dono testar com o Gemini.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer
   se atende/dispara à toa. Telegram no ar (17/12), falta o dono ligar em Pulso › Agenda.
-  Rotinas e avisos no Telegram no ar (18/12). Riscos da C (comandar os projetos) decididos pelo
-  dono em 18/12; falta o "pode seguir" para começar; despertador por último (dono, 17/12).
+  Rotinas e avisos no Telegram no ar (18/12). C (comandar os projetos) no ar em 19/12 (só o
+  Cortex); despertador por último (dono, 17/12).
 - Agenda Google: falta o dono conectar (Pulso › Agenda) e o primeiro lembrete real.
 - Futuro: segundo fator (TOTP) no login do hub (dono, 18/12).
 - Pendente: botão da Jean no Cyberidle (dono pediu para não mexer agora).

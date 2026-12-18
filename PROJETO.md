@@ -63,4 +63,7 @@ o script é o que garante o isolamento.
 
 A Jean (`projetos/jean/`) é a assistente do hub e a **única** exceção à regra acima: ela lê
 a ficha e o cartão de cada projeto para saber onde cada um está. Nunca lê tabela de outro
-projeto. Detalhes na ficha dela.
+projeto. Desde 19/12 ela também **comanda** projetos (decisão do dono), mas só por uma lista
+fechada em `projetos/jean/comandos.js` que chama as ROTAS do próprio projeto (as mesmas da
+tela, com as validações e a auditoria dele), nunca as tabelas; o que muda algo passa pelo
+cartão de confirmação. Detalhes na ficha dela.

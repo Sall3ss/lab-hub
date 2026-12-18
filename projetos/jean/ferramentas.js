@@ -14,6 +14,7 @@ import { agendaParaJean } from './agenda.js';
 import { criarMissao, aoDecidirAcaoDaMissao } from './missoes.js';
 import { calcularQuando, quandoEmTexto, criarLembrete, listarLembretes, cancelarLembrete } from './lembretes.js';
 import { criarRotina, listarRotinas, excluirRotina, rotinaEmTexto } from './rotinas.js';
+import { DECLARACOES as DECL_PROJETOS, CONSULTAS_PROJETOS, PROPOSTAS_PROJETOS, consultarProjeto, validarPropostaDeProjeto, executarPropostaDeProjeto, resumoDeProjeto } from './comandos.js';
 
 const FASES = ['beta', 'pronto', 'migrado'];
 const TIPOS_MEMORIA = ['fato', 'preferencia', 'decisao', 'regra'];
@@ -62,16 +63,18 @@ export function declaracoes({ emMissao } = {}) {
       parameters: { type: 'object', properties: { projeto, fase: { type: 'string', enum: FASES }, motivo: txt('Por que mudar') }, required: ['projeto', 'fase', 'motivo'] } },
     ...(emMissao ? [] : [{ name: 'propor_missao', description: 'PROPÕE uma MISSÃO: um objetivo de várias etapas que você executa sozinha, em segundo plano, uma etapa por vez (lendo fichas, pendências e agenda e propondo notas/tarefas, sempre com o OK do dono). Use quando o pedido exigir várias etapas de trabalho, ou quando o dono disser "missão", "faça isso por mim", "vai fazendo". Para perguntas simples, responda direto. Só começa se o dono confirmar no cartão.',
       parameters: { type: 'object', properties: { objetivo: txt('O objetivo completo, claro e autossuficiente (a missão roda sem esta conversa)'), titulo: txt('Título curto (até 8 palavras)'), projeto: { ...projeto, description: 'Projeto principal (omitir se envolve vários)' } }, required: ['objetivo', 'titulo'] } }]),
+    // 19/12: comandar os projetos (opção C), lista fechada em comandos.js
+    ...DECL_PROJETOS,
   ];
 }
 
-const CONSULTAS = new Set(['ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes', 'listar_rotinas']);
+const CONSULTAS = new Set(['ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes', 'listar_rotinas', ...CONSULTAS_PROJETOS]);
 // Rotina do tipo "pedido" roda sozinha: so consulta, nunca grava nem propoe (18/12).
 export function declaracoesDeConsulta() { return declaracoes({ emMissao: true }).filter((d) => CONSULTAS.has(d.name)); }
 // Lembrete simples: o dono pediu e desfaz quando quiser, entao grava direto (17/12).
 const DIRETAS = new Set(['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina']);
 export const FERRAMENTAS_DE_LEMBRETE = ['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina'];
-export const PROPOSTAS = ['criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao'];
+export const PROPOSTAS = ['criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao', ...PROPOSTAS_PROJETOS];
 const corta = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + ' [...]' : s; };
 const limpo = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 
@@ -135,6 +138,7 @@ async function direta(env, u, conversaId, nome, a) {
 }
 
 async function consultar(env, u, nome, args) {
+  if (CONSULTAS_PROJETOS.includes(nome)) return await consultarProjeto(env, u, nome, args);
   if (nome === 'listar_rotinas') {
     const l = await listarRotinas(env, u);
     return { rotinas: l.map((x) => ({ numero: x.id, titulo: x.titulo, tipo: x.tipo, faz: x.texto, quando: rotinaEmTexto(x), ativa: !!x.ativa, proxima: x.ativa && x.proxima_em ? quandoEmTexto(x.proxima_em) : null })) };
@@ -194,6 +198,7 @@ async function consultar(env, u, nome, args) {
 function nomeDo(slug) { const p = projetoPorSlug(slug); return p ? p.titulo : slug; }
 
 async function validarProposta(env, u, nome, a) {
+  if (PROPOSTAS_PROJETOS.includes(nome)) return await validarPropostaDeProjeto(env, u, nome, a);
   if (nome === 'criar_nota') {
     if (!projetoPorSlug(a.projeto)) return { erro: 'projeto desconhecido' };
     const texto = limpo(a.texto, 2000);
@@ -278,6 +283,12 @@ export async function decidirAcao(env, u, ip, acaoId, decisao) {
   } else if (a.ferramenta === 'esquecer') {
     await db(env).run('DELETE FROM jean_memorias WHERE id = ? AND usuario_id = ?', args.memoria_id, u.id);
     entidade = 'jean_memorias'; entidadeId = args.memoria_id; resultado = { apagada: true };
+  } else if (PROPOSTAS_PROJETOS.includes(a.ferramenta)) {
+    // Roda pela rota do próprio projeto (que já audita). Recusada por ele: o cartão continua
+    // pendente e o motivo do projeto aparece para o dono (tela e Telegram).
+    const r = await executarPropostaDeProjeto(env, u, ip, a.ferramenta, args);
+    if (r.erro) return { status: r.status || 409, corpo: { erro: r.erro } };
+    entidade = r.entidade; entidadeId = r.id; resultado = r.resultado;
   } else if (a.ferramenta === 'propor_missao') {
     const m = await criarMissao(env, u, { objetivo: args.objetivo, titulo: args.titulo, projeto: args.projeto, conversaId: a.conversa_id });
     entidade = 'jean_missoes'; entidadeId = m.id; resultado = { missao_id: m.id };
@@ -308,5 +319,5 @@ function resumoDe(nome, args) {
   if (nome === 'esquecer') return `Esquecer a memória nº ${args.memoria_id}`;
   if (nome === 'sugerir_fase') return `Mudar a fase de ${nomeDo(args.projeto)} para "${args.fase}" (vira tarefa; a fase muda por commit)`;
   if (nome === 'propor_missao') return `Começar a missão: ${args.titulo}`;
-  return nome;
+  return resumoDeProjeto(nome, args) || nome;
 }

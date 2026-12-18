@@ -267,7 +267,22 @@ async function* simulado(historico, executar) {
     const f = await executar('lembrar', { texto: 'Prefere respostas curtas (teste simulado)', tipo: 'preferencia' });
     if (f.acao) yield { acao: f.acao };
   }
-  const texto = `**Modo simulado** (sem chamar o Gemini).\n\nVocê disse: "${ultima.slice(0, 200)}"\n\n` +
+  // 19/12: comandar o Cortex (teste local)
+  let consulta = '';
+  if (executar && /cortex/i.test(ultima)) {
+    usadas.push('cortex_situacao');
+    const f = await executar('cortex_situacao', {});
+    consulta = '\n\n```json\n' + JSON.stringify(f.resposta).slice(0, 1500) + '\n```\n';
+    const tentar = ultima.match(/tentar de novo (?:o )?v[ií]deo (\d+)/i), link = ultima.match(/https?:\/\/\S+/);
+    const puxar = ultima.match(/puxar o resto (?:do )?v[ií]deo (\d+)/i);
+    const pedido = tentar ? ['cortex_tentar_de_novo', { video_id: Number(tentar[1]) }] : puxar ? ['cortex_puxar_resto', { video_id: Number(puxar[1]) }] : link ? ['cortex_adicionar_video', { link: link[0] }] : null;
+    if (pedido) {
+      usadas.push(pedido[0]);
+      const g = await executar(pedido[0], pedido[1]);
+      if (g.acao) yield { acao: g.acao }; else consulta += '\nRecusado antes do cartão: ' + JSON.stringify(g.resposta) + '\n';
+    }
+  }
+  const texto = `**Modo simulado** (sem chamar o Gemini).\n\nVocê disse: "${ultima.slice(0, 200)}"${consulta}\n\n` +
     (usadas.length ? 'Preparei a proposta abaixo; confirme no cartão.\n\n' : '') +
     'Exemplo de lista:\n\n- item um\n- item `dois`\n\n```js\nconsole.log("Jean");\n```\n\nFim do teste.';
   for (const pedaco of texto.match(/[\s\S]{1,12}/g)) {
