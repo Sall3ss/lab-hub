@@ -36,7 +36,7 @@ var EscutaJean = (function () {
     volume: 0, limiar: 0, enviados: 0, // diagnostico (18/12): o que chega do microfone e o que vai ao motor
     // 19/12 (ensino ainda preso em 1/4 no tablet): mais diagnostico na tela
     somEm: 0, frases: 0, frasesVazias: 0, resultados: 0, pausa: '', pausaDesde: 0,
-    autoteste: null, gravacaoTeste: null, // 19/12: "Testar o ouvido" e "Gravar e ver o que entendo"
+    autoteste: null, gravacaoTeste: null, resultadoChamada: null, // 19/12: "Testar o ouvido" e "Gravar e ver o que entendo"
   };
   var modelo = null, rec = null, ctx = null, stream = null, fonte = null, no = null, mudo = null;
   var palavras = null, ouvintes = [], ligando = null;
@@ -316,7 +316,7 @@ var EscutaJean = (function () {
     if (!acabou) return;
     chamada = null;
     var temPedido = c.vozDepois > 500 || c.comNome;
-    var wav = paraWav(c.partes, ctx.sampleRate), segundos = Math.round(c.partes.length * dur);
+    var wav = paraWav(c.partes, ctx.sampleRate, true), segundos = Math.round(c.partes.length * dur);
     ignorarAte = Date.now() + 1500;
     mudar('ouvindo', '');
     novoReconhecedor();
@@ -324,15 +324,22 @@ var EscutaJean = (function () {
   }
 
   // WAV de 16 kHz, mono, 16 bits (o Gemini aceita; uns 32 KB por segundo).
-  function paraWav(partes, taxa) {
+  // normalizar (19/12): headset no PC chegava a 0,003 de volume e o Gemini nao entendia o nome.
+  // Sobe o volume ate o pico ficar em ~0,9 (no maximo 30x).
+  function paraWav(partes, taxa, normalizar) {
     var total = 0; partes.forEach(function (p) { total += p.length; });
+    var ganho = 1;
+    if (normalizar) {
+      var pico = 0; partes.forEach(function (p) { for (var k = 0; k < p.length; k++) { var a = Math.abs(p[k]); if (a > pico) pico = a; } });
+      if (pico > 0) ganho = Math.min(30, Math.max(1, 0.9 / pico));
+    }
     var passo = taxa / 16000, saida = new Int16Array(Math.floor(total / passo));
     var tudo = new Float32Array(total), o = 0;
     partes.forEach(function (p) { tudo.set(p, o); o += p.length; });
     for (var i = 0; i < saida.length; i++) {
       var a = Math.floor(i * passo), b = Math.min(total, Math.floor((i + 1) * passo)), s = 0;
       for (var j = a; j < b; j++) s += tudo[j];
-      var v = b > a ? s / (b - a) : 0;
+      var v = b > a ? s / (b - a) * ganho : 0;
       saida[i] = Math.max(-1, Math.min(1, v)) * 0x7fff;
     }
     var buf = new ArrayBuffer(44 + saida.length * 2), dv = new DataView(buf);
@@ -425,6 +432,7 @@ var EscutaJean = (function () {
       'Último ouvido: "' + (x.ouvi || '') + '" | parcial: "' + (x.parcial || '') + '"',
       'Ensino: ' + JSON.stringify(x.ensino || x.resultadoEnsino || null),
       'Testar o ouvido: ' + JSON.stringify(st.autoteste),
+      'Chamadas pelo nome: ' + st.chamadas + ' | última: ' + JSON.stringify(st.resultadoChamada),
       'Gravação: ' + JSON.stringify(st.gravacaoTeste ? { texto: st.gravacaoTeste.texto, erro: st.gravacaoTeste.erro, pico: st.gravacaoTeste.pico } : null),
     ].join('\n');
   }
@@ -534,6 +542,8 @@ var EscutaJean = (function () {
     aoMudar: function (f) { ouvintes.push(f); },
     // para teste: finge que ouviu o nome
     _simularNome: function () { ouviuONome(); },
+    // a tela conta o que o servidor respondeu na ultima chamada (vai no diagnostico)
+    anotarChamada: function (info) { st.resultadoChamada = Object.assign({ em: new Date().toLocaleTimeString('pt-BR') }, info); mudar(st.estado); },
     autoteste: autoteste, gravarTeste: gravarTeste, reabrirMicrofone: reabrirMicrofone, textoDiagnostico: textoDiagnostico,
   };
 })();

@@ -289,8 +289,9 @@ async function mensagemDeAudio({ request, env, u, json, waitUntil }) {
 // trecho. Segunda trava contra alarme falso: so devolve o pedido se o Gemini TAMBEM ouviu
 // o nome. Nada e gravado aqui: a tela envia o pedido como mensagem normal (e ai valem o
 // lembrete direto, as ferramentas etc.). ?seguinte=1: a Jean ja tinha dito "Pode falar".
-const NOME_NA_FALA = /(^|[^\p{L}])(jean|djin|djim|gin|jin|jim|gim)(?![\p{L}])/iu;
-const NOME_NO_COMECO = /^[\s\p{P}]*((ei|oi|ô|olá|ola|ah)[\s,]+)?(jean|djin|djim|gin|jin|jim|gim)(?![\p{L}])[\s\p{P}]*/iu;
+// 19/12: + grafias que o Gemini usa para "Djin" (o dono chamava e era descartado)
+const NOME_NA_FALA = /(^|[^\p{L}])(jean|djin|djim|dji|gin|jin|jim|gim|gene|dean|jeans?|jinn|jeen|dian)(?![\p{L}])/iu;
+const NOME_NO_COMECO = /^[\s\p{P}]*((ei|oi|ô|olá|ola|ah)[\s,]+)?(jean|djin|djim|dji|gin|jin|jim|gim|gene|dean|jeans?|jinn|jeen|dian)(?![\p{L}])[\s\p{P}]*/iu;
 const MAX_CHAMADA = 2 * 1024 * 1024; // 16 kHz mono: uns 60 s
 
 async function chamadaPeloNome({ request, env, json }) {
@@ -305,7 +306,7 @@ async function chamadaPeloNome({ request, env, json }) {
   try {
     if (env.JEAN_SIMULADO === '1' && url.searchParams.has('simular')) texto = url.searchParams.get('simular');
     else {
-      texto = (await transcrever(env, bytes, mime, ['Jean', 'Lab Hub', 'Pulso', ...todosOsProjetos().map((p) => p.titulo)])).transcricao;
+      texto = (await transcrever(env, bytes, mime, ['Jean', 'Lab Hub', 'Pulso', ...todosOsProjetos().map((p) => p.titulo)], { chamada: !seguinte })).transcricao;
       await contar(env, 'gemini_transcricao');
     }
   } catch (e) {

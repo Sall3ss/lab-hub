@@ -593,6 +593,16 @@ Telegram → palavra de chamada "Jean" no tablet.
     migrado) e a conversa por voz só aceita navegador/gemini.
   - Testado aqui: ensinado no "PC" (1280) com troca de microfone → servidor guardou → "tablet"
     novo (390) puxou e atendeu sem ensinar; chave antiga migrada; sem erro.
+- **19/12: no PC, o ouvido acertava o nome ("gim" 3 de 4 no ensino; teste do ouvido 5/5) e
+  mesmo assim a chamada não tinha retorno.** O ouvido local estava certo; o problema era
+  depois, e silencioso: a chamada descartada pela conferência do Gemini não aparecia em lugar
+  nenhum. Corrigido: (1) o som do pedido é normalizado antes de ir ao Gemini (headset chegava
+  a 0,003 de volume; sobe até pico 0,9, no máximo 30x); (2) a conferência aceita as grafias
+  que o Gemini usa para "Djin" (Gene, Dean, Jeans, Jinn...) e a transcrição sabe que o áudio
+  começa com alguém chamando a assistente; (3) chamada descartada ou com erro mostra um aviso
+  na tela por 8 s com o que foi entendido, e o "Copiar diagnóstico" traz o resultado da última
+  chamada. Testado aqui (simulado): descartada mostra o aviso; "Gene, que horas são?" vira
+  pergunta.
 - **18/12: segurança antes da C (decisões do dono).** VPS, lista de sessões abertas (3) e
   verificação em duas etapas do Telegram (4): dispensados. Gemini grátis (5): ok, desde que
   NUNCA receba dados pessoais como senhas. **Segundo fator no login (2, código TOTP de app

@@ -1724,6 +1724,13 @@
     } catch (e) { /* sem som: segue */ }
   }
 
+  // Aviso curto na tela quando a chamada não vira resposta (some sozinho em 8 s).
+  function avisoEscuta(texto) {
+    var el = $('escuta-aviso');
+    if (!el) { el = document.createElement('div'); el.id = 'escuta-aviso'; el.className = 'escuta-aviso'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.textContent = 'Escuta: ' + texto; el.hidden = false;
+    clearTimeout(avisoEscuta.t); avisoEscuta.t = setTimeout(function () { el.hidden = true; }, 8000);
+  }
   async function atenderChamada(wav, segundos, info) {
     if (chamadaEmCurso) return;
     chamadaEmCurso = true;
@@ -1735,8 +1742,10 @@
       var r = await fetch(API + '/chamada?' + q.toString(), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'audio/wav' }, body: wav });
       if (r.status === 401) { irParaEntrar(); return; }
       var d = await r.json().catch(function () { return {}; });
-      if (!r.ok) { ultimaEscuta = 'a última chamada falhou: ' + (d.erro || 'erro ' + r.status); return; }
-      if (d.ignorado) { ultimaEscuta = 'último alarme falso descartado' + (d.texto ? ': "' + d.texto.slice(0, 60) + '"' : ''); return; }
+      if (!r.ok) { ultimaEscuta = 'a última chamada falhou: ' + (d.erro || 'erro ' + r.status); EscutaJean.anotarChamada({ erro: d.erro || r.status }); avisoEscuta(ultimaEscuta); return; }
+      // 19/12: antes era silencioso; o dono chamava e "não tinha retorno nenhum".
+      if (d.ignorado) { ultimaEscuta = 'ouvi o nome, mas a conferência não achou "Jean"' + (d.texto ? ' em: "' + d.texto.slice(0, 80) + '"' : ' (não entendeu a fala)'); EscutaJean.anotarChamada({ descartada: true, texto: d.texto || '' }); avisoEscuta(ultimaEscuta); return; }
+      EscutaJean.anotarChamada({ texto: d.texto || '', so_nome: !!d.so_nome });
       ultimaEscuta = '';
       if (d.so_nome) {
         // So chamou: responde e escuta o pedido sem precisar do nome de novo.

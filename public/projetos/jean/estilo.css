@@ -565,3 +565,8 @@ img.avatar { width: 2.1rem; height: 2.1rem; border-radius: 0; background: none; 
 .esc-audio { width: 100%; max-width: 22rem; height: 2.2rem; }
 .esc-ensino { display: grid; gap: .35rem; justify-items: start; margin-top: .35rem; } .painel-dica.ok { color: #2e9d5b; }
 .linha.pausada { opacity: .55; } .linha .linha-texto small.ag-detalhe { display: block; }
+
+/* 19/12: aviso da escuta quando a chamada não vira resposta */
+.escuta-aviso { position: fixed; left: 50%; bottom: 6.5rem; transform: translateX(-50%); max-width: min(92vw, 34rem); z-index: 60;
+  padding: .6rem .9rem; border-radius: .8rem; border: 1px solid var(--borda); background: var(--fundo); color: var(--texto); font-size: .88rem; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+.escuta-aviso[hidden] { display: none; }
