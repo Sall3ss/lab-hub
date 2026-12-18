@@ -21,6 +21,8 @@ var LembretesJean = (function () {
   // 17/12: lembretes simples da Jean ("me lembre de pedir marmita às 11h"), fora do Google.
   var meus = [], erroMeus = null, tentados = {}, buscandoMeus = false, conferidoEm = 0;
   var LEMBRETES_MS = 2 * 60 * 1000, ATRASO_MAX_MS = 12 * 3600 * 1000;
+  // 18/12: rotinas (o que se repete). O servidor decide quem dispara e marca a proxima.
+  var rotinas = [], erroRotinas = null, tentadasRotinas = {};
 
   function ler(chave, padrao) { try { var v = localStorage.getItem(chave); return v === null ? padrao : v; } catch (e) { return padrao; } }
   function gravar(chave, v) { try { localStorage.setItem(chave, v); } catch (e) { /* sem armazenamento */ } }
@@ -63,6 +65,8 @@ var LembretesJean = (function () {
     buscandoMeus = true;
     try { meus = (await op.api('/lembretes')).lembretes || []; erroMeus = null; }
     catch (e) { erroMeus = (e && e.message) || 'Não foi possível ler os lembretes.'; }
+    try { rotinas = (await op.api('/rotinas')).rotinas || []; erroRotinas = null; }
+    catch (e) { erroRotinas = (e && e.message) || 'Não foi possível ler as rotinas.'; }
     finally { buscandoMeus = false; if (op.aoMudar) op.aoMudar(); conferirMeus(); }
   }
 
@@ -91,9 +95,28 @@ var LembretesJean = (function () {
     });
   }
 
+  // Rotina na hora: pede ao servidor (so o primeiro aparelho dispara). Tipo "pedido" demora uns
+  // segundos (a Jean prepara a resposta).
+  function conferirRotinas() {
+    var agora = Date.now();
+    rotinas.forEach(function (r) {
+      if (!r.ativa || !r.proxima_em) return;
+      var chave = r.id + '|' + r.proxima_em;
+      if (tentadasRotinas[chave] || new Date(r.proxima_em).getTime() > agora) return;
+      tentadasRotinas[chave] = true;
+      op.api('/rotinas/' + r.id + '/disparar', { method: 'POST', body: '{}' }).then(function (d) {
+        if (d.disparou) {
+          aviso({ tipo: 'rotina', rotulo: 'Rotina', titulo: d.titulo, detalhe: d.tipo === 'pedido' ? d.texto : 'Toda vez no horário marcado.', fala: d.fala });
+        }
+        buscarMeus();
+      }).catch(function () { tentadasRotinas[chave] = false; });
+    });
+  }
+
   // ------------------------------------------------------------------ quando avisar
   function conferir() {
     conferirMeus();
+    conferirRotinas();
     var agora = Date.now(), f = feitos();
     eventos.forEach(function (e) {
       if (e.dia_inteiro) return;
@@ -110,7 +133,7 @@ var LembretesJean = (function () {
       var chave = e.id + '|' + e.inicio + '|' + vencido;
       if (f[chave]) return;
       minutos.forEach(function (m) { if (m >= vencido) marcarFeito(e.id + '|' + e.inicio + '|' + m); });
-      avisar(e);
+      avisar(e, false, chave);
     });
   }
 
@@ -144,6 +167,7 @@ var LembretesJean = (function () {
     agenda: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
     missao: '<svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
     lembrete: '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg>',
+    rotina: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4"/></svg>',
   };
   function avisosGuardados() { try { return JSON.parse(ler(CHAVE_AVISOS, '[]')) || []; } catch (e) { return []; } }
   function guardarAvisos(l) { gravar(CHAVE_AVISOS, JSON.stringify(l.slice(0, MAX_AVISOS))); }
@@ -216,7 +240,11 @@ var LembretesJean = (function () {
     for (var i = MAX_AVISOS; i < cartoes.length; i++) cartoes[i].remove();
   }
 
-  function avisar(e, teste) {
+  function avisar(e, teste, chave) {
+    // 18/12: o compromisso tambem vai para o Telegram (o servidor manda uma vez por chave).
+    if (!teste && op && chave) {
+      op.api('/telegram/aviso', { method: 'POST', body: JSON.stringify({ chave: 'agenda:' + chave, texto: '📅 **' + e.titulo + '** - ' + hora(e.inicio) + ' (' + quantoFalta(e.inicio) + ')' + (e.local ? ' · ' + e.local : '') }) }).catch(function () { /* sem Telegram: segue */ });
+    }
     aviso({
       tipo: 'agenda', rotulo: 'Lembrete da agenda', titulo: e.titulo, teste: !!teste,
       detalhe: hora(e.inicio) + ' · ' + quantoFalta(e.inicio) + (e.local ? ' · ' + e.local : ''),
@@ -325,6 +353,8 @@ var LembretesJean = (function () {
     },
     aviso: aviso,
     meus: function () { return meus; },
+    rotinas: function () { return rotinas; },
+    erroRotinas: function () { return erroRotinas; },
     conferidoEm: function () { return conferidoEm; },
     erroMeus: function () { return erroMeus; },
     atualizarMeus: buscarMeus,

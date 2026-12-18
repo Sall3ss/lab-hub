@@ -106,12 +106,33 @@ export async function desconectar(env) {
 
 export async function mudarLembretes(env, sim) { await gravar(env, 'telegram_lembretes', sim ? '1' : '0'); }
 
-// Uma tela da Jean deu o aviso do lembrete: vai tambem para o Telegram do dono.
-export async function lembreteNoTelegram(env, usuarioId, texto) {
-  if (!telegramConfigurado(env)) return;
+// Aviso para o Telegram do dono (lembrete, agenda, missao, rotina - 18/12). `chave` garante
+// UMA vez so (dois aparelhos abertos, ou o servidor e a tela, nao mandam em dobro).
+// propostas: cartoes pendentes (vao com os botoes Confirmar/Recusar).
+export async function avisoNoTelegram(env, usuarioId, chave, texto, propostas = []) {
+  if (!telegramConfigurado(env)) return false;
   const [chat, quer] = await Promise.all([ler(env, 'telegram_chat'), ler(env, 'telegram_lembretes')]);
-  if (!chat || chat.usuario_id !== usuarioId || quer === '0' || quer === 0) return;
-  await tg(env, 'sendMessage', { chat_id: chat.chat_id, text: '⏰ Lembrete: ' + texto });
+  if (!chat || chat.usuario_id !== usuarioId || quer === '0' || quer === 0) return false;
+  if (chave) {
+    const agora = new Date().toISOString();
+    const r = await db(env).run("INSERT INTO jean_config (chave, valor, atualizada_em) VALUES (?, '1', ?) ON CONFLICT(chave) DO NOTHING", 'tg_aviso:' + String(chave).slice(0, 200), agora);
+    if (!r.meta.changes) return false;
+    await db(env).run("DELETE FROM jean_config WHERE chave LIKE 'tg_aviso:%' AND atualizada_em < ?", new Date(Date.now() - 3 * 864e5).toISOString());
+  }
+  await enviarTexto(env, chat.chat_id, String(texto).slice(0, 3500));
+  for (const a of propostas) await enviarProposta(env, chat.chat_id, a);
+  return true;
+}
+
+// Uma tela da Jean deu o aviso do lembrete: vai tambem para o Telegram do dono.
+export async function lembreteNoTelegram(env, usuarioId, texto, id) {
+  return avisoNoTelegram(env, usuarioId, id ? 'lembrete:' + id : null, '⏰ **Lembrete:** ' + texto);
+}
+
+// Para quem chama de dentro de outro trabalho (missao, rotina): nunca derruba quem chamou.
+export async function avisoSemFalha(env, usuarioId, chave, texto, propostas) {
+  try { return await avisoNoTelegram(env, usuarioId, chave, texto, propostas); }
+  catch (e) { console.error('[jean/telegram] aviso', e && e.message); return false; }
 }
 
 // ------------------------------------------------------------------ webhook (sem sessao)

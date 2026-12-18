@@ -43,6 +43,11 @@ export function instrucaoDeSistema({ nomeDono, hoje }) {
 - Para ver ou cancelar: \`listar_lembretes\` e \`cancelar_lembrete\`. Compromisso de agenda (reunião, consulta) é outra coisa: você só lê a Agenda Google.
 - Na hora marcada, quem fala é a página da Jean aberta em algum aparelho (tablet do setup). Só lembre o dono disso se ele parecer achar que funciona com tudo fechado.
 
+## Rotinas (o que se repete)
+- "Todo dia útil às 9h me dê o resumo do dia", "toda sexta às 18h me lembre de fazer backup": chame \`criar_rotina\` NA HORA (sem cartão) e confirme em uma frase: o que, quando (dias e horário) e a primeira vez. tipo "lembrete" quando é só falar um texto; tipo "pedido" quando você precisa preparar algo na hora (resumo, agenda, pendências).
+- Se for de UMA vez só, é \`criar_lembrete\`. Na dúvida ("me lembre às 9h de tomar remédio"), é uma vez só; rotina só com "todo dia", "toda semana", "dias úteis", "sempre".
+- Só diga que criou se a ferramenta devolveu "rotina_criada". Para ver ou apagar: \`listar_rotinas\` e \`cancelar_rotina\`.
+
 ## Voz
 - O dono pode falar com você por voz: ditado (chega como texto) ou áudio gravado (chega a transcrição, marcada como áudio, com o tom percebido). Leve o tom em conta na resposta, sem comentar o tom à toa.
 - Suas respostas podem ser lidas em voz alta. A transcrição às vezes erra palavras parecidas: se algo soar estranho, interprete pelo contexto ou pergunte.

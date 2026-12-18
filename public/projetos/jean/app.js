@@ -1001,6 +1001,7 @@
     try {
       if (apagarPendente.tipo === 'missao-cancelar') await api('/missoes/' + apagarPendente.id + '/cancelar', { method: 'POST', body: '{}' });
       else if (apagarPendente.tipo === 'missao-excluir') await api('/missoes/' + apagarPendente.id, { method: 'DELETE' });
+      else if (apagarPendente.tipo === 'rotinas') { await api('/rotinas/' + apagarPendente.id, { method: 'DELETE' }); await LembretesJean.atualizarMeus(); }
       else if (apagarPendente.tipo === 'telegram') { await api('/telegram', { method: 'DELETE' }); tg.dados = null; }
       else await api(apagarPendente.tipo === 'agenda' ? '/agenda' : '/' + apagarPendente.tipo + '/' + apagarPendente.id, { method: 'DELETE' });
       j.close();
@@ -1207,6 +1208,7 @@
     ['gemini_voz', 'Voz da Jean (fala)'],
     ['gemini_transcricao', 'Áudio gravado (transcrição)'],
     ['gemini_missoes', 'Missões'],
+    ['gemini_rotinas', 'Rotinas'],
   ];
   var NOME_ESTADO = { planejando: 'planejando', andamento: 'em andamento', esperando: 'esperando o seu OK', erro: 'parada com erro' };
 
@@ -1345,6 +1347,7 @@
     b.disabled = true;
     try {
       var r = await api('/lembretes', { method: 'POST', body: JSON.stringify({ texto: texto, horario: h }) });
+      $('lem-texto').value = ''; $('lem-hora').value = '';
       await LembretesJean.atualizarMeus();
       if (r.ficou_para_amanha) alertaPainel('Esse horário já passou hoje: o lembrete ficou para amanhã.');
     } catch (e) { erroL.textContent = erroDeRede(e); erroL.hidden = false; b.disabled = false; }
@@ -1360,9 +1363,19 @@
     $('janela-confirmar').showModal();
   });
 
+  // 18/12: a aba se redesenha sozinha (lembretes novos, Telegram, escuta) e apagava o que a
+  // pessoa estava digitando nos formularios. Guarda e devolve os campos e o foco.
+  var CAMPOS_AGENDA = ['lem-texto', 'lem-hora', 'rot-texto', 'rot-hora', 'rot-pedido'];
   function desenharAgenda() {
+    var guardados = {}, foco = document.activeElement && document.activeElement.id;
+    CAMPOS_AGENDA.forEach(function (id) { var el = $(id); if (el) guardados[id] = el.type === 'checkbox' ? el.checked : el.value; });
+    desenharAgendaDeFato();
+    CAMPOS_AGENDA.forEach(function (id) { var el = $(id); if (el && id in guardados) { if (el.type === 'checkbox') el.checked = guardados[id]; else el.value = guardados[id]; } });
+    if (foco && CAMPOS_AGENDA.indexOf(foco) >= 0 && $(foco)) $(foco).focus();
+  }
+  function desenharAgendaDeFato() {
     var st = LembretesJean.estado(), erroAg = LembretesJean.erro();
-    var topo = secaoEscuta() + secaoLembretes() + secaoTelegram();
+    var topo = secaoEscuta() + secaoLembretes() + secaoRotinas() + secaoTelegram();
     if (!tg.dados && !tg.carregando && !tg.erro) carregarTelegram();
     if (!st) { corpoPainel.innerHTML = topo + (erroAg ? '<p class="erro">' + esc(erroAg) + '</p>' : '<p class="vazio-lateral">Carregando a agenda...</p>'); return; }
     if (!st.configurada) {
@@ -1420,6 +1433,73 @@
     if (ev.target.id === 'ag-atualizar') { ev.target.disabled = true; LembretesJean.atualizar(); }
   });
 
+  // ---------------------------------------------------------------- Rotinas (18/12)
+  // O que se repete. Cria pela conversa ("todo dia útil às 9h me dê o resumo do dia") ou aqui.
+  var DIAS_CURTOS = ['', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+  function diasTexto(d) { return d === '1234567' ? 'todo dia' : d === '12345' ? 'dias úteis' : d === '67' ? 'fim de semana' : d.split('').map(function (n) { return DIAS_CURTOS[Number(n)]; }).join(', '); }
+  var rotinaDias = '12345';
+  function secaoRotinas() {
+    if (embutido) return '';
+    var l = LembretesJean.rotinas(), ativas = l.filter(function (r) { return r.ativa; }).length;
+    var linhas = l.map(function (r) {
+      var prox = r.ativa && r.proxima_em ? 'próxima ' + (new Date(r.proxima_em).toDateString() === new Date().toDateString() ? 'hoje' : new Date(r.proxima_em).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit' })) + ' ' + LembretesJean.hora(r.proxima_em) : 'pausada';
+      return '<div class="linha' + (r.ativa ? '' : ' pausada') + '"><div class="linha-texto"><span class="etiqueta">' + esc(r.horario) + '</span> <strong>' + esc(r.titulo) + '</strong>' +
+        '<small class="ag-detalhe">' + esc(diasTexto(r.dias)) + ' · ' + (r.tipo === 'pedido' ? 'a Jean prepara (Gemini)' : 'só lembrar') + ' · ' + esc(prox) + '</small>' +
+        (r.tipo === 'pedido' || r.texto !== r.titulo ? '<small class="ag-detalhe">' + esc(r.texto) + '</small>' : '') + '</div>' +
+        '<button type="button" class="mini" data-rotina-ativa="' + r.id + '" data-valor="' + (r.ativa ? '0' : '1') + '">' + (r.ativa ? 'Pausar' : 'Retomar') + '</button>' +
+        '<button type="button" class="icone pequeno" data-apagar-rotina="' + r.id + '" aria-label="Apagar rotina">' + lixeira + '</button></div>';
+    }).join('');
+    var dias = [['12345', 'Dias úteis'], ['1234567', 'Todo dia'], ['67', 'Fim de semana']].map(function (d) {
+      return '<button type="button" class="mini' + (rotinaDias === d[0] ? ' ativo' : '') + '" data-rotina-dias="' + d[0] + '">' + d[1] + '</button>';
+    }).join('');
+    return '<section class="projeto" id="sec-rotinas"><div class="projeto-topo"><h3>Rotinas</h3><span class="fase">' + ativas + ' ativa' + (ativas === 1 ? '' : 's') + '</span></div>' +
+      '<p class="painel-dica">O que se repete. Peça na conversa: "todo dia útil às 9h me dê o resumo do dia" ou "toda sexta às 18h me lembre de fazer o backup". Na hora, ela fala no tablet e manda no Telegram.</p>' +
+      (LembretesJean.erroRotinas() ? '<p class="erro">' + esc(LembretesJean.erroRotinas()) + '</p>' : '') +
+      (l.length ? linhas : '<p class="painel-vazio">Nenhuma rotina ainda.</p>') +
+      '<form class="lembrete-novo" id="rotina-nova"><input type="text" id="rot-texto" maxlength="300" placeholder="Lembrar de... (ou o que a Jean prepara)" aria-label="O que a rotina faz">' +
+      '<input type="time" id="rot-hora" aria-label="Horário"></form>' +
+      '<div class="esc-niveis">' + dias + '</div>' +
+      '<div class="esc-niveis"><label class="chave"><input type="checkbox" id="rot-pedido"> <span>A Jean prepara na hora (usa o Gemini)</span></label></div>' +
+      '<div class="proposta-botoes" style="justify-content:flex-start"><button type="submit" form="rotina-nova" class="mini">Criar rotina</button></div>' +
+      '<p class="erro" id="rot-erro" hidden></p></section>';
+  }
+  corpoPainel.addEventListener('submit', async function (ev) {
+    if (ev.target.id !== 'rotina-nova') return;
+    ev.preventDefault();
+    var texto = $('rot-texto').value.trim(), h = $('rot-hora').value, er = $('rot-erro');
+    er.hidden = true;
+    if (!texto || !h) { er.textContent = 'Escreva o que a rotina faz e o horário.'; er.hidden = false; return; }
+    try {
+      await api('/rotinas', { method: 'POST', body: JSON.stringify({ texto: texto, horario: h, dias: rotinaDias, tipo: $('rot-pedido').checked ? 'pedido' : 'lembrete' }) });
+      $('rot-texto').value = ''; $('rot-hora').value = ''; $('rot-pedido').checked = false;
+      await LembretesJean.atualizarMeus();
+      desenharAgenda();
+    } catch (e) { er.textContent = erroDeRede(e); er.hidden = false; }
+  });
+  corpoPainel.addEventListener('click', async function (ev) {
+    var d = ev.target.closest('[data-rotina-dias]');
+    if (d) {
+      rotinaDias = d.dataset.rotinaDias;
+      document.querySelectorAll('[data-rotina-dias]').forEach(function (b) { b.classList.toggle('ativo', b === d); });
+      return;
+    }
+    var a = ev.target.closest('[data-rotina-ativa]');
+    if (a) {
+      a.disabled = true;
+      try { await api('/rotinas/' + a.dataset.rotinaAtiva, { method: 'PATCH', body: JSON.stringify({ ativa: a.dataset.valor === '1' }) }); await LembretesJean.atualizarMeus(); desenharAgenda(); }
+      catch (e) { a.disabled = false; alertaPainel(erroDeRede(e)); }
+      return;
+    }
+    var x = ev.target.closest('[data-apagar-rotina]');
+    if (!x) return;
+    apagarPendente = { tipo: 'rotinas', id: x.dataset.apagarRotina };
+    $('confirmar-titulo').textContent = 'Apagar a rotina?';
+    $('confirmar-texto').textContent = '"' + x.closest('.linha').querySelector('strong').textContent + '" deixa de acontecer. Dá para criar de novo depois.';
+    $('confirmar-sim').textContent = 'Apagar rotina';
+    mostrarErro($('janela-confirmar'), '');
+    $('janela-confirmar').showModal();
+  });
+
   // ---------------------------------------------------------------- Telegram (17/12)
   // O bot e do dono (segredo TELEGRAM_BOT_TOKEN). Aqui: ligar com codigo de uso unico,
   // lembretes tambem no Telegram, desligar. Servidor: projetos/jean/telegram.js.
@@ -1446,8 +1526,8 @@
     if (d.erro) h += '<p class="erro">' + esc(d.erro) + '</p>';
     if (d.pareado && d.ligado) {
       h += '<p class="painel-dica">Fale com a Jean por ' + bot + ', por texto ou áudio, de qualquer lugar (não precisa de tela aberta). Ligado à conversa de ' + esc(d.pareado.nome) + ' desde ' + esc(data(d.pareado.desde)) + '.</p>' +
-        '<label class="chave"><input type="checkbox" id="tg-lembretes"' + (d.avisar_lembretes ? ' checked' : '') + '> <span>Mandar os lembretes também no Telegram</span></label>' +
-        '<p class="ag-detalhe">O lembrete vai para o Telegram quando uma tela da Jean der o aviso (ex.: o tablet do setup).</p>' +
+        '<label class="chave"><input type="checkbox" id="tg-lembretes"' + (d.avisar_lembretes ? ' checked' : '') + '> <span>Mandar os avisos também no Telegram</span></label>' +
+        '<p class="ag-detalhe">Lembretes, rotinas e compromissos da agenda vão quando uma tela da Jean der o aviso (ex.: o tablet do setup). Missões que esperam o seu OK vão com os botões, para confirmar de onde estiver.</p>' +
         (d.erro_recente ? '<p class="erro">Último erro do Telegram (24 h): ' + esc(d.erro_recente) + '</p>' : '') +
         '<div class="proposta-botoes" style="justify-content:flex-start"><button type="button" class="link perigo" data-tg-desligar>Desligar o Telegram</button></div>';
     } else if (d.codigo) {

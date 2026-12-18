@@ -21,6 +21,7 @@ import { responder, ErroMotor } from './motor.js';
 import { instrucaoDeSistema } from './personalidade.js';
 import { contextoParaJean, projetoPorSlug } from './contexto.js';
 import { declaracoes, executar, publica, PROPOSTAS } from './ferramentas.js';
+import { avisoSemFalha } from './telegram.js';
 
 export const MAX_ETAPAS = 6;
 const TETO_PADRAO = 120;
@@ -235,6 +236,7 @@ async function avancarMissao(env, u, m, origem) {
       new Date(Date.now() + espera).toISOString(), agora(), m.id,
     );
     await registrarEvento(env, 'erro', 'missao', `"${m.titulo}": ${msg}${desiste ? ' (parou depois de 3 tentativas)' : ''}`, m.id);
+    if (desiste) await avisoSemFalha(env, m.usuario_id, `missao:${m.id}:erro:${tentativas}`, `⚠️ **Missão "${m.titulo}" parou:** ${msg}\n\nDá para retomar no Pulso › Missões.`);
     return { trabalhou: false, motivo: msg };
   } finally {
     await db(env).run('UPDATE jean_missoes SET trabalhando_ate = NULL WHERE id = ?', m.id);
@@ -323,6 +325,8 @@ Depois escreva o resultado desta etapa (o que fez e o que descobriu).`;
     await db(env).run("UPDATE jean_missao_etapas SET estado = 'esperando', resultado = ?, acoes = ? WHERE id = ?", resultado, JSON.stringify(r.acoes.map((a) => a.id)), proxima.id);
     await db(env).run("UPDATE jean_missoes SET estado = 'esperando', atualizada_em = ? WHERE id = ?", t, m.id);
     await registrarEvento(env, 'info', 'missao', `"${m.titulo}" espera o seu OK em ${r.acoes.length} cartão(ões).`, m.id);
+    // 18/12: tambem no Telegram, com os botoes (o dono confirma de onde estiver).
+    await avisoSemFalha(env, m.usuario_id, `missao:${m.id}:etapa:${proxima.id}`, `⏸ **Missão "${m.titulo}"** espera o seu OK:\n\n${corta(resultado, 1500)}`, r.acoes);
   } else {
     await db(env).run("UPDATE jean_missao_etapas SET estado = 'feita', resultado = ?, feita_em = ? WHERE id = ?", resultado, t, proxima.id);
     await db(env).run('UPDATE jean_missoes SET proxima_em = ?, atualizada_em = ? WHERE id = ?', t, t, m.id);
@@ -343,6 +347,7 @@ Escreva o RESULTADO FINAL para o dono: comece pela resposta ao objetivo; depois 
   await db(env).run("UPDATE jean_missoes SET estado = 'concluida', resultado = ?, concluida_em = ?, atualizada_em = ? WHERE id = ?",
     corta(r.resposta || 'Missão concluída.', 8000), t, t, m.id);
   await registrarEvento(env, 'info', 'missao', `Missão concluída: ${m.titulo}`, m.id);
+  await avisoSemFalha(env, m.usuario_id, `missao:${m.id}:concluida`, `✅ **Missão concluída: ${m.titulo}**\n\n${corta(r.resposta || '', 3000)}`);
   return r.gastos;
 }
 

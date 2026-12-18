@@ -13,6 +13,7 @@ import { projetoPorSlug, todosOsProjetos, dadosDoPainel } from './contexto.js';
 import { agendaParaJean } from './agenda.js';
 import { criarMissao, aoDecidirAcaoDaMissao } from './missoes.js';
 import { calcularQuando, quandoEmTexto, criarLembrete, listarLembretes, cancelarLembrete } from './lembretes.js';
+import { criarRotina, listarRotinas, excluirRotina, rotinaEmTexto } from './rotinas.js';
 
 const FASES = ['beta', 'pronto', 'migrado'];
 const TIPOS_MEMORIA = ['fato', 'preferencia', 'decisao', 'regra'];
@@ -41,6 +42,12 @@ export function declaracoes({ emMissao } = {}) {
       parameters: { type: 'object', properties: {} } },
     { name: 'cancelar_lembrete', description: 'Cancela NA HORA um lembrete simples ativo (pelo número que listar_lembretes ou criar_lembrete devolveu). Use quando o dono pedir para cancelar/esquecer um lembrete.',
       parameters: { type: 'object', properties: { lembrete_id: { type: 'integer', description: 'Número do lembrete' } }, required: ['lembrete_id'] } },
+    { name: 'criar_rotina', description: 'Cria NA HORA uma ROTINA, algo que se REPETE (18/12): "todo dia útil às 9h me dê o resumo do dia", "toda sexta às 18h me lembre de fazer backup", "todo dia às 22h me lembre de tomar o remédio". Sem cartão: o dono pediu. tipo "lembrete" = só fala o texto na hora (não gasta Gemini); tipo "pedido" = na hora você prepara a resposta usando as consultas (resumo, agenda, pendências...). Para algo de UMA vez só, use criar_lembrete.',
+      parameters: { type: 'object', properties: { titulo: txt('Nome curto (ex.: "Resumo do dia", "Backup")'), tipo: { type: 'string', enum: ['lembrete', 'pedido'], description: 'lembrete (texto fixo) ou pedido (você prepara na hora)' }, texto: txt('lembrete: o que falar, no infinitivo ("fazer o backup"); pedido: o que preparar ("resumo dos lembretes de hoje, agenda e missões em andamento")'), horario: txt('HH:MM, horário de Brasília'), dias: txt('todos, uteis, fim_de_semana, ou dias como "seg,qua,sex"') }, required: ['tipo', 'texto', 'horario'] } },
+    { name: 'listar_rotinas', description: 'Lista as rotinas (o que se repete), com número, horário, dias e se está ativa.',
+      parameters: { type: 'object', properties: {} } },
+    { name: 'cancelar_rotina', description: 'Apaga NA HORA uma rotina (pelo número de listar_rotinas). Use quando o dono pedir para cancelar/parar uma rotina.',
+      parameters: { type: 'object', properties: { rotina_id: { type: 'integer', description: 'Número da rotina' } }, required: ['rotina_id'] } },
     { name: 'criar_nota', description: 'PROPÕE uma anotação num projeto. Só é gravada se o dono confirmar no cartão.',
       parameters: { type: 'object', properties: { projeto, texto: txt('Texto da nota, claro e autossuficiente') }, required: ['projeto', 'texto'] } },
     { name: 'criar_tarefa', description: 'PROPÕE uma tarefa (pendência) num projeto. Só é criada se o dono confirmar no cartão.',
@@ -58,10 +65,12 @@ export function declaracoes({ emMissao } = {}) {
   ];
 }
 
-const CONSULTAS = new Set(['ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes']);
+const CONSULTAS = new Set(['ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes', 'listar_rotinas']);
+// Rotina do tipo "pedido" roda sozinha: so consulta, nunca grava nem propoe (18/12).
+export function declaracoesDeConsulta() { return declaracoes({ emMissao: true }).filter((d) => CONSULTAS.has(d.name)); }
 // Lembrete simples: o dono pediu e desfaz quando quiser, entao grava direto (17/12).
-const DIRETAS = new Set(['criar_lembrete', 'cancelar_lembrete']);
-export const FERRAMENTAS_DE_LEMBRETE = ['criar_lembrete', 'cancelar_lembrete'];
+const DIRETAS = new Set(['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina']);
+export const FERRAMENTAS_DE_LEMBRETE = ['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina'];
 export const PROPOSTAS = ['criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao'];
 const corta = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + ' [...]' : s; };
 const limpo = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
@@ -106,6 +115,18 @@ async function direta(env, u, conversaId, nome, a) {
       lembrete_para_o_dono: 'A página da Jean precisa estar aberta em algum aparelho para falar na hora.',
     };
   }
+  if (nome === 'criar_rotina') {
+    const r = await criarRotina(env, u, { titulo: a.titulo, tipo: a.tipo, texto: a.texto, horario: a.horario, dias: a.dias, conversaId });
+    if (r.erro) return { erro: r.erro };
+    return {
+      situacao: 'rotina_criada', rotina_id: r.id, titulo: r.titulo, tipo: r.tipo, quando: rotinaEmTexto(r), primeira_vez: quandoEmTexto(r.proxima_em),
+      lembrete_para_o_dono: 'Dispara com a página da Jean aberta (o tablet do setup) e vai também para o Telegram, se ligado. Dá para pausar ou apagar no Pulso › Agenda.',
+    };
+  }
+  if (nome === 'cancelar_rotina') {
+    const r = await excluirRotina(env, u, a.rotina_id);
+    return r ? { situacao: 'rotina_apagada', rotina_id: r.id, titulo: r.titulo } : { erro: 'rotina não encontrada' };
+  }
   if (nome === 'cancelar_lembrete') {
     const ok = await cancelarLembrete(env, u, a.lembrete_id);
     return ok ? { situacao: 'lembrete_cancelado', lembrete_id: Number(a.lembrete_id) } : { erro: 'lembrete não encontrado ou já avisado/cancelado' };
@@ -114,6 +135,10 @@ async function direta(env, u, conversaId, nome, a) {
 }
 
 async function consultar(env, u, nome, args) {
+  if (nome === 'listar_rotinas') {
+    const l = await listarRotinas(env, u);
+    return { rotinas: l.map((x) => ({ numero: x.id, titulo: x.titulo, tipo: x.tipo, faz: x.texto, quando: rotinaEmTexto(x), ativa: !!x.ativa, proxima: x.ativa && x.proxima_em ? quandoEmTexto(x.proxima_em) : null })) };
+  }
   if (nome === 'listar_lembretes') {
     const l = await listarLembretes(env, u);
     return { lembretes: l.map((x) => ({ numero: x.id, texto: x.texto, quando: quandoEmTexto(x.quando), estado: x.estado })) };

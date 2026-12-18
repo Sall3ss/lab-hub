@@ -110,7 +110,11 @@ function semRepeticao(t) {
 }
 
 /** Devolve { texto, horario?, data?, em_minutos?, tarde? } ou null (nao e pedido simples). */
+const REPETE = /(^|[^\p{L}])(tod[oa]s?\s+(os\s+|as\s+|o\s+|a\s+)?(dias?|semanas?|manhãs?|manhas?|noites?|tardes?|segundas?|terças?|tercas?|quartas?|quintas?|sextas?|sábados?|sabados?|domingos?)|diariamente|semanalmente|dias? úte?is|dias? uteis|fins? de semana|sempre\s+(às|as|que)|de segunda a sexta)(?![\p{L}])/iu;
+
 export function entenderPedidoDeLembrete(original) {
+  // 18/12: o que se REPETE ("todo dia às 9h me lembre...") e rotina: fica com a Jean (criar_rotina).
+  if (REPETE.test(String(original || ''))) return null;
   let t = semRepeticao(String(original || '').replace(/\s+/g, ' ').trim());
   t = t.replace(/^(ei,?\s+|ok,?\s+)?(jean|djin|gin|jin)\b[,.!]?\s*/i, '');
   const gatilho = t.match(/^(por favor,?\s+)?(me\s+)?(lembr(?:e|a|ar)|avis(?:e|a|ar))(\s*-?\s*me)?\b\s*/i);

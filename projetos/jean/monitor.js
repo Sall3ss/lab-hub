@@ -12,7 +12,7 @@ import { db } from '../../lib/db.js';
 import { diaBR, lerConfig } from './missoes.js';
 
 const FUSO_MS = 3 * 3600e3;
-export const CHAVES_GEMINI = ['gemini_conversa', 'gemini_voz', 'gemini_transcricao', 'gemini_missoes'];
+export const CHAVES_GEMINI = ['gemini_conversa', 'gemini_voz', 'gemini_transcricao', 'gemini_missoes', 'gemini_rotinas'];
 
 function inicioDoDiaBR() {
   const d = new Date(Date.now() - FUSO_MS);

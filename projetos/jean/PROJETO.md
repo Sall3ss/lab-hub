@@ -534,11 +534,35 @@ Telegram → palavra de chamada "Jean" no tablet.
     "Jean" 4 vezes; a palavra em que vira 2+ vezes passa a contar como nome NESTE aparelho,
     menos palavras curtas comuns demais) e "Ouvindo agora: ..." ao vivo na Agenda, para o
     dono ver o que o ouvido entende. Sem gravação da voz do dono aqui: a confirmação é dele.
+- **18/12: B - avisos no Telegram** (dono: "pode seguir com A e B"). Além do lembrete: missão
+  esperando o OK (com os cartões e botões Confirmar/Recusar; confirmar pelo Telegram faz a
+  missão seguir), missão concluída (com o resultado), missão parada por erro e compromisso da
+  Agenda (a tela manda `POST /telegram/aviso`). Cada aviso vai uma vez só (`tg_aviso:<chave>`
+  em jean_config, 3 dias). A chave do Pulso virou "Mandar os avisos também no Telegram".
+- **18/12: A - Rotinas** (`rotinas.js`, migration 0049 `jean_rotinas`). O que se repete:
+  "todo dia útil às 9h me dê o resumo do dia" (tipo pedido: a Jean prepara na hora só com
+  ferramentas de CONSULTA, nunca grava; conta `gemini_rotinas` no Monitor) e "toda sexta às
+  18h me lembre de fazer backup" (tipo lembrete: fala o texto, sem Gemini). Dias: todo dia,
+  dias úteis, fim de semana ou dias escolhidos. Ferramentas diretas `criar_rotina`,
+  `cancelar_rotina` e consulta `listar_rotinas`; pedido com "todo dia/toda sexta/dias úteis"
+  não vira lembrete de uma vez (vai para a Jean). Dispara pela tela aberta (POST
+  `/rotinas/:id/disparar`: só o primeiro aparelho; já marca a próxima; atrasada 3 h+ pula sem
+  falar velho) e manda no Telegram. Pulso › Agenda › Rotinas: lista, pausar/retomar, apagar
+  (confirma), criar (texto, horário, dias, "a Jean prepara"). `rotinasVencidas` fica pronta
+  para o despertador.
+  - Corrigido junto: a aba Agenda se redesenha sozinha e APAGAVA o que se digitava nos
+    formulários (lembrete e rotina); agora guarda e devolve os campos e o foco.
+  - Testado aqui: criar (tela e API), horário inválido, disparo uma vez com dois aparelhos ao
+    mesmo tempo, próxima marcada, "pedido" preparado, Telegram recebendo rotina, agenda (uma
+    vez por chave) e missão (esperando com botões → confirmar pelo Telegram → concluída);
+    aviso da rotina na tela do celular (390). Achado e corrigido no teste: disparava até 60 s
+    antes da hora (folga de relógio grande demais; agora 15 s).
 
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer
   se atende/dispara à toa. Telegram no ar (17/12), falta o dono ligar em Pulso › Agenda.
-  Próximo: rotinas (4) ou comandar os projetos (8); despertador por último (dono, 17/12).
+  Rotinas e avisos no Telegram no ar (18/12). Próximo: decidir a C (comandar os projetos)
+  depois da análise de segurança do Lab Hub; despertador por último (dono, 17/12).
 - Agenda Google: falta o dono conectar (Pulso › Agenda) e o primeiro lembrete real.
 - Pendente: botão da Jean no Cyberidle (dono pediu para não mexer agora).

@@ -32,9 +32,15 @@
 //   POST   /lembretes/:id/avisar   a tela pega o lembrete para falar (so o primeiro aparelho)
 //   DELETE /lembretes/:id          cancela
 //   POST   /chamada?seguinte       Modo escuta (17/12): confere se o nome foi dito e devolve o pedido
+//   GET    /rotinas                rotinas (18/12, rotinas.js)
+//   POST   /rotinas                { titulo?, tipo, texto, horario, dias } (Pulso)
+//   PATCH  /rotinas/:id            { ativa } pausar / retomar
+//   DELETE /rotinas/:id            apaga
+//   POST   /rotinas/:id/disparar   a tela pega a vez na hora (so o primeiro aparelho)
 //   GET    /telegram               situacao do bot (17/12, telegram.js)
 //   POST   /telegram/conectar      liga o webhook e gera o codigo de uso unico (15 min)
-//   PATCH  /telegram               { avisar_lembretes }
+//   PATCH  /telegram               { avisar_lembretes } (todos os avisos: lembrete, agenda, missao, rotina)
+//   POST   /telegram/aviso         { chave, texto } aviso que a tela deu (agenda), uma vez por chave
 //   DELETE /telegram               desliga o bot e esquece a conversa do dono
 //   POST   /maquina/telegram       o Telegram chama aqui (sem sessao; senha no cabecalho)
 //
@@ -54,6 +60,7 @@ import { somarUso, registrarEvento } from './missoes.js';
 import { criarMissao, listarMissoes, avancarDoUsuario, cancelarMissao, retomarMissao, excluirMissao, missoesParaContexto } from './missoes.js';
 import { calcularQuando, criarLembrete, listarLembretes, cancelarLembrete, pegarParaAvisar, entenderPedidoDeLembrete, quandoEmTexto } from './lembretes.js';
 import * as Telegram from './telegram.js';
+import { listarRotinas, criarRotina, pausarRotina, excluirRotina, dispararRotina } from './rotinas.js';
 import { agendaConfigurada, urlParaConectar, voltaDoGoogle, estadoDaAgenda, desconectar, eventosDaAgenda, ErroAgenda } from './agenda.js';
 
 const MAX_TEXTO = 20000;         // caracteres por mensagem
@@ -146,6 +153,7 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
     return json({ ok: true, ...r });
   }
 
+  if (rota === 'rotinas') return await rotasRotinas({ request, env, data, u, id, sub, metodo, json });
   if (rota === 'telegram') return await rotasTelegram({ request, env, data, u, id, metodo, json });
   if (rota === 'lembretes') return await rotasLembretes({ request, env, data, u, id, sub, metodo, json, waitUntil });
   if (rota === 'missoes') return await rotasMissoes({ request, env, data, u, id, sub, metodo, json });
@@ -297,6 +305,33 @@ async function chamadaPeloNome({ request, env, json }) {
   return json({ texto, pedido: pedido.slice(0, MAX_TEXTO), so_nome: !pedido.replace(/[\p{P}\s]/gu, '') });
 }
 
+// ------------------------------------------------------------------ Rotinas (18/12)
+async function rotasRotinas({ request, env, data, u, id, sub, metodo, json }) {
+  if (!id && metodo === 'GET') return json({ rotinas: await listarRotinas(env, u) });
+  if (!id && metodo === 'POST') {
+    const corpo = await request.json().catch(() => ({}));
+    const r = await criarRotina(env, u, corpo);
+    if (r.erro) return json({ erro: r.erro }, 400);
+    await auditar(env, { quem: u.email, acao: 'rotina-criar', entidade: 'jean_rotinas', entidade_id: r.id, depois: r, ip: data.ip });
+    return json({ ok: true, rotina: r }, 201);
+  }
+  if (id && sub === 'disparar' && metodo === 'POST') return json(await dispararRotina(env, u, id, nomeBonito(u.nome)));
+  if (id && !sub && metodo === 'PATCH') {
+    const corpo = await request.json().catch(() => ({}));
+    const r = await pausarRotina(env, u, id, !!corpo.ativa);
+    if (!r) return json({ erro: 'rotina não encontrada' }, 404);
+    await auditar(env, { quem: u.email, acao: corpo.ativa ? 'rotina-retomar' : 'rotina-pausar', entidade: 'jean_rotinas', entidade_id: r.id, ip: data.ip });
+    return json({ ok: true, rotina: r });
+  }
+  if (id && !sub && metodo === 'DELETE') {
+    const r = await excluirRotina(env, u, id);
+    if (!r) return json({ erro: 'rotina não encontrada' }, 404);
+    await auditar(env, { quem: u.email, acao: 'excluir', entidade: 'jean_rotinas', entidade_id: r.id, antes: r, ip: data.ip });
+    return json({ ok: true });
+  }
+  return json({ erro: 'rota nao encontrada' }, 404);
+}
+
 // ------------------------------------------------------------------ Telegram (17/12)
 // Rotas de maquina: o Telegram chama sem sessao (a porta unica so encaminha; quem confere a
 // senha e telegram.js).
@@ -323,6 +358,13 @@ async function rotasTelegram({ request, env, data, u, id, metodo, json }) {
       await Telegram.mudarLembretes(env, !!corpo.avisar_lembretes);
       await auditar(env, { quem: u.email, acao: 'jean-telegram-lembretes', entidade: 'jean_config', depois: { avisar_lembretes: !!corpo.avisar_lembretes }, ip: data.ip });
       return json(await Telegram.situacao(env));
+    }
+    // A tela deu um aviso (agenda) e manda tambem para o Telegram (18/12). Uma vez por chave.
+    if (id === 'aviso' && metodo === 'POST') {
+      const corpo = await request.json().catch(() => ({}));
+      const chave = String(corpo.chave || '').slice(0, 200), texto = String(corpo.texto || '').trim().slice(0, 1000);
+      if (!chave || !texto) return json({ erro: 'chave e texto são obrigatórios' }, 400);
+      return json({ enviado: await Telegram.avisoNoTelegram(env, u.id, 'tela:' + chave, texto) });
     }
     if (!id && metodo === 'DELETE') {
       await Telegram.desconectar(env);
@@ -613,7 +655,7 @@ async function rotasLembretes({ request, env, data, u, id, sub, metodo, json, wa
     // 17/12: o aviso tambem vai para o Telegram do dono (se ligado), para quem saiu de perto.
     if (ok && Telegram.telegramConfigurado(env)) {
       const l = await db(env).first('SELECT texto FROM jean_lembretes WHERE id = ?', Number(id));
-      const envio = Telegram.lembreteNoTelegram(env, u.id, l ? l.texto : 'lembrete').catch((e) => anotarErro(env, 'telegram', 'Lembrete no Telegram: ' + e.message, e));
+      const envio = Telegram.lembreteNoTelegram(env, u.id, l ? l.texto : 'lembrete', Number(id)).catch((e) => anotarErro(env, 'telegram', 'Lembrete no Telegram: ' + e.message, e));
       if (waitUntil) waitUntil(envio); else await envio;
     }
     return json({ ok });
