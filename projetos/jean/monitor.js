@@ -39,8 +39,10 @@ export async function dadosDoMonitor(env, u) {
   const proximo = await db(env).first("SELECT texto, quando FROM jean_lembretes WHERE usuario_id = ? AND estado = 'ativo' ORDER BY quando LIMIT 1", u.id);
   const eventos = await db(env).all('SELECT quando, tipo, origem, texto, missao_id FROM jean_eventos ORDER BY quando DESC LIMIT 30');
   const desp = await db(env).first("SELECT valor FROM jean_config WHERE chave = 'despertador_ultima'");
-  let despertador = null;
+  let despertador = null, relogio = null;
   try { despertador = desp ? JSON.parse(desp.valor) : null; } catch { /* nada */ }
+  const rel = await db(env).first("SELECT valor FROM jean_config WHERE chave = 'despertador_worker'");
+  try { relogio = rel ? JSON.parse(rel.valor) : null; } catch { /* nada */ }
   return {
     agora: new Date().toISOString(),
     hoje, uso_hoje: porDia[hoje] || {},
@@ -49,7 +51,8 @@ export async function dadosDoMonitor(env, u) {
     missoes: { por_estado: Object.fromEntries(estados.map((e) => [e.estado, e.n])), ativas, concluidas_hoje: concluidasHoje.n },
     lembretes: { ativos: lembretes.n, proximo },
     eventos,
-    despertador, // { quando, fez } - preenchido pelo despertador (proxima etapa)
+    despertador, // { quando, fez } - a batida que chegou (despertador.js)
+    relogio,     // { quando, ok, erro } - o Worker anotando que acordou (19/12)
   };
 }
 

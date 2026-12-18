@@ -29,7 +29,21 @@ async function bater(env) {
   console.log('[jean/despertador]', texto.slice(0, 300));
 }
 
+// 19/12: o relogio anota no D1 cada vez que acorda (e o erro, se a chamada falhar). Assim o
+// Monitor mostra se ele esta instalado e por que a batida nao chegou, sem precisar abrir o
+// painel da Cloudflare.
+async function anotar(env, ok, erro) {
+  const agora = new Date().toISOString();
+  await env.DB.prepare("INSERT INTO jean_config (chave, valor, atualizada_em) VALUES ('despertador_worker', ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizada_em = excluded.atualizada_em")
+    .bind(JSON.stringify({ quando: agora, ok, erro: erro ? String(erro).slice(0, 300) : null }), agora).run();
+}
+
+async function acordar(env) {
+  try { await bater(env); await anotar(env, true, null); }
+  catch (e) { console.error('[jean/despertador]', e && e.message); await anotar(env, false, (e && e.message) || String(e)).catch(() => {}); }
+}
+
 export default {
-  async scheduled(_evento, env, ctx) { ctx.waitUntil(bater(env)); },
+  async scheduled(_evento, env, ctx) { ctx.waitUntil(acordar(env)); },
   async fetch() { return new Response('Despertador da Jean (sem pagina).', { status: 404 }); },
 };

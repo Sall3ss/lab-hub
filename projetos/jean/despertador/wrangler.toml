@@ -4,6 +4,9 @@
 name = "lab-hub-despertador"
 main = "worker.js"
 compatibility_date = "2025-09-23"
+# Worker chamando um site da MESMA conta (lab-hub-9uh.pages.dev): sem esta opcao a Cloudflare
+# pode barrar a chamada (erro 1042). Com ela, a chamada sai como se viesse da internet.
+compatibility_flags = ["global_fetch_strictly_public"]
 workers_dev = false
 
 [triggers]

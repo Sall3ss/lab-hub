@@ -30,7 +30,15 @@ async function senhaCerta(env, request) {
   return dif === 0;
 }
 
-export async function rotaDespertador({ request, env, json }) {
+export async function rotaDespertador({ request, env, json, metodo }) {
+  // 19/12: so HORARIOS (nenhum dado do dono), para conferir de fora se o relogio esta
+  // instalado e batendo, sem login: quando o Worker acordou e quando a batida chegou aqui.
+  if (metodo === 'GET') {
+    const l = await db(env).all("SELECT chave, valor FROM jean_config WHERE chave IN ('despertador_worker', 'despertador_ultima')");
+    const v = Object.fromEntries(l.map((x) => { try { return [x.chave, JSON.parse(x.valor)]; } catch { return [x.chave, null]; } }));
+    const w = v.despertador_worker, b = v.despertador_ultima;
+    return json({ relogio_acordou: w ? w.quando : null, relogio_ok: w ? !!w.ok : null, batida_chegou: b ? b.quando : null, agora: new Date().toISOString() });
+  }
   if (!(await senhaCerta(env, request))) return json({ erro: 'nao autorizado' }, 401);
   return json(await acordar(env));
 }

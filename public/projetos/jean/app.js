@@ -1281,6 +1281,8 @@
       (d ? '<div class="mon-linha"><span>Despertador: última batida</span><strong>' + data(d.quando) + ' ' + horaDe(d.quando) + '</strong></div><p class="ag-detalhe mon-sub">' + esc(d.fez || '') + '</p>' +
           (Date.now() - new Date(d.quando).getTime() > 10 * 60000 ? '<p class="erro">O despertador parou de bater há mais de 10 minutos. Com a página fechada, lembretes, rotinas e missões ficam esperando.</p>' : '')
         : '<p class="erro">O despertador ainda não bateu nenhuma vez. Ele é instalado pela publicação do hub; enquanto isso, lembretes, rotinas e missões só andam com esta página aberta.</p>') +
+      (m.relogio && !m.relogio.ok ? '<p class="erro">O relógio acordou às ' + horaDe(m.relogio.quando) + ', mas não conseguiu chamar a Jean: ' + esc(m.relogio.erro || 'erro') + '</p>' : '') +
+      (!d && !m.relogio ? '<p class="ag-detalhe mon-sub">O relógio da Cloudflare nunca acordou: ele não foi instalado pela publicação (veja a permissão do token na ficha da Jean).</p>' : '') +
       '<p class="painel-dica">O despertador acorda a Jean a cada minuto, mesmo com o tablet desligado: lembretes e rotinas vão para o Telegram e, com a chave acima ligada, as missões avançam uma etapa por vez.</p>' +
       '</section>' +
 

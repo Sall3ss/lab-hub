@@ -44,6 +44,7 @@
 //   DELETE /telegram               desliga o bot e esquece a conversa do dono
 //   POST   /maquina/telegram       o Telegram chama aqui (sem sessao; senha no cabecalho)
 //   POST   /maquina/despertador    o Worker com cron bate a cada minuto (19/12, despertador.js)
+//   GET    /maquina/despertador    so horarios: o relogio acordou? a batida chegou? (sem login)
 //
 // A conversa so nasce no banco quando a primeira mensagem e enviada: "Nova conversa" na
 // tela nao grava nada (fundamento: nao gravar sem intencao).
@@ -363,7 +364,7 @@ export async function maquina({ request, env, partes, metodo, json }) {
       transcrever: (e, bytes, mime) => transcrever(e, bytes, mime, ['Jean', 'Lab Hub', 'Pulso', ...todosOsProjetos().map((p) => p.titulo)]),
     });
   }
-  if (partes[0] === 'despertador' && metodo === 'POST') return rotaDespertador({ request, env, json });
+  if (partes[0] === 'despertador' && (metodo === 'POST' || metodo === 'GET')) return rotaDespertador({ request, env, json, metodo });
   return json({ erro: 'rota nao encontrada' }, 404);
 }
 

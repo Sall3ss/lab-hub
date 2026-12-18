@@ -646,6 +646,12 @@ Telegram → palavra de chamada "Jean" no tablet.
   - Publicado pelo deploy (passo "Despertador da Jean", depois do Pages). O token
     `CLOUDFLARE_API_TOKEN` precisa da permissão **Workers Scripts: Edit**; sem ela o passo
     falha sem derrubar o hub, e o Monitor mostra que o despertador nunca bateu.
+  - **19/12, primeiro uso real:** lembrete das 17:05 com o painel fechado não chegou no
+    Telegram. Daqui não dá para ver o painel da Cloudflare, então o relógio passou a anotar no
+    D1 cada vez que acorda (`despertador_worker`: hora, ok, erro), o Monitor mostra o erro, e
+    `GET /api/p/jean/maquina/despertador` responde só horários (relógio acordou? batida
+    chegou?) para conferir sem login. Entrou também `global_fetch_strictly_public` no Worker
+    (Worker chamando site da mesma conta pode ser barrado pela Cloudflare, erro 1042).
   - Custo: 1.440 batidas por dia, dentro do grátis (Workers 100 mil por dia, D1 com folga:
     consultas por índice, migration 0050).
   - Fora desta etapa: aviso da Agenda Google com a página fechada (a agenda ainda não está
