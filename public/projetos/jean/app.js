@@ -1590,6 +1590,7 @@
         '<p class="painel-dica">Se ela não atende quando você chama, suba para Alta. Se atende sem ninguém chamar, desça para Baixa.</p>' +
         '<p class="ag-detalhe" id="esc-ouvi">' + esc(ouviTexto(x)) + '</p>' +
         '<div class="esc-diag" id="esc-diag">' + diagEscutaHtml(x) + '</div>' +
+        '<div class="esc-testes" id="esc-testes">' + testesEscutaHtml(x) + '</div>' +
         '<div class="esc-ensino" id="esc-ensino">' + ensinoHtml(x) + '</div>' : '') +
       '</section>';
   }
@@ -1630,6 +1631,35 @@
     return '<div class="esc-medidor" title="Volume do microfone; o traço é a partir de onde conta como voz"><span class="esc-vol" style="width:' + vol + '%"></span><span class="esc-lim" style="left:' + lim + '%"></span></div>' +
       linhas.map(function (l) { return '<p class="ag-detalhe">' + esc(l) + '</p>'; }).join('');
   }
+  // 19/12: dois testes que separam "o motor não funciona neste aparelho" de "o microfone não
+  // chega direito" (escuta.js), e o diagnóstico inteiro para copiar e colar para o Claude.
+  function testesEscutaHtml(x) {
+    var d = x.diag || {}, a = d.autoteste, g = d.gravacaoTeste, h = '';
+    if (d.motorMudo) h += '<p class="erro">O ouvido recebeu ' + d.frases + ' frases e não respondeu nenhuma vez. Toque em "Testar o ouvido".</p>';
+    h += '<div class="esc-botoes"><button type="button" class="mini" data-escuta-autoteste' + (a && a.rodando ? ' disabled' : '') + '>Testar o ouvido</button>' +
+      '<button type="button" class="mini" data-escuta-gravar' + (d.gravando || (g && g.rodando) || x.estado !== 'ouvindo' ? ' disabled' : '') + '>' + (d.gravando ? 'Gravando 4 s... fale "Jean, que horas são?"' : 'Gravar 4 s e ver o que entendo') + '</button>' +
+      '<button type="button" class="mini" data-escuta-copiar>Copiar diagnóstico</button></div>';
+    if (a) {
+      if (a.rodando) h += '<p class="ag-detalhe">Testando o ouvido com um áudio conhecido...</p>';
+      else if (a.erro && !a.texto) h += '<p class="erro">Teste do ouvido: ' + esc(a.erro) + '. O motor não funciona neste aparelho/navegador.</p>';
+      else h += '<p class="' + (a.acertos >= 3 ? 'painel-dica ok' : 'erro') + '">Teste do ouvido: ' + (a.acertos >= 3 ? 'funcionando' : 'entendeu mal') + ' (' + a.acertos + ' de ' + a.de + ' palavras, ' + (a.ms / 1000).toFixed(1) + ' s). Ouviu: "' + esc(a.texto) + '"</p>';
+    }
+    if (g) {
+      if (g.rodando) h += '<p class="ag-detalhe">Lendo a gravação...</p>';
+      else h += '<p class="ag-detalhe">Gravação (volume máximo ' + g.pico.toFixed(2) + (g.pico < 0.05 ? ', MUITO BAIXO' : '') + '): ' + (g.texto ? 'entendi "' + esc(g.texto) + '"' : 'não entendi nenhuma palavra') + (g.erro ? ' (' + esc(g.erro) + ')' : '') + '</p>';
+      if (g.url) h += '<audio controls src="' + g.url + '" class="esc-audio"></audio>';
+    }
+    return h;
+  }
+  corpoPainel.addEventListener('click', function (ev) {
+    if (ev.target.closest('[data-escuta-autoteste]')) EscutaJean.autoteste();
+    else if (ev.target.closest('[data-escuta-gravar]')) EscutaJean.gravarTeste();
+    else if (ev.target.closest('[data-escuta-copiar]')) {
+      var t = EscutaJean.textoDiagnostico(), b = ev.target.closest('[data-escuta-copiar]');
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { b.textContent = 'Copiado! Cole na conversa com o Claude'; })
+        .catch(function () { window.prompt('Copie o diagnóstico:', t); });
+    }
+  });
   setInterval(function () { var el = $('esc-diag'); if (el && EscutaJean.situacao().ligada) el.innerHTML = diagEscutaHtml(EscutaJean.situacao()); }, 300);
   function ouviTexto(x) {
     if (x.parcial) return 'Ouvindo agora: "' + x.parcial + '"';
@@ -1653,6 +1683,8 @@
       $('esc-estado').textContent = textoEscuta(x); $('esc-fase').textContent = NOME_ESCUTA[x.estado] || ''; $('esc-ouvi').textContent = ouviTexto(x);
       var chave = JSON.stringify([x.estado, x.detalhe, x.ensino, x.resultadoEnsino, x.aprendidas]);
       if ($('esc-ensino').dataset.chave !== chave) { $('esc-ensino').dataset.chave = chave; $('esc-ensino').innerHTML = ensinoHtml(x); }
+      var chaveT = JSON.stringify([x.estado, x.diag && x.diag.autoteste, x.diag && x.diag.gravando, x.diag && x.diag.gravacaoTeste, x.diag && x.diag.motorMudo]);
+      if ($('esc-testes') && $('esc-testes').dataset.chave !== chaveT) { $('esc-testes').dataset.chave = chaveT; $('esc-testes').innerHTML = testesEscutaHtml(x); }
     }
   }
   $('escuta-pilula').addEventListener('click', function () {

@@ -573,6 +573,14 @@ Telegram → palavra de chamada "Jean" no tablet.
   causas possíveis achadas lendo o código: o navegador pausar o áudio depois de ligado (a
   escuta seguia dizendo "Diga Jean" sem receber som; agora mostra "toque para eu voltar a
   ouvir" e qualquer toque religa) e o som sem palavra no ensino, que agora aparece na tela.
+- **19/12: escuta ainda sem reconhecer palavra nenhuma no tablet** (o bloco diz "ouvindo").
+  Entraram 3 botões na Agenda: "Testar o ouvido" (3 s de audiolivro de domínio público,
+  `escuta/teste.wav`, direto no motor, sem microfone: separa "o motor não roda neste aparelho"
+  de "o som do microfone não chega direito"), "Gravar 4 s e ver o que entendo" (grava do
+  microfone, mostra o volume máximo, o que um reconhecedor LIVRE entendeu e deixa ouvir) e
+  "Copiar diagnóstico" (texto com aparelho, áudio, contadores e os dois testes, para colar na
+  conversa com o Claude). Aviso automático quando o ouvido recebe 3+ frases e não responde.
+  Testado aqui: 5 de 5 palavras no teste do ouvido, gravação entendida, cópia ok (390).
 - **18/12: segurança antes da C (decisões do dono).** VPS, lista de sessões abertas (3) e
   verificação em duas etapas do Telegram (4): dispensados. Gemini grátis (5): ok, desde que
   NUNCA receba dados pessoais como senhas. **Segundo fator no login (2, código TOTP de app

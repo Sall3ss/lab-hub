@@ -3,3 +3,4 @@ vosk.js: vosk-browser 0.0.8 (https://github.com/ccoreilly/vosk-browser), licenç
 modelo/: vosk-model-small-pt-0.3 (https://alphacephei.com/vosk/models), licença Apache 2.0.
          Gerado no deploy por scripts/jean-escuta-modelo.mjs (não fica no Git).
 palavras.json: lista de palavras comuns que competem com o nome (ver escuta.js).
+teste.wav: 3 s de "O Cortiço" (Aluísio Azevedo), leitura da LibriVox, domínio público. Usado no "Testar o ouvido" (19/12).

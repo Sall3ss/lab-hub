@@ -33,6 +33,7 @@ var EscutaJean = (function () {
     volume: 0, limiar: 0, enviados: 0, // diagnostico (18/12): o que chega do microfone e o que vai ao motor
     // 19/12 (ensino ainda preso em 1/4 no tablet): mais diagnostico na tela
     somEm: 0, frases: 0, frasesVazias: 0, resultados: 0, pausa: '', pausaDesde: 0,
+    autoteste: null, gravacaoTeste: null, // 19/12: "Testar o ouvido" e "Gravar e ver o que entendo"
   };
   var modelo = null, rec = null, ctx = null, stream = null, fonte = null, no = null, mudo = null;
   var palavras = null, ouvintes = [], ligando = null;
@@ -48,6 +49,8 @@ var EscutaJean = (function () {
       chamadas: st.chamadas, ultimaChamada: st.ultimaChamada, ligada: ler(CH_LIGADA, '0') === '1', nivel: nivel(),
       parcial: st.parcial, volume: st.volume, limiar: st.limiar, enviados: st.enviados,
       diag: { somEm: st.somEm, frases: st.frases, frasesVazias: st.frasesVazias, resultados: st.resultados, pausa: st.pausa, pausaDesde: st.pausaDesde,
+        autoteste: st.autoteste, gravacaoTeste: st.gravacaoTeste, gravando: !!gravTeste,
+        motorMudo: st.frases >= 3 && st.resultados === 0,
         taxa: ctx ? ctx.sampleRate : 0, som: ctx ? ctx.state : '', microfone: stream ? (stream.getAudioTracks()[0] || {}).readyState || '' : '' }, aprendidas: aprendidas(), ensino: ensino ? { tentativas: ensino.tentativas.slice(), alvo: ensino.alvo } : null, resultadoEnsino: resultadoEnsino,
     };
   }
@@ -224,6 +227,7 @@ var EscutaJean = (function () {
     var limiar = Math.max(0.006, Math.min(0.05, piso * 2.2 + 0.003));
     var temVoz = n > limiar;
     st.volume = Math.max(n, st.volume * 0.9); st.limiar = limiar;
+    if (gravTeste) { gravTeste.partes.push(d); if (agora - gravTeste.inicio > 4000) terminarGravacaoTeste(); return; }
 
     if (chamada) return capturar(d, n, limiar, agora, dur);
 
@@ -329,6 +333,79 @@ var EscutaJean = (function () {
     return navigator.mediaDevices.getUserMedia({ audio: base });
   }
 
+  // ------------------------------------------------------------------ testes (19/12)
+  // O dono seguia preso em "1 de 4" e o ouvido nao formava palavra nenhuma. Dois testes que
+  // separam as causas sem precisar de ninguem olhando o tablet:
+  //  1) Testar o ouvido: passa 3 s de audio conhecido DIRETO no motor (sem microfone). Se
+  //     nao sair "caiu morto na rua...", o motor nao funciona neste aparelho.
+  //  2) Gravar e ver o que entendo: grava 4 s do microfone e passa num reconhecedor LIVRE (sem
+  //     lista de palavras); mostra o texto e deixa ouvir a gravacao.
+  var gravTeste = null;
+  function reconhecerLivre(amostras, taxa) {
+    return new Promise(function (ok) {
+      var r, textos = [], fim = false;
+      try { r = new modelo.KaldiRecognizer(taxa); } catch (e) { return ok({ erro: 'não criou o reconhecedor: ' + (e && e.message) }); }
+      function acabar(extra) { if (fim) return; fim = true; try { r.remove(); } catch (e) { /* nada */ } ok(Object.assign({ texto: textos.join(' ').replace(/\s+/g, ' ').trim() }, extra || {})); }
+      r.on('result', function (m) { var t = (m.result && m.result.text) || ''; if (t) textos.push(t); });
+      r.on('error', function (m) { acabar({ erro: String((m && m.error) || 'erro do motor') }); });
+      var passo = 4096;
+      for (var i = 0; i < amostras.length; i += passo) r.acceptWaveformFloat(amostras.subarray(i, Math.min(amostras.length, i + passo)), taxa);
+      r.retrieveFinalResult();
+      // o resultado final chega depois; sem resposta em 10 s = motor travado
+      var t0 = Date.now();
+      (function esperar() { if (fim) return; if (textos.length && Date.now() - t0 > 1500) return acabar(); if (Date.now() - t0 > 10000) return acabar(textos.length ? null : { erro: 'o motor não respondeu em 10 s' }); setTimeout(esperar, 300); })();
+    });
+  }
+  async function autoteste() {
+    if (!modelo) { st.autoteste = { erro: 'ligue a escuta primeiro' }; mudar(st.estado); return; }
+    st.autoteste = { rodando: true }; mudar(st.estado);
+    try {
+      var buf = await (await fetch(BASE + 'teste.wav?v=1')).arrayBuffer();
+      var pcm = new Int16Array(buf, 44, Math.floor((buf.byteLength - 44) / 2)), f = new Float32Array(pcm.length);
+      for (var i = 0; i < pcm.length; i++) f[i] = pcm[i] / 32768;
+      var t0 = Date.now(), r = await reconhecerLivre(f, 16000);
+      var esperadas = ['caiu', 'morto', 'rua', 'lado', 'carroça'], ouvidas = (r.texto || '').split(' ');
+      var acertos = esperadas.filter(function (w) { return ouvidas.indexOf(w) >= 0; }).length;
+      st.autoteste = { texto: r.texto || '', erro: r.erro || '', acertos: acertos, de: esperadas.length, ms: Date.now() - t0 };
+    } catch (e) { st.autoteste = { erro: (e && e.message) || 'falhou' }; }
+    mudar(st.estado);
+  }
+  function gravarTeste() {
+    if (!ctx || gravTeste || ctx.state !== 'running' || (st.estado !== 'ouvindo' && st.estado !== 'ensinando')) return false;
+    st.gravacaoTeste = null;
+    gravTeste = { partes: [], inicio: Date.now() };
+    mudar(st.estado);
+    return true;
+  }
+  async function terminarGravacaoTeste() {
+    var g = gravTeste; gravTeste = null;
+    var total = 0; g.partes.forEach(function (p) { total += p.length; });
+    var tudo = new Float32Array(total), o = 0, pico = 0;
+    g.partes.forEach(function (p) { tudo.set(p, o); o += p.length; });
+    for (var i = 0; i < tudo.length; i++) pico = Math.max(pico, Math.abs(tudo[i]));
+    st.gravacaoTeste = { rodando: true, pico: pico, url: URL.createObjectURL(paraWav(g.partes, ctx.sampleRate)) };
+    mudar(st.estado);
+    var r = await reconhecerLivre(tudo, ctx.sampleRate);
+    st.gravacaoTeste = { texto: r.texto || '', erro: r.erro || '', pico: pico, url: st.gravacaoTeste.url };
+    novoReconhecedor(); // a escuta segue de onde estava
+    mudar(st.estado);
+  }
+  function textoDiagnostico() {
+    var x = publico(), d = x.diag, n = navigator;
+    return [
+      'Diagnóstico da escuta da Jean - ' + new Date().toLocaleString('pt-BR'),
+      'Aparelho: ' + n.userAgent + ' | memória ' + (n.deviceMemory || '?') + ' GB | núcleos ' + (n.hardwareConcurrency || '?'),
+      'Estado: ' + x.estado + ' ' + (x.detalhe || '') + ' | nível ' + x.nivel + ' | aprendidas: ' + JSON.stringify(x.aprendidas),
+      'Áudio: ' + d.taxa + ' Hz ' + d.som + ' | microfone ' + d.microfone + ' | som chegou há ' + (d.somEm ? Math.round((Date.now() - d.somEm) / 1000) + ' s' : 'nunca'),
+      'Volume ' + (x.volume || 0).toFixed(4) + ' | limiar ' + (x.limiar || 0).toFixed(4) + ' | pausa: ' + (d.pausa || 'não'),
+      'Frases fechadas ' + d.frases + ' | respostas ' + d.resultados + ' | sem palavra ' + d.frasesVazias + ' | som enviado ' + x.enviados,
+      'Último ouvido: "' + (x.ouvi || '') + '" | parcial: "' + (x.parcial || '') + '"',
+      'Ensino: ' + JSON.stringify(x.ensino || x.resultadoEnsino || null),
+      'Testar o ouvido: ' + JSON.stringify(st.autoteste),
+      'Gravação: ' + JSON.stringify(st.gravacaoTeste ? { texto: st.gravacaoTeste.texto, erro: st.gravacaoTeste.erro, pico: st.gravacaoTeste.pico } : null),
+    ].join('\n');
+  }
+
   // ------------------------------------------------------------------ ligar / desligar
   async function ligar() {
     if (!suportado) { mudar('indisponivel', 'Este navegador não consegue rodar a escuta.'); return; }
@@ -423,5 +500,6 @@ var EscutaJean = (function () {
     aoMudar: function (f) { ouvintes.push(f); },
     // para teste: finge que ouviu o nome
     _simularNome: function () { ouviuONome(); },
+    autoteste: autoteste, gravarTeste: gravarTeste, textoDiagnostico: textoDiagnostico,
   };
 })();
