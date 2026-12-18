@@ -31,6 +31,8 @@ var EscutaJean = (function () {
     estado: 'desligada', // desligada | carregando | toque | ouvindo | chamada | ensinando | erro | indisponivel
     detalhe: '', progresso: 0, ouvi: '', ouviEm: 0, chamadas: 0, ultimaChamada: 0, parcial: '',
     volume: 0, limiar: 0, enviados: 0, // diagnostico (18/12): o que chega do microfone e o que vai ao motor
+    // 19/12 (ensino ainda preso em 1/4 no tablet): mais diagnostico na tela
+    somEm: 0, frases: 0, frasesVazias: 0, resultados: 0, pausa: '', pausaDesde: 0,
   };
   var modelo = null, rec = null, ctx = null, stream = null, fonte = null, no = null, mudo = null;
   var palavras = null, ouvintes = [], ligando = null;
@@ -44,7 +46,9 @@ var EscutaJean = (function () {
     return {
       estado: st.estado, detalhe: st.detalhe, progresso: st.progresso, ouvi: st.ouvi, ouviEm: st.ouviEm,
       chamadas: st.chamadas, ultimaChamada: st.ultimaChamada, ligada: ler(CH_LIGADA, '0') === '1', nivel: nivel(),
-      parcial: st.parcial, volume: st.volume, limiar: st.limiar, enviados: st.enviados, aprendidas: aprendidas(), ensino: ensino ? { tentativas: ensino.tentativas.slice(), alvo: ensino.alvo } : null, resultadoEnsino: resultadoEnsino,
+      parcial: st.parcial, volume: st.volume, limiar: st.limiar, enviados: st.enviados,
+      diag: { somEm: st.somEm, frases: st.frases, frasesVazias: st.frasesVazias, resultados: st.resultados, pausa: st.pausa, pausaDesde: st.pausaDesde,
+        taxa: ctx ? ctx.sampleRate : 0, som: ctx ? ctx.state : '', microfone: stream ? (stream.getAudioTracks()[0] || {}).readyState || '' : '' }, aprendidas: aprendidas(), ensino: ensino ? { tentativas: ensino.tentativas.slice(), alvo: ensino.alvo } : null, resultadoEnsino: resultadoEnsino,
     };
   }
   function mudar(estado, detalhe) {
@@ -142,7 +146,8 @@ var EscutaJean = (function () {
       var t = ((m.result && m.result.text) || '').replace(/\[unk\]/g, '').replace(/\s+/g, ' ').trim();
       // O final as vezes volta vazio quando forcamos o fim; o ultimo parcial vale.
       if (!t && st.ultimoParcial) t = st.ultimoParcial;
-      st.parcial = ''; st.ultimoParcial = '';
+      st.parcial = ''; st.ultimoParcial = ''; st.resultados++;
+      if (!t) { st.frasesVazias++; if (ensino) mudar('ensinando', 'Ouvi um som, mas não formei palavra (' + st.frasesVazias + '). Fale "Jean" um pouco mais alto e perto (' + (ensino.tentativas.length + 1) + ' de ' + ensino.alvo + ').'); }
       if (ensino) return anotarEnsino(t);
       if (!t) return;
       st.ouvi = t; st.ouviEm = Date.now();
@@ -222,7 +227,14 @@ var EscutaJean = (function () {
 
     if (chamada) return capturar(d, n, limiar, agora, dur);
 
-    if (ocupada()) { estavaOcupada = true; ignorarAte = agora + 1200; return; }
+    st.somEm = agora;
+    var motivo = ocupada();
+    if (motivo) {
+      if (!st.pausa) st.pausaDesde = agora;
+      st.pausa = typeof motivo === 'string' ? motivo : 'ocupada';
+      estavaOcupada = true; ignorarAte = agora + 1200; return;
+    }
+    st.pausa = '';
     if (estavaOcupada) { estavaOcupada = false; novoReconhecedor(); } // limpa o que ouviu da Jean
     if (st.estado !== 'ouvindo' && st.estado !== 'ensinando') return;
     if (ensino && Date.now() > ensino.ate) { terminarEnsino(); return; }
@@ -247,6 +259,7 @@ var EscutaJean = (function () {
   var frase = null;
   function fecharFrase() {
     if (!rec) return;
+    st.frases++;
     st.ultimoParcial = st.parcial; st.parcialEm = 0;
     try { rec.retrieveFinalResult(); } catch (e) { /* motor ocupado: a proxima frase fecha */ }
   }
@@ -338,6 +351,12 @@ var EscutaJean = (function () {
         fonte.connect(no); no.connect(mudo); mudo.connect(ctx.destination);
         anel = []; ruidos = []; chamada = null;
         novoReconhecedor();
+        // 19/12: o navegador pode pausar o som depois (tela, outra aba, outro app tocando). Sem
+        // isto a escuta dizia "Diga Jean" sem receber nada.
+        ctx.onstatechange = function () {
+          if (!ctx) return;
+          if (ctx.state !== 'running' && (st.estado === 'ouvindo' || st.estado === 'ensinando')) { ensino = null; mudar('toque', 'O navegador pausou o microfone. Toque na tela para eu voltar a ouvir.'); }
+        };
         if (ctx.state === 'suspended') { try { await Promise.race([ctx.resume(), new Promise(function (ok) { setTimeout(ok, 800); })]); } catch (e) { /* precisa de toque */ } }
         if (ctx.state !== 'running') mudar('toque', 'Toque na tela para eu voltar a ouvir.');
         else mudar('ouvindo', '');
@@ -370,7 +389,8 @@ var EscutaJean = (function () {
 
   // Precisa de um toque (o navegador so libera o som depois de um gesto da pessoa).
   function destravar() {
-    if (st.estado === 'toque' && ctx) ctx.resume().then(function () { if (ctx && ctx.state === 'running') mudar('ouvindo', ''); });
+    if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().then(function () { if (ctx && ctx.state === 'running' && st.estado === 'toque') mudar('ouvindo', ''); });
+    else if (st.estado === 'toque' && ctx) ctx.resume().then(function () { if (ctx && ctx.state === 'running') mudar('ouvindo', ''); });
     else if (st.estado === 'erro' && ler(CH_LIGADA, '0') === '1') ligar();
   }
   ['pointerdown', 'keydown'].forEach(function (t) { document.addEventListener(t, destravar, true); });

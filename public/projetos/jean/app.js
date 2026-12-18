@@ -1589,6 +1589,7 @@
         '<div class="esc-niveis"><span class="ag-detalhe">Sensibilidade</span>' + niveis + '</div>' +
         '<p class="painel-dica">Se ela não atende quando você chama, suba para Alta. Se atende sem ninguém chamar, desça para Baixa.</p>' +
         '<p class="ag-detalhe" id="esc-ouvi">' + esc(ouviTexto(x)) + '</p>' +
+        '<div class="esc-diag" id="esc-diag">' + diagEscutaHtml(x) + '</div>' +
         '<div class="esc-ensino" id="esc-ensino">' + ensinoHtml(x) + '</div>' : '') +
       '</section>';
   }
@@ -1613,6 +1614,23 @@
     if (x.estado === 'ouvindo') h += '<button type="button" class="mini" data-escuta-ensinar>Ensinar meu jeito de chamar</button>';
     return h;
   }
+  // 19/12: o dono ficou preso em "1 de 4" duas vezes. Medidor ao vivo do microfone e o que o
+  // ouvido esta fazendo, para saber em qual parte trava (o print disto basta para o Claude).
+  function diagEscutaHtml(x) {
+    var d = x.diag || {};
+    if (!d.taxa) return '';
+    var agora = Date.now(), cheio = 0.15;
+    var vol = Math.min(100, Math.round((x.volume || 0) * 100 / cheio)), lim = Math.min(100, Math.round((x.limiar || 0) * 100 / cheio));
+    var som = !d.somEm ? 'nenhum som chegou ainda' : agora - d.somEm > 2000 ? 'o som PAROU de chegar há ' + Math.round((agora - d.somEm) / 1000) + ' s' : 'chegando';
+    var linhas = [
+      'Microfone: ' + som + (d.microfone && d.microfone !== 'live' ? ' (microfone ' + d.microfone + ')' : '') + ' · áudio ' + d.taxa + ' Hz ' + (d.som === 'running' ? 'ligado' : d.som),
+      d.pausa ? 'Pausada: ' + d.pausa + ' (há ' + Math.round((agora - d.pausaDesde) / 1000) + ' s)' : 'Volume ' + (x.volume || 0).toFixed(3) + ' · conta como voz acima de ' + (x.limiar || 0).toFixed(3),
+      'Frases fechadas: ' + d.frases + ' · respostas do ouvido: ' + d.resultados + ' (sem palavra: ' + d.frasesVazias + ') · som enviado: ' + x.enviados,
+    ];
+    return '<div class="esc-medidor" title="Volume do microfone; o traço é a partir de onde conta como voz"><span class="esc-vol" style="width:' + vol + '%"></span><span class="esc-lim" style="left:' + lim + '%"></span></div>' +
+      linhas.map(function (l) { return '<p class="ag-detalhe">' + esc(l) + '</p>'; }).join('');
+  }
+  setInterval(function () { var el = $('esc-diag'); if (el && EscutaJean.situacao().ligada) el.innerHTML = diagEscutaHtml(EscutaJean.situacao()); }, 300);
   function ouviTexto(x) {
     if (x.parcial) return 'Ouvindo agora: "' + x.parcial + '"';
     var partes = [];
@@ -1698,7 +1716,11 @@
     EscutaJean.aoMudar(function (x) { if (x.estado === 'chamada') bipe(); });
     EscutaJean.iniciar({
       // Enquanto a Jean pensa, fala, grava ou conversa por voz, a escuta nao conta.
-      ocupada: function () { return chamadaEmCurso || !!estado.gerando || VozJean.falando() || conversaVoz.ativa || !!ditado || !!gravacao; },
+      // 19/12: devolve o MOTIVO (aparece no diagnostico da escuta na Agenda).
+      ocupada: function () {
+        return chamadaEmCurso ? 'atendendo uma chamada' : estado.gerando ? 'a Jean está respondendo' : VozJean.falando() ? 'a Jean está falando' :
+          conversaVoz.ativa ? 'conversa por voz aberta' : ditado ? 'ditado ligado' : gravacao ? 'gravando áudio' : '';
+      },
       aoChamar: atenderChamada,
     });
     desenharPilulaEscuta(EscutaJean.situacao());

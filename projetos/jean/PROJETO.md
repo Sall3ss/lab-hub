@@ -566,6 +566,13 @@ Telegram → palavra de chamada "Jean" no tablet.
   (`retrieveFinalResult`); se o final vier vazio, vale o último parcial. Testado com voz
   sintética: com ruído rosa, 4/4 tentativas e aprendeu; sem ruído, aprendeu na 1a; depois de
   ensinar, atendeu a chamada; 25 s de audiolivro sem disparar à toa.
+- **19/12: ensino ainda preso em "1 de 4" no tablet do dono.** Sem dado do tablet, entrou um
+  diagnóstico ao vivo na Agenda (medidor do microfone com o traço do limiar; se o som chega;
+  taxa e estado do áudio; se a escuta está pausada e POR QUÊ - a Jean falando, conversa por
+  voz, ditado...; frases fechadas, respostas do ouvido e quantas sem palavra). Corrigidas duas
+  causas possíveis achadas lendo o código: o navegador pausar o áudio depois de ligado (a
+  escuta seguia dizendo "Diga Jean" sem receber som; agora mostra "toque para eu voltar a
+  ouvir" e qualquer toque religa) e o som sem palavra no ensino, que agora aparece na tela.
 - **18/12: segurança antes da C (decisões do dono).** VPS, lista de sessões abertas (3) e
   verificação em duas etapas do Telegram (4): dispensados. Gemini grátis (5): ok, desde que
   NUNCA receba dados pessoais como senhas. **Segundo fator no login (2, código TOTP de app
