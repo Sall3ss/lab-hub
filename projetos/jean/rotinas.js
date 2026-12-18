@@ -164,5 +164,6 @@ async function prepararPedido(env, u, r, nomeDono) {
 
 // Para o despertador (despertador.js, 19/12): rotinas vencidas de todos, para disparar sem tela.
 export async function rotinasVencidas(env) {
-  return db(env).all('SELECT id, usuario_id FROM jean_rotinas WHERE ativa = 1 AND proxima_em <= ? ORDER BY proxima_em LIMIT 10', new Date().toISOString());
+  // Folga de 10 s: o cron dispara um pouco antes da virada do minuto (dispararRotina aceita 15 s).
+  return db(env).all('SELECT id, usuario_id FROM jean_rotinas WHERE ativa = 1 AND proxima_em <= ? ORDER BY proxima_em LIMIT 10', new Date(Date.now() + 10000).toISOString());
 }

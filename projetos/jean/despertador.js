@@ -19,6 +19,10 @@ import { rotinasVencidas, dispararRotina } from './rotinas.js';
 import { avancarFila, lerConfig, registrarEvento } from './missoes.js';
 
 const JANELA_LEMBRETE_MS = 12 * 3600e3;
+// 19/12: o cron da Cloudflare dispara uma fracao de segundo ANTES da virada do minuto
+// (batida as 17:21:59.7). Sem folga, o lembrete das 17:19:00 ficava para a batida seguinte
+// e chegava as 17:20 (dono). Com 30 s: no maximo 30 s adiantado, nunca 1 min atrasado.
+const FOLGA_MS = 30 * 1000;
 
 async function senhaCerta(env, request) {
   const veio = request.headers.get('X-Despertador-Chave') || '';
@@ -55,7 +59,7 @@ export async function acordar(env) {
     const vencidos = await db(env).all(
       `SELECT id, usuario_id, texto FROM jean_lembretes WHERE estado = 'ativo' AND telegram_em IS NULL
          AND quando <= ? AND quando >= ? ORDER BY quando LIMIT 10`,
-      agora.toISOString(), new Date(agora.getTime() - JANELA_LEMBRETE_MS).toISOString(),
+      new Date(agora.getTime() + FOLGA_MS).toISOString(), new Date(agora.getTime() - JANELA_LEMBRETE_MS).toISOString(),
     );
     let n = 0;
     for (const l of vencidos) {

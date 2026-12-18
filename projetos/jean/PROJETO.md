@@ -652,6 +652,10 @@ Telegram → palavra de chamada "Jean" no tablet.
     `GET /api/p/jean/maquina/despertador` responde só horários (relógio acordou? batida
     chegou?) para conferir sem login. Entrou também `global_fetch_strictly_public` no Worker
     (Worker chamando site da mesma conta pode ser barrado pela Cloudflare, erro 1042).
+  - **19/12: lembrete das 17:19 chegou às 17:20** (dono). O cron dispara uma fração de
+    segundo ANTES da virada do minuto (batida às 17:21:59.7), então o lembrete exato ficava
+    para a batida seguinte. Folga de 30 s nos lembretes e 10 s nas rotinas: chega na hora (no
+    máximo 30 s adiantado), nunca 1 min atrasado.
   - Custo: 1.440 batidas por dia, dentro do grátis (Workers 100 mil por dia, D1 com folga:
     consultas por índice, migration 0050).
   - Fora desta etapa: aviso da Agenda Google com a página fechada (a agenda ainda não está
