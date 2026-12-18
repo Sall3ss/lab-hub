@@ -558,11 +558,25 @@ Telegram → palavra de chamada "Jean" no tablet.
     aviso da rotina na tela do celular (390). Achado e corrigido no teste: disparava até 60 s
     antes da hora (folga de relógio grande demais; agora 15 s).
 
+- **18/12: escuta presa em "1 de 4" no ensino (relato do dono).** Causa provável: o motor só
+  fechava a frase depois de silêncio de verdade, e com o ruído de fundo do setup a frase nunca
+  terminava, então nenhuma tentativa contava. Agora quem decide o fim da frase é a própria
+  escuta: piso de ruído medido (percentil 20 dos últimos ~6 s; limiar = piso x 2,2), e a frase
+  fecha com 0,7 s abaixo do limiar, 6 s seguidos de som ou o texto parado há 1,5 s
+  (`retrieveFinalResult`); se o final vier vazio, vale o último parcial. Testado com voz
+  sintética: com ruído rosa, 4/4 tentativas e aprendeu; sem ruído, aprendeu na 1a; depois de
+  ensinar, atendeu a chamada; 25 s de audiolivro sem disparar à toa.
+- **18/12: segurança antes da C (decisões do dono).** VPS, lista de sessões abertas (3) e
+  verificação em duas etapas do Telegram (4): dispensados. Gemini grátis (5): ok, desde que
+  NUNCA receba dados pessoais como senhas. **Segundo fator no login (2, código TOTP de app
+  autenticador): implementar FUTURAMENTE** (pedido do dono: "deixe anotado").
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer
   se atende/dispara à toa. Telegram no ar (17/12), falta o dono ligar em Pulso › Agenda.
-  Rotinas e avisos no Telegram no ar (18/12). Próximo: decidir a C (comandar os projetos)
-  depois da análise de segurança do Lab Hub; despertador por último (dono, 17/12).
+  Rotinas e avisos no Telegram no ar (18/12). Riscos da C (comandar os projetos) decididos pelo
+  dono em 18/12; falta o "pode seguir" para começar; despertador por último (dono, 17/12).
 - Agenda Google: falta o dono conectar (Pulso › Agenda) e o primeiro lembrete real.
+- Futuro: segundo fator (TOTP) no login do hub (dono, 18/12).
 - Pendente: botão da Jean no Cyberidle (dono pediu para não mexer agora).

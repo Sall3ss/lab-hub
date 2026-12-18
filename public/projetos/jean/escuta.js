@@ -134,13 +134,15 @@ var EscutaJean = (function () {
     rec.on('partialresult', function (m) {
       if (minha !== epoca) return;
       var t = ((m.result && m.result.partial) || '').replace(/\[unk\]/g, '').replace(/\s+/g, ' ').trim();
-      if (t && t !== st.parcial) { st.parcial = t; mudar(st.estado); }
+      if (t && t !== st.parcial) { st.parcial = t; st.parcialEm = Date.now(); mudar(st.estado); }
       if (t && !ensino && temNome(t)) ouviuONome();
     });
     rec.on('result', function (m) {
       if (minha !== epoca) return;
       var t = ((m.result && m.result.text) || '').replace(/\[unk\]/g, '').replace(/\s+/g, ' ').trim();
-      st.parcial = '';
+      // O final as vezes volta vazio quando forcamos o fim; o ultimo parcial vale.
+      if (!t && st.ultimoParcial) t = st.ultimoParcial;
+      st.parcial = ''; st.ultimoParcial = '';
       if (ensino) return anotarEnsino(t);
       if (!t) return;
       st.ouvi = t; st.ouviEm = Date.now();
@@ -209,8 +211,12 @@ var EscutaJean = (function () {
     var agora = Date.now(), n = rms(d), dur = d.length / ctx.sampleRate;
     anel.push(d);
     while (anel.length * dur > ANEL_S) anel.shift();
-    ruidos.push(n); if (ruidos.length > 40) ruidos.shift();
-    var limiar = Math.max(0.006, Math.min(0.05, Math.min.apply(null, ruidos) * 3));
+    // Ruido do ambiente = o volume que fica por baixo 80% do tempo nos ultimos ~6 s (19/12: o
+    // minimo absoluto errava com ventoinha/PC ligado: tudo parecia voz).
+    ruidos.push(n); if (ruidos.length > Math.round(6 / dur)) ruidos.shift();
+    var ordenados = ruidos.slice().sort(function (a, b) { return a - b; });
+    var piso = ordenados[Math.floor(ordenados.length * 0.2)] || 0;
+    var limiar = Math.max(0.006, Math.min(0.05, piso * 2.2 + 0.003));
     var temVoz = n > limiar;
     st.volume = Math.max(n, st.volume * 0.9); st.limiar = limiar;
 
@@ -224,10 +230,25 @@ var EscutaJean = (function () {
     // So manda para o motor quando ha voz (economiza processador no tablet parado), com
     // 0,5 s de antes para nao comer o comeco da palavra.
     if (temVoz) {
-      if (agora - ultimaVoz > 1500) anel.slice(-6, -1).forEach(function (x) { rec.acceptWaveformFloat(x, ctx.sampleRate); });
+      if (agora - ultimaVoz > 1500) { var antes = Math.max(1, Math.round(0.5 / dur)); anel.slice(-antes - 1, -1).forEach(function (x) { rec.acceptWaveformFloat(x, ctx.sampleRate); }); }
+      if (!frase) frase = { inicio: agora };
       ultimaVoz = agora;
     }
     if (agora - ultimaVoz < 1500) { rec.acceptWaveformFloat(d, ctx.sampleRate); st.enviados++; }
+    // Fim da frase decidido AQUI (19/12: o dono ficou preso em "1 de 4" no ensino). Antes era o
+    // motor, esperando silencio de verdade; com ruido de fundo a frase nunca terminava. Agora:
+    // 0,7 s abaixo do limiar, ou 6 s de "fala" sem parar (ruido constante), ou o texto parcial
+    // parado ha 1,5 s -> pede o resultado final.
+    if (frase) {
+      var parado = st.parcial && st.parcialEm && agora - st.parcialEm > 1500;
+      if (agora - ultimaVoz > 700 || agora - frase.inicio > 6000 || parado) { frase = null; fecharFrase(); }
+    }
+  }
+  var frase = null;
+  function fecharFrase() {
+    if (!rec) return;
+    st.ultimoParcial = st.parcial; st.parcialEm = 0;
+    try { rec.retrieveFinalResult(); } catch (e) { /* motor ocupado: a proxima frase fecha */ }
   }
 
   function ouviuONome() {
