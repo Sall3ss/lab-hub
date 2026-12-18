@@ -581,6 +581,18 @@ Telegram → palavra de chamada "Jean" no tablet.
   "Copiar diagnóstico" (texto com aparelho, áudio, contadores e os dois testes, para colar na
   conversa com o Claude). Aviso automático quando o ouvido recebe 3+ frases e não responde.
   Testado aqui: 5 de 5 palavras no teste do ouvido, gravação entendida, cópia ok (390).
+- **19/12: ensinar no PC, usar no tablet** (pedido do dono: ensinar com o headset). O jeito
+  de chamar aprendido ia só para o aparelho; agora sobe para o servidor (`GET/PUT
+  /escuta/nomes`, em `jean_config` com a chave `escuta_nomes:<usuario>`, até 8 palavras) e os
+  outros aparelhos puxam ao abrir e ao voltar para a página. Microfone escolhido no próprio
+  bloco da escuta (o mesmo da conversa por voz); trocar reabre a escuta com ele, e o nome do
+  microfone aparece no diagnóstico.
+  - Defeito achado: a escuta guardava "ligada" em `jean.escuta`, a MESMA chave do modo de
+    ouvir da conversa por voz (navegador/gemini). O ditado falhar gravava "gemini" ali e a
+    escuta se desligava na próxima abertura. Agora `jean.escutaLigada` (o valor antigo "1" é
+    migrado) e a conversa por voz só aceita navegador/gemini.
+  - Testado aqui: ensinado no "PC" (1280) com troca de microfone → servidor guardou → "tablet"
+    novo (390) puxou e atendeu sem ensinar; chave antiga migrada; sem erro.
 - **18/12: segurança antes da C (decisões do dono).** VPS, lista de sessões abertas (3) e
   verificação em duas etapas do Telegram (4): dispensados. Gemini grátis (5): ok, desde que
   NUNCA receba dados pessoais como senhas. **Segundo fator no login (2, código TOTP de app

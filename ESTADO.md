@@ -130,6 +130,7 @@
    18/12: Telegram responde todas as mensagens (0048); escuta aprende o jeito de chamar; avisos de missão/agenda no Telegram; Rotinas (0049).
    18/12: escuta presa em "1 de 4" no ensino: fim da frase decidido pela escuta mesmo com ruído de fundo. Segurança: segundo fator no login fica para o futuro (dono).
    19/12: diagnóstico ao vivo da escuta; C - a Jean comanda o Cortex (consulta e 3 ações com cartão, pelas rotas do próprio Cortex).
+   19/12: escuta - testes do ouvido na tela; o jeito de chamar ensinado num aparelho vale em todos; microfone escolhido na própria escuta.
    Estado e decisões em `projetos/jean/PROJETO.md`.
 
 10. 🟡 **Cortex (14/11): central de cortes, em `/cortex`.** Sucessor da ideia do ClipStudio, refeito:

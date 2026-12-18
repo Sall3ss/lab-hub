@@ -19,11 +19,14 @@
 var EscutaJean = (function () {
   'use strict';
   var BASE = '/projetos/jean/escuta/';
-  var CH_LIGADA = 'jean.escuta', CH_NIVEL = 'jean.escutaNivel', CH_APRENDIDAS = 'jean.escutaNomes';
+  // 19/12: era 'jean.escuta', a MESMA chave que a conversa por voz usa para "navegador/gemini":
+  // uma apagava a outra (o ditado falhar desligava a escuta). Agora separadas.
+  var CH_LIGADA = 'jean.escutaLigada', CH_NIVEL = 'jean.escutaNivel', CH_APRENDIDAS = 'jean.escutaNomes';
   // Palavras curtas e comuns demais para virar "nome" (disparariam o tempo todo).
   var COMUNS_DEMAIS = ['de', 'que', 'o', 'a', 'e', 'se', 'um', 'uma', 'não', 'do', 'da', 'para', 'com', 'os', 'as', 'em', 'no', 'na', 'é', 'ou', 'ao', 'eu', 'me', 'já', 'sim', 'mas', 'por', 'mais', 'tá', 'né'];
   var NIVEIS = { alta: 'Alta', normal: 'Normal', baixa: 'Baixa' };
 
+  try { if (localStorage.getItem('jean.escutaLigada') === null && localStorage.getItem('jean.escuta') === '1') { localStorage.setItem('jean.escutaLigada', '1'); localStorage.removeItem('jean.escuta'); } } catch (e) { /* sem armazenamento */ }
   function ler(k, padrao) { try { var v = localStorage.getItem(k); return v === null ? padrao : v; } catch (e) { return padrao; } }
   function gravar(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* sem armazenamento */ } }
 
@@ -51,7 +54,8 @@ var EscutaJean = (function () {
       diag: { somEm: st.somEm, frases: st.frases, frasesVazias: st.frasesVazias, resultados: st.resultados, pausa: st.pausa, pausaDesde: st.pausaDesde,
         autoteste: st.autoteste, gravacaoTeste: st.gravacaoTeste, gravando: !!gravTeste,
         motorMudo: st.frases >= 3 && st.resultados === 0,
-        taxa: ctx ? ctx.sampleRate : 0, som: ctx ? ctx.state : '', microfone: stream ? (stream.getAudioTracks()[0] || {}).readyState || '' : '' }, aprendidas: aprendidas(), ensino: ensino ? { tentativas: ensino.tentativas.slice(), alvo: ensino.alvo } : null, resultadoEnsino: resultadoEnsino,
+        taxa: ctx ? ctx.sampleRate : 0, som: ctx ? ctx.state : '', microfone: stream ? (stream.getAudioTracks()[0] || {}).readyState || '' : '',
+        nomeMicrofone: stream ? (stream.getAudioTracks()[0] || {}).label || '' : '' }, aprendidas: aprendidas(), ensino: ensino ? { tentativas: ensino.tentativas.slice(), alvo: ensino.alvo } : null, resultadoEnsino: resultadoEnsino,
     };
   }
   function mudar(estado, detalhe) {
@@ -201,7 +205,8 @@ var EscutaJean = (function () {
     else if (novas.length) {
       var lista = aprendidas();
       novas.forEach(function (w) { if (lista.indexOf(w) < 0) lista.push(w); });
-      gravar(CH_APRENDIDAS, JSON.stringify(lista.slice(-6)));
+      gravar(CH_APRENDIDAS, JSON.stringify(lista.slice(-8)));
+      subirNomes();
       resultadoEnsino = { tipo: 'aprendeu', palavras: novas, tentativas: e.tentativas };
     } else if (jaEra.length) resultadoEnsino = { tipo: 'ja_reconhecia', tentativas: e.tentativas };
     else resultadoEnsino = { tipo: 'nao_aprendeu', comuns: comunsDemais, tentativas: e.tentativas };
@@ -209,7 +214,25 @@ var EscutaJean = (function () {
     novoReconhecedor();
     mudar('ouvindo', '');
   }
-  function esquecerAprendidas() { gravar(CH_APRENDIDAS, '[]'); resultadoEnsino = null; if (rec && ctx) novoReconhecedor(); mudar(st.estado); }
+  function esquecerAprendidas() { gravar(CH_APRENDIDAS, '[]'); subirNomes(); resultadoEnsino = null; if (rec && ctx) novoReconhecedor(); mudar(st.estado); }
+
+  // 19/12: o jeito de chamar aprendido vai para o servidor e vale em todos os aparelhos
+  // (ensinar no PC com o headset, usar no tablet). O aparelho guarda uma cópia.
+  var nomesServidor = null;
+  function subirNomes() { if (nomesServidor) nomesServidor.gravar(aprendidas()).catch(function () { /* fica no aparelho; sobe na próxima */ }); }
+  function sincronizarNomes() {
+    if (!nomesServidor) return;
+    nomesServidor.ler().then(function (doServidor) {
+      if (!Array.isArray(doServidor)) return;
+      var local = aprendidas(), juntos = doServidor.slice();
+      local.forEach(function (w) { if (juntos.indexOf(w) < 0) juntos.push(w); });
+      juntos = juntos.slice(-8);
+      var mudou = JSON.stringify(juntos) !== JSON.stringify(local);
+      gravar(CH_APRENDIDAS, JSON.stringify(juntos));
+      if (JSON.stringify(juntos) !== JSON.stringify(doServidor)) subirNomes();
+      if (mudou) { if (rec && ctx && palavras && !ensino) novoReconhecedor(); mudar(st.estado); }
+    }).catch(function () { /* sem rede: segue com o do aparelho */ });
+  }
 
   // ------------------------------------------------------------------ microfone
   function rms(d) { var s = 0; for (var i = 0; i < d.length; i++) s += d[i] * d[i]; return Math.sqrt(s / d.length); }
@@ -486,9 +509,20 @@ var EscutaJean = (function () {
     return true;
   }
 
+  // Trocou o microfone (ex.: headset no PC): reabre a escuta com ele.
+  function reabrirMicrofone() {
+    if (ler(CH_LIGADA, '0') !== '1' || ligando) return;
+    soltar(); st.estado = 'desligada';
+    ligar();
+  }
+
   function iniciar(opcoes) {
     ocupada = opcoes.ocupada || ocupada;
     aoChamar = opcoes.aoChamar || null;
+    nomesServidor = opcoes.nomes || null;
+    sincronizarNomes();
+    // volta para a página (ex.: ensinou no PC, abre o tablet): pega o que foi aprendido lá
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) sincronizarNomes(); });
     if (ler(CH_LIGADA, '0') === '1') ligar();
   }
 
@@ -500,6 +534,6 @@ var EscutaJean = (function () {
     aoMudar: function (f) { ouvintes.push(f); },
     // para teste: finge que ouviu o nome
     _simularNome: function () { ouviuONome(); },
-    autoteste: autoteste, gravarTeste: gravarTeste, textoDiagnostico: textoDiagnostico,
+    autoteste: autoteste, gravarTeste: gravarTeste, reabrirMicrofone: reabrirMicrofone, textoDiagnostico: textoDiagnostico,
   };
 })();

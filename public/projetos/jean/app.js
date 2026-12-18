@@ -577,7 +577,8 @@
   // Como ouvir na conversa por voz: 'navegador' (texto ao vivo) ou 'gemini' (grava e o
   // Gemini transcreve; qualquer navegador, microfone escolhido). Lembrado no aparelho.
   var escutaPreferida = VozJean.temDitado ? 'navegador' : 'gemini';
-  try { escutaPreferida = localStorage.getItem('jean.escuta') || escutaPreferida; } catch (e) { /* nada */ }
+  // 19/12: a escuta pelo nome usava esta mesma chave ('1'/'0'); só vale navegador/gemini.
+  try { var salva = localStorage.getItem('jean.escuta'); if (salva === 'navegador' || salva === 'gemini') escutaPreferida = salva; } catch (e) { /* nada */ }
   if (!VozJean.temDitado) escutaPreferida = 'gemini';
   function ouvirPeloGemini() { return escutaPreferida === 'gemini' || conversaVoz.forcarGemini; }
   $('abrir-conversa-voz').hidden = !(VozJean.temDitado || VozJean.temGravador);
@@ -1586,6 +1587,7 @@
       '<p class="painel-dica">Diga "Jean, ..." perto do aparelho, sem tocar em nada. O ouvido roda aqui no aparelho: nada sai dele até ouvir o nome. Baixa 31 MB na primeira vez. Funciona com esta página aberta na frente e a tela acesa.</p>' +
       '<label class="chave"><input type="checkbox" id="esc-ligada"' + (x.ligada ? ' checked' : '') + '> <span>Ouvir quando chamarem "Jean" neste aparelho</span></label>' +
       (x.ligada ? '<p class="ag-detalhe" id="esc-estado">' + esc(textoEscuta(x)) + '</p>' +
+        '<label class="esc-mic"><span class="ag-detalhe">Microfone</span><select id="esc-mic"><option value="">Padrão do sistema</option></select></label>' +
         '<div class="esc-niveis"><span class="ag-detalhe">Sensibilidade</span>' + niveis + '</div>' +
         '<p class="painel-dica">Se ela não atende quando você chama, suba para Alta. Se atende sem ninguém chamar, desça para Baixa.</p>' +
         '<p class="ag-detalhe" id="esc-ouvi">' + esc(ouviTexto(x)) + '</p>' +
@@ -1624,7 +1626,7 @@
     var vol = Math.min(100, Math.round((x.volume || 0) * 100 / cheio)), lim = Math.min(100, Math.round((x.limiar || 0) * 100 / cheio));
     var som = !d.somEm ? 'nenhum som chegou ainda' : agora - d.somEm > 2000 ? 'o som PAROU de chegar há ' + Math.round((agora - d.somEm) / 1000) + ' s' : 'chegando';
     var linhas = [
-      'Microfone: ' + som + (d.microfone && d.microfone !== 'live' ? ' (microfone ' + d.microfone + ')' : '') + ' · áudio ' + d.taxa + ' Hz ' + (d.som === 'running' ? 'ligado' : d.som),
+      'Microfone' + (d.nomeMicrofone ? ' "' + d.nomeMicrofone + '"' : '') + ': ' + som + (d.microfone && d.microfone !== 'live' ? ' (microfone ' + d.microfone + ')' : '') + ' · áudio ' + d.taxa + ' Hz ' + (d.som === 'running' ? 'ligado' : d.som),
       d.pausa ? 'Pausada: ' + d.pausa + ' (há ' + Math.round((agora - d.pausaDesde) / 1000) + ' s)' : 'Volume ' + (x.volume || 0).toFixed(3) + ' · conta como voz acima de ' + (x.limiar || 0).toFixed(3),
       'Frases fechadas: ' + d.frases + ' · respostas do ouvido: ' + d.resultados + ' (sem palavra: ' + d.frasesVazias + ') · som enviado: ' + x.enviados,
     ];
@@ -1651,6 +1653,19 @@
     }
     return h;
   }
+  // 19/12: escolher o microfone da escuta aqui mesmo (headset no PC). É o mesmo da conversa por voz.
+  async function preencherMicEscuta() {
+    var sel = $('esc-mic'); if (!sel || sel.dataset.cheio) return;
+    sel.dataset.cheio = '1';
+    var lista = await VozJean.listarMicrofones().catch(function () { return []; }), atual = VozJean.microfoneEscolhido();
+    sel.innerHTML = '<option value="">Padrão do sistema</option>' + lista.filter(function (m) { return m.id && m.id !== 'default'; })
+      .map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === atual ? ' selected' : '') + '>' + esc(m.nome) + '</option>'; }).join('');
+  }
+  corpoPainel.addEventListener('change', function (ev) {
+    if (ev.target.id !== 'esc-mic') return;
+    VozJean.escolherMicrofone(ev.target.value);
+    EscutaJean.reabrirMicrofone();
+  });
   corpoPainel.addEventListener('click', function (ev) {
     if (ev.target.closest('[data-escuta-autoteste]')) EscutaJean.autoteste();
     else if (ev.target.closest('[data-escuta-gravar]')) EscutaJean.gravarTeste();
@@ -1660,6 +1675,7 @@
         .catch(function () { window.prompt('Copie o diagnóstico:', t); });
     }
   });
+  setInterval(function () { if ($('esc-mic') && !$('esc-mic').dataset.cheio && EscutaJean.situacao().estado === 'ouvindo') preencherMicEscuta(); }, 1000);
   setInterval(function () { var el = $('esc-diag'); if (el && EscutaJean.situacao().ligada) el.innerHTML = diagEscutaHtml(EscutaJean.situacao()); }, 300);
   function ouviTexto(x) {
     if (x.parcial) return 'Ouvindo agora: "' + x.parcial + '"';
@@ -1754,6 +1770,11 @@
           conversaVoz.ativa ? 'conversa por voz aberta' : ditado ? 'ditado ligado' : gravacao ? 'gravando áudio' : '';
       },
       aoChamar: atenderChamada,
+      // 19/12: o jeito de chamar aprendido vale em todos os aparelhos
+      nomes: {
+        ler: function () { return api('/escuta/nomes').then(function (r) { return r.nomes; }); },
+        gravar: function (lista) { return api('/escuta/nomes', { method: 'PUT', body: JSON.stringify({ nomes: lista }) }); },
+      },
     });
     desenharPilulaEscuta(EscutaJean.situacao());
   }

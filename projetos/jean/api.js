@@ -133,6 +133,24 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
   if (rota === 'mensagem' && metodo === 'POST') return await mensagem({ request, env, u, json, waitUntil });
   if (rota === 'audio' && metodo === 'POST') return await mensagemDeAudio({ request, env, u, json, waitUntil });
   if (rota === 'chamada' && metodo === 'POST') return await chamadaPeloNome({ request, env, json });
+  // 19/12: o jeito de chamar aprendido na escuta vale em TODOS os aparelhos (o dono ensina no
+  // PC com o headset e usa no tablet). Só palavras do ouvido (minúsculas, sem espaço), até 8.
+  if (rota === 'escuta' && id === 'nomes') {
+    const chave = 'escuta_nomes:' + u.id;
+    if (metodo === 'GET') {
+      const l = await db(env).first('SELECT valor FROM jean_config WHERE chave = ?', chave);
+      let nomes = []; try { nomes = l ? JSON.parse(l.valor) : []; } catch { nomes = []; }
+      return json({ nomes: Array.isArray(nomes) ? nomes : [] });
+    }
+    if (metodo === 'PUT') {
+      const corpo = await request.json().catch(() => ({}));
+      if (!Array.isArray(corpo.nomes)) return json({ erro: 'lista inválida' }, 400);
+      const nomes = [...new Set(corpo.nomes.map((w) => String(w || '').trim().toLowerCase()).filter((w) => /^[a-zà-ú]{1,20}$/.test(w)))].slice(-8);
+      await db(env).run('INSERT INTO jean_config (chave, valor, atualizada_em) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizada_em = excluded.atualizada_em',
+        chave, JSON.stringify(nomes), new Date().toISOString());
+      return json({ nomes });
+    }
+  }
   if (rota === 'falar' && metodo === 'POST') return await falar({ request, env, json });
 
   if (rota === 'acoes' && id && metodo === 'POST') {
