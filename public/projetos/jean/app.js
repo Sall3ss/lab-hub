@@ -1011,7 +1011,7 @@
   });
   // ---- Aba "Missões" (15/12/2026): a Jean trabalhando em etapas (servidor: missoes.js).
   // Enquanto esta página está aberta, ela mesma avança as missões, uma etapa por pedido.
-  // Com a página fechada, quem avança é o despertador da Cloudflare (opção 2, em seguida).
+  // Com a página fechada, quem avança é o despertador da Cloudflare (19/12, projetos/jean/despertador.js).
   var missoes = null, missaoErro = '', motorRodando = false, missaoTrabalhando = null, reTentar = null;
   var ESTADO_MISSAO = { planejando: 'Planejando', andamento: 'Em andamento', esperando: 'Esperando o seu OK', concluida: 'Concluída', cancelada: 'Cancelada', erro: 'Parada com erro' };
   var MARCA_ETAPA = { pendente: '○', esperando: '⏸', feita: '✓', pulada: '–' };
@@ -1278,8 +1278,10 @@
 
       '<section class="projeto"><div class="projeto-topo"><h3>Trabalhando sozinha</h3><span class="fase">' + (c.trabalhar_sozinha ? 'Ligado' : 'Desligado') + '</span></div>' +
       '<label class="chave"><input type="checkbox" id="mon-sozinha"' + (c.trabalhar_sozinha ? ' checked' : '') + '> <span>Deixar a Jean avançar missões com a página fechada</span></label>' +
-      (d ? '<div class="mon-linha"><span>Última acordada</span><strong>' + data(d.quando) + ' ' + horaDe(d.quando) + '</strong></div><p class="ag-detalhe mon-sub">' + esc(d.fez || '') + '</p>'
-        : '<p class="painel-dica">O despertador da Cloudflare ainda não foi instalado (próxima etapa). Até lá, as missões andam com esta página aberta.</p>') +
+      (d ? '<div class="mon-linha"><span>Despertador: última batida</span><strong>' + data(d.quando) + ' ' + horaDe(d.quando) + '</strong></div><p class="ag-detalhe mon-sub">' + esc(d.fez || '') + '</p>' +
+          (Date.now() - new Date(d.quando).getTime() > 10 * 60000 ? '<p class="erro">O despertador parou de bater há mais de 10 minutos. Com a página fechada, lembretes, rotinas e missões ficam esperando.</p>' : '')
+        : '<p class="erro">O despertador ainda não bateu nenhuma vez. Ele é instalado pela publicação do hub; enquanto isso, lembretes, rotinas e missões só andam com esta página aberta.</p>') +
+      '<p class="painel-dica">O despertador acorda a Jean a cada minuto, mesmo com o tablet desligado: lembretes e rotinas vão para o Telegram e, com a chave acima ligada, as missões avançam uma etapa por vez.</p>' +
       '</section>' +
 
       '<section class="projeto"><div class="projeto-topo"><h3>Lembretes</h3><span class="fase">' + m.lembretes.ativos + ' ativo' + (m.lembretes.ativos === 1 ? '' : 's') + '</span></div>' +

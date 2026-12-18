@@ -6,7 +6,7 @@
 // fica "esperando" ate o dono decidir. No fim, a Jean escreve o resultado.
 //
 // Quem avanca: `avancarDoUsuario` (a tela da Jean aberta, aba Missoes) e, a partir da
-// opcao 2, `avancarFila` (o despertador da Cloudflare, com a pagina fechada).
+// opcao 2, `avancarFila` (o despertador da Cloudflare, com a pagina fechada; despertador.js, 19/12).
 // Uma etapa por chamada, com trava (trabalhando_ate) para duas abas nao fazerem a mesma.
 //
 // Travas de consumo (pedido do dono: "nao quero que consuma processos de mais"):

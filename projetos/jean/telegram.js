@@ -12,7 +12,7 @@
 //  - Texto e audio (o Gemini ouve). Proposta (nota, tarefa, missao...) vem com botoes
 //    Confirmar / Recusar. A conversa do Telegram continua a mesma ate 6 h parada.
 //  - Lembrete: quando uma tela da Jean da o aviso, ele tambem vai para o Telegram (o dono
-//    recebe mesmo longe do tablet). Sem tela aberta, so com o despertador (fica para depois).
+//    recebe mesmo longe do tablet). Sem tela aberta, quem manda e o despertador (despertador.js, 19/12).
 //
 // Estado em jean_config: telegram_par (codigo pendente), telegram_chat (o dono),
 // (updates ja tratados: tabela jean_telegram_recebidas, migration 0048)

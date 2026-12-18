@@ -1,0 +1,18 @@
+# Despertador da Jean (19/12/2026): Worker com cron, a cada minuto. Lab Hub, Claude (Opus 5.5).
+# Publicado pelo deploy. O token CLOUDFLARE_API_TOKEN precisa da permissao
+# "Workers Scripts: Edit" (alem das de Pages e D1) para este passo funcionar.
+name = "lab-hub-despertador"
+main = "worker.js"
+compatibility_date = "2025-09-23"
+workers_dev = false
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+JEAN_URL = "https://lab-hub-9uh.pages.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lab-hub-d1"
+database_id = "4d14d93f-25e8-4dba-967a-1464bbdb1afd"

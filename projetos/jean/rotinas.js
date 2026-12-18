@@ -162,7 +162,7 @@ async function prepararPedido(env, u, r, nomeDono) {
   return resposta.trim() || 'A rotina rodou, mas o Gemini não escreveu nada.';
 }
 
-// Para o despertador (depois): rotinas vencidas de todos, para disparar sem tela.
+// Para o despertador (despertador.js, 19/12): rotinas vencidas de todos, para disparar sem tela.
 export async function rotinasVencidas(env) {
   return db(env).all('SELECT id, usuario_id FROM jean_rotinas WHERE ativa = 1 AND proxima_em <= ? ORDER BY proxima_em LIMIT 10', new Date().toISOString());
 }

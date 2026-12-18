@@ -627,12 +627,43 @@ Telegram → palavra de chamada "Jean" no tablet.
     do cartão, "tentar de novo" volta a tarefa falha para a fila, "puxar o resto" recusado com
     o motivo do Cortex; cartão no celular (390) sem erro. Falta: o dono testar com o Gemini.
 
+- **19/12: despertador - a Jean trabalha com a página fechada (opção 2, a última da fila).**
+  O Pages não tem cron, então entrou um Worker separado na Cloudflare do dono,
+  `lab-hub-despertador` (`projetos/jean/despertador/worker.js` + `wrangler.toml`), com cron a
+  cada minuto. Ele só bate em `POST /api/p/jean/maquina/despertador`; o trabalho é do código
+  da Jean no Pages (`projetos/jean/despertador.js`), com os mesmos segredos de lá. Nada na VPS.
+  - Cada batida: (1) lembrete vencido há até 12 h que ainda não foi ao Telegram → manda uma
+    vez (coluna `telegram_em`, migration 0050) e ele continua ativo para a tela avisar ao
+    abrir; (2) rotinas vencidas → `dispararRotina`, a mesma da tela; (3) com "Trabalhando
+    sozinha" ligado, UMA etapa de missão (`avancarFila`). A tela aberta continua fazendo o
+    mesmo a cada 15 s; as travas que já existiam garantem que só um faz.
+  - Senha: o Worker lê `despertador_chave` no `jean_config` (mesmo D1) e, na primeira vez,
+    cria uma aleatória. Nenhum segredo novo para o dono gravar.
+  - Telegram fora do ar: o lembrete volta para a fila e sai na batida seguinte.
+  - Monitor › Trabalhando sozinha: "Despertador: última batida" e o que ele fez; aviso em
+    vermelho se nunca bateu ou se parou há mais de 10 min. O que ele faz vai para "O que
+    aconteceu".
+  - Publicado pelo deploy (passo "Despertador da Jean", depois do Pages). O token
+    `CLOUDFLARE_API_TOKEN` precisa da permissão **Workers Scripts: Edit**; sem ela o passo
+    falha sem derrubar o hub, e o Monitor mostra que o despertador nunca bateu.
+  - Custo: 1.440 batidas por dia, dentro do grátis (Workers 100 mil por dia, D1 com folga:
+    consultas por índice, migration 0050).
+  - Fora desta etapa: aviso da Agenda Google com a página fechada (a agenda ainda não está
+    conectada, e consultaria o Google a cada minuto).
+  - Testado aqui com o Worker de verdade (`wrangler dev --test-scheduled`) e um Telegram de
+    mentira: sem senha e senha errada 401; lembrete vencido vai uma vez, o de 13 h atrás e o
+    futuro ficam; lembrete de outra pessoa não vai ao Telegram do dono; rotina dispara e marca
+    a próxima; missão avança e manda o cartão com botões; segunda batida "nada na vez";
+    interruptor desligado não avança missão; tela avisando depois não duplica; Telegram fora
+    do ar devolve à fila e manda na seguinte. Monitor no PC (1280) e celular (390) sem erro.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer
   se atende/dispara à toa. Telegram no ar (17/12), falta o dono ligar em Pulso › Agenda.
   Rotinas e avisos no Telegram no ar (18/12). C (comandar os projetos) no ar em 19/12 (só o
-  Cortex); despertador por último (dono, 17/12).
+  Cortex). Despertador no ar em 19/12: falta conferir no Monitor se ele bate (depende da
+  permissão Workers Scripts: Edit no token do deploy).
 - Agenda Google: falta o dono conectar (Pulso › Agenda) e o primeiro lembrete real.
 - Futuro: segundo fator (TOTP) no login do hub (dono, 18/12).
 - Pendente: botão da Jean no Cyberidle (dono pediu para não mexer agora).
