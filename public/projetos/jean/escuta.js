@@ -19,15 +19,18 @@
 var EscutaJean = (function () {
   'use strict';
   var BASE = '/projetos/jean/escuta/';
-  var CH_LIGADA = 'jean.escuta', CH_NIVEL = 'jean.escutaNivel';
+  var CH_LIGADA = 'jean.escuta', CH_NIVEL = 'jean.escutaNivel', CH_APRENDIDAS = 'jean.escutaNomes';
+  // Palavras curtas e comuns demais para virar "nome" (disparariam o tempo todo).
+  var COMUNS_DEMAIS = ['de', 'que', 'o', 'a', 'e', 'se', 'um', 'uma', 'não', 'do', 'da', 'para', 'com', 'os', 'as', 'em', 'no', 'na', 'é', 'ou', 'ao', 'eu', 'me', 'já', 'sim', 'mas', 'por', 'mais', 'tá', 'né'];
   var NIVEIS = { alta: 'Alta', normal: 'Normal', baixa: 'Baixa' };
 
   function ler(k, padrao) { try { var v = localStorage.getItem(k); return v === null ? padrao : v; } catch (e) { return padrao; } }
   function gravar(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* sem armazenamento */ } }
 
   var st = {
-    estado: 'desligada', // desligada | carregando | toque | ouvindo | chamada | erro | indisponivel
-    detalhe: '', progresso: 0, ouvi: '', ouviEm: 0, chamadas: 0, ultimaChamada: 0,
+    estado: 'desligada', // desligada | carregando | toque | ouvindo | chamada | ensinando | erro | indisponivel
+    detalhe: '', progresso: 0, ouvi: '', ouviEm: 0, chamadas: 0, ultimaChamada: 0, parcial: '',
+    volume: 0, limiar: 0, enviados: 0, // diagnostico (18/12): o que chega do microfone e o que vai ao motor
   };
   var modelo = null, rec = null, ctx = null, stream = null, fonte = null, no = null, mudo = null;
   var palavras = null, ouvintes = [], ligando = null;
@@ -41,12 +44,15 @@ var EscutaJean = (function () {
     return {
       estado: st.estado, detalhe: st.detalhe, progresso: st.progresso, ouvi: st.ouvi, ouviEm: st.ouviEm,
       chamadas: st.chamadas, ultimaChamada: st.ultimaChamada, ligada: ler(CH_LIGADA, '0') === '1', nivel: nivel(),
+      parcial: st.parcial, volume: st.volume, limiar: st.limiar, enviados: st.enviados, aprendidas: aprendidas(), ensino: ensino ? { tentativas: ensino.tentativas.slice(), alvo: ensino.alvo } : null, resultadoEnsino: resultadoEnsino,
     };
   }
   function mudar(estado, detalhe) {
     st.estado = estado; if (detalhe !== undefined) st.detalhe = detalhe;
     ouvintes.forEach(function (f) { try { f(publico()); } catch (e) { /* tela */ } });
   }
+  function aprendidas() { try { var a = JSON.parse(ler(CH_APRENDIDAS, '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function nomes() { return palavras.nome.concat(aprendidas()); }
   function nivel() { var n = ler(CH_NIVEL, 'normal'); return NIVEIS[n] ? n : 'normal'; }
 
   var suportado = !!(window.WebAssembly && window.Worker && (window.AudioContext || window.webkitAudioContext) &&
@@ -102,37 +108,98 @@ var EscutaJean = (function () {
     return modelo;
   }
 
-  function gramatica() {
-    var n = nivel(), lista = palavras.nome.slice();
-    if (n === 'alta') lista = lista.concat(palavras.comuns.slice(0, 400));
-    else if (n === 'normal') lista = lista.concat(palavras.parecidas, palavras.comuns.slice(0, 800));
-    else lista = lista.concat(palavras.parecidas, palavras.comuns);
-    return JSON.stringify(lista.concat(['[unk]']));
+  // nivel 'todas': usado no ensino (a palavra mais parecida entre TODAS as que o ouvido conhece)
+  function gramatica(n) {
+    n = n || nivel();
+    var nm = nomes(), resto;
+    if (n === 'alta') resto = palavras.comuns.slice(0, 400);
+    else if (n === 'normal') resto = palavras.parecidas.concat(palavras.comuns.slice(0, 800));
+    else resto = palavras.parecidas.concat(palavras.comuns);
+    if (n === 'todas') nm = palavras.nome.slice();
+    // Sem "[unk]" (18/12): com ele, o "Djin" quase sempre caia em "nao sei o que e" e era
+    // descartado. Sem ele, o som vira a palavra mais parecida (o nome, ou a aprendida no
+    // ensino). Medido: 1 alarme falso em 15 min de fala continua, descartado pelo Gemini.
+    return JSON.stringify(nm.concat(resto.filter(function (w) { return nm.indexOf(w) < 0; })));
   }
 
   function temNome(texto) {
-    var p = String(texto || '').split(/\s+/);
-    return palavras.nome.some(function (w) { return p.indexOf(w) >= 0; });
+    var p = String(texto || '').split(/\s+/), nm = nomes();
+    return nm.some(function (w) { return p.indexOf(w) >= 0; });
   }
 
   function novoReconhecedor() {
     if (rec) { try { rec.remove(); } catch (e) { /* ja saiu */ } }
     var minha = ++epoca;
-    rec = new modelo.KaldiRecognizer(ctx.sampleRate, gramatica());
+    rec = new modelo.KaldiRecognizer(ctx.sampleRate, gramatica(ensino ? 'todas' : null));
     rec.on('partialresult', function (m) {
       if (minha !== epoca) return;
-      var t = m.result && m.result.partial;
-      if (t && temNome(t)) ouviuONome();
+      var t = ((m.result && m.result.partial) || '').replace(/\[unk\]/g, '').replace(/\s+/g, ' ').trim();
+      if (t && t !== st.parcial) { st.parcial = t; mudar(st.estado); }
+      if (t && !ensino && temNome(t)) ouviuONome();
     });
     rec.on('result', function (m) {
       if (minha !== epoca) return;
       var t = ((m.result && m.result.text) || '').replace(/\[unk\]/g, '').replace(/\s+/g, ' ').trim();
+      st.parcial = '';
+      if (ensino) return anotarEnsino(t);
       if (!t) return;
       st.ouvi = t; st.ouviEm = Date.now();
       mudar(st.estado);
       if (temNome(t)) ouviuONome();
     });
   }
+
+  // ------------------------------------------------------------------ ensinar o nome (18/12)
+  // 18/12 no ar: o dono chamava e ela nao atendia. A lista de palavras comuns (que corta o
+  // alarme falso) tambem "engole" o nome: o "Djin" de cada pessoa vira a palavra mais
+  // parecida da lista. Aqui a pessoa diz "Jean" 4 vezes; a palavra em que isso vira (2+ vezes)
+  // passa a contar como nome NESTE aparelho (localStorage) e sai da lista de comuns.
+  var ensino = null, resultadoEnsino = null;
+  function ensinar() {
+    if (!ctx || st.estado !== 'ouvindo') return false;
+    ensino = { tentativas: [], alvo: 4, ate: Date.now() + 45000 };
+    resultadoEnsino = null;
+    novoReconhecedor();
+    mudar('ensinando', 'Diga "Jean" e espere um segundo (1 de 4).');
+    return true;
+  }
+  function anotarEnsino(t) {
+    // Trecho so de silencio ou ruido (sem palavra) nao conta como tentativa.
+    if (!ensino || !t) return;
+    ensino.tentativas.push(t);
+    if (ensino.tentativas.length < ensino.alvo && Date.now() < ensino.ate) {
+      return mudar('ensinando', 'Ouvi "' + t + '". De novo: diga "Jean" (' + (ensino.tentativas.length + 1) + ' de ' + ensino.alvo + ').');
+    }
+    terminarEnsino();
+  }
+  function terminarEnsino(cancelado) {
+    if (!ensino) return;
+    var e = ensino; ensino = null;
+    var conta = {};
+    e.tentativas.forEach(function (t) {
+      var vistas = {};
+      t.split(' ').forEach(function (w) { if (w && !vistas[w]) { vistas[w] = 1; conta[w] = (conta[w] || 0) + 1; } });
+    });
+    var minimo = e.tentativas.length >= 3 ? 2 : 1;
+    var achadas = Object.keys(conta).filter(function (w) { return conta[w] >= minimo; });
+    var jaEra = achadas.filter(function (w) { return palavras.nome.indexOf(w) >= 0; });
+    var comunsDemais = achadas.filter(function (w) { return COMUNS_DEMAIS.indexOf(w) >= 0; });
+    var conhecidas = palavras.parecidas.concat(palavras.comuns);
+    var novas = achadas.filter(function (w) { return palavras.nome.indexOf(w) < 0 && COMUNS_DEMAIS.indexOf(w) < 0 && conhecidas.indexOf(w) >= 0; });
+    if (cancelado) resultadoEnsino = { tipo: 'cancelado', tentativas: e.tentativas };
+    else if (!e.tentativas.length) resultadoEnsino = { tipo: 'nada', tentativas: [] };
+    else if (novas.length) {
+      var lista = aprendidas();
+      novas.forEach(function (w) { if (lista.indexOf(w) < 0) lista.push(w); });
+      gravar(CH_APRENDIDAS, JSON.stringify(lista.slice(-6)));
+      resultadoEnsino = { tipo: 'aprendeu', palavras: novas, tentativas: e.tentativas };
+    } else if (jaEra.length) resultadoEnsino = { tipo: 'ja_reconhecia', tentativas: e.tentativas };
+    else resultadoEnsino = { tipo: 'nao_aprendeu', comuns: comunsDemais, tentativas: e.tentativas };
+    ignorarAte = Date.now() + 1500;
+    novoReconhecedor();
+    mudar('ouvindo', '');
+  }
+  function esquecerAprendidas() { gravar(CH_APRENDIDAS, '[]'); resultadoEnsino = null; if (rec && ctx) novoReconhecedor(); mudar(st.estado); }
 
   // ------------------------------------------------------------------ microfone
   function rms(d) { var s = 0; for (var i = 0; i < d.length; i++) s += d[i] * d[i]; return Math.sqrt(s / d.length); }
@@ -145,12 +212,14 @@ var EscutaJean = (function () {
     ruidos.push(n); if (ruidos.length > 40) ruidos.shift();
     var limiar = Math.max(0.006, Math.min(0.05, Math.min.apply(null, ruidos) * 3));
     var temVoz = n > limiar;
+    st.volume = Math.max(n, st.volume * 0.9); st.limiar = limiar;
 
     if (chamada) return capturar(d, n, limiar, agora, dur);
 
     if (ocupada()) { estavaOcupada = true; ignorarAte = agora + 1200; return; }
     if (estavaOcupada) { estavaOcupada = false; novoReconhecedor(); } // limpa o que ouviu da Jean
-    if (st.estado !== 'ouvindo') return;
+    if (st.estado !== 'ouvindo' && st.estado !== 'ensinando') return;
+    if (ensino && Date.now() > ensino.ate) { terminarEnsino(); return; }
 
     // So manda para o motor quando ha voz (economiza processador no tablet parado), com
     // 0,5 s de antes para nao comer o comeco da palavra.
@@ -158,7 +227,7 @@ var EscutaJean = (function () {
       if (agora - ultimaVoz > 1500) anel.slice(-6, -1).forEach(function (x) { rec.acceptWaveformFloat(x, ctx.sampleRate); });
       ultimaVoz = agora;
     }
-    if (agora - ultimaVoz < 1500) rec.acceptWaveformFloat(d, ctx.sampleRate);
+    if (agora - ultimaVoz < 1500) { rec.acceptWaveformFloat(d, ctx.sampleRate); st.enviados++; }
   }
 
   function ouviuONome() {
@@ -216,7 +285,8 @@ var EscutaJean = (function () {
   }
 
   async function abrirMicrofone() {
-    var base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+    // Sem o filtro de ruido do navegador (18/12): ele deforma a voz para o motor local.
+    var base = { echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1 };
     var id = window.VozJean && VozJean.microfoneEscolhido && VozJean.microfoneEscolhido();
     if (id) {
       try { return await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ deviceId: { exact: id } }, base) }); }
@@ -238,7 +308,8 @@ var EscutaJean = (function () {
         if (ler(CH_LIGADA, '0') !== '1') return; // desligou enquanto baixava
         stream = await abrirMicrofone();
         var AC = window.AudioContext || window.webkitAudioContext;
-        ctx = new AC();
+        // 16 kHz direto (18/12): e a taxa do modelo; sem conversao no motor e com 1/3 do processador.
+        try { ctx = new AC({ sampleRate: 16000 }); } catch (e) { ctx = new AC(); }
         fonte = ctx.createMediaStreamSource(stream);
         no = ctx.createScriptProcessor(4096, 1, 1);
         mudo = ctx.createGain(); mudo.gain.value = 0;
@@ -261,7 +332,7 @@ var EscutaJean = (function () {
 
   function soltar() {
     epoca++;
-    chamada = null;
+    chamada = null; ensino = null;
     if (no) { no.onaudioprocess = null; try { no.disconnect(); } catch (e) { /* nada */ } }
     if (fonte) { try { fonte.disconnect(); } catch (e) { /* nada */ } }
     if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
@@ -306,6 +377,7 @@ var EscutaJean = (function () {
   return {
     suportado: suportado, NIVEIS: NIVEIS,
     iniciar: iniciar, ligar: ligar, desligar: desligar, mudarNivel: mudarNivel, ouvirPedido: ouvirPedido,
+    ensinar: ensinar, cancelarEnsino: function () { terminarEnsino(true); }, esquecerAprendidas: esquecerAprendidas,
     situacao: publico,
     aoMudar: function (f) { ouvintes.push(f); },
     // para teste: finge que ouviu o nome

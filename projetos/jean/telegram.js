@@ -15,7 +15,8 @@
 //    recebe mesmo longe do tablet). Sem tela aberta, so com o despertador (fica para depois).
 //
 // Estado em jean_config: telegram_par (codigo pendente), telegram_chat (o dono),
-// telegram_ultimo (ultimo update tratado: o Telegram repete o que demorou), telegram_conversa,
+// (updates ja tratados: tabela jean_telegram_recebidas, migration 0048)
+// telegram_conversa,
 // telegram_lembretes ('0' = nao mandar lembretes).
 
 import { db } from '../../lib/db.js';
@@ -73,6 +74,10 @@ export async function situacao(env) {
     const [eu, info] = await Promise.all([tg(env, 'getMe'), tg(env, 'getWebhookInfo')]);
     s.bot = eu.username;
     s.ligado = !!info.url && info.url.includes('/api/p/jean/maquina/telegram');
+    // 18/12: entrega UMA mensagem por vez (em ordem). Bot ligado antes disso e ajustado aqui.
+    if (s.ligado && info.max_connections !== 1) {
+      await tg(env, 'setWebhook', { url: info.url, secret_token: await senhaDoWebhook(env), allowed_updates: ['message', 'callback_query'], max_connections: 1 }).catch(() => {});
+    }
     if (info.last_error_message && info.last_error_date && Date.now() / 1000 - info.last_error_date < 86400) s.erro_recente = info.last_error_message;
   } catch (e) {
     s.erro = 'O Telegram recusou o token do bot (' + e.message + '). Confira o segredo TELEGRAM_BOT_TOKEN.';
@@ -86,7 +91,7 @@ export async function conectar(env, u, origem) {
   if (!telegramConfigurado(env)) throw new ErroTelegram('Falta o segredo TELEGRAM_BOT_TOKEN no Cloudflare.');
   await tg(env, 'setWebhook', {
     url: origem + '/api/p/jean/maquina/telegram', secret_token: await senhaDoWebhook(env),
-    allowed_updates: ['message', 'callback_query'], drop_pending_updates: true, max_connections: 5,
+    allowed_updates: ['message', 'callback_query'], drop_pending_updates: true, max_connections: 1,
   });
   await tg(env, 'setMyCommands', { commands: [{ command: 'nova', description: 'Começar uma conversa nova' }] }).catch(() => {});
   const par = { codigo: codigoNovo(), usuario_id: u.id, expira: Date.now() + VALIDADE_CODIGO_MS };
@@ -119,12 +124,11 @@ export async function webhook({ request, env, json }, fala) {
   const up = await request.json().catch(() => null);
   if (!up || typeof up.update_id !== 'number') return json({ ok: true });
 
-  // O Telegram repete o update se a resposta demorou: trata cada um uma vez so.
-  const r = await db(env).run(
-    "INSERT INTO jean_config (chave, valor, atualizada_em) VALUES ('telegram_ultimo', ?1, ?2) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizada_em = excluded.atualizada_em WHERE CAST(jean_config.valor AS INTEGER) < CAST(excluded.valor AS INTEGER)",
-    String(up.update_id), new Date().toISOString(),
-  );
+  // O Telegram repete o update se a resposta demorou: trata cada um uma vez so (18/12: por
+  // update, e nao "maior que o ultimo" - com entregas juntas, as anteriores eram perdidas).
+  const r = await db(env).run('INSERT OR IGNORE INTO jean_telegram_recebidas (update_id, recebida_em) VALUES (?, ?)', up.update_id, new Date().toISOString());
   if (!r.meta.changes) return json({ ok: true });
+  await db(env).run('DELETE FROM jean_telegram_recebidas WHERE recebida_em < ?', new Date(Date.now() - 3 * 864e5).toISOString());
 
   try {
     if (up.callback_query) await botao(env, up.callback_query, fala);

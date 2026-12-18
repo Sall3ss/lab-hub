@@ -519,6 +519,21 @@ Telegram → palavra de chamada "Jean" no tablet.
     estranho recusado, código errado/certo, texto, repetido, lembrete direto, proposta com
     botões (confirmar, recusar, clicar de novo), áudio, lembrete chegando no Telegram; tela
     no PC (1280) e celular (390) sem erro. FALTA: o dono ligar o bot dele no Pulso.
+- **18/12: correções depois do primeiro uso do dono.**
+  - Telegram: mandou 3 mensagens seguidas e só a última (o lembrete) teve resposta. Causa: o
+    Telegram entregava várias ao mesmo tempo e a trava de repetição guardava só o número da
+    ÚLTIMA tratada; a mais nova passou na frente e as outras pareceram repetidas. Agora cada
+    mensagem tem a sua linha (`jean_telegram_recebidas`, migration 0048) e o Telegram entrega
+    uma por vez (`max_connections: 1`; bot já ligado é ajustado ao abrir o Pulso). Testado:
+    3 mensagens juntas, a última chegando antes, todas respondidas; repetida ignorada.
+  - Escuta não atendia o dono. Causas encontradas: (1) com "[unk]" na lista, o som do nome
+    quase sempre caía em "não sei o que é"; (2) o som ia a 48 kHz e o motor convertia;
+    (3) o filtro de ruído do navegador. Agora: lista sem "[unk]" (o som vira a palavra mais
+    parecida; medido 1 alarme falso em 15 min de fala, que o Gemini descarta), áudio a 16 kHz
+    (1/3 do processador) e sem o filtro de ruído. Novo: "Ensinar meu jeito de chamar" (diz
+    "Jean" 4 vezes; a palavra em que vira 2+ vezes passa a contar como nome NESTE aparelho,
+    menos palavras curtas comuns demais) e "Ouvindo agora: ..." ao vivo na Agenda, para o
+    dono ver o que o ouvido entende. Sem gravação da voz do dono aqui: a confirmação é dele.
 
 ## Próximo passo
 

@@ -1412,6 +1412,9 @@
   });
   corpoPainel.addEventListener('click', function (ev) {
     if (ev.target.id === 'ag-testar') { VozJean.destravar(); LembretesJean.testar(); }
+    if (ev.target.closest('[data-escuta-ensinar]')) EscutaJean.ensinar();
+    if (ev.target.closest('[data-escuta-cancelar-ensino]')) EscutaJean.cancelarEnsino();
+    if (ev.target.closest('[data-escuta-esquecer]')) EscutaJean.esquecerAprendidas();
     var nv = ev.target.closest('[data-escuta-nivel]');
     if (nv) { EscutaJean.mudarNivel(nv.dataset.escutaNivel); desenharAgenda(); }
     if (ev.target.id === 'ag-atualizar') { ev.target.disabled = true; LembretesJean.atualizar(); }
@@ -1485,10 +1488,11 @@
   // ---------------------------------------------------------------- Modo escuta (17/12)
   // Chamar pelo nome sem tocar na tela. O ouvido e local (escuta.js); depois do nome, o
   // trecho vai ao servidor, que confere com o Gemini se o nome foi dito mesmo (/chamada).
-  var NOME_ESCUTA = { desligada: 'Desligada', carregando: 'Preparando', toque: 'Precisa de um toque', ouvindo: 'Ouvindo', chamada: 'Ouvi o nome', erro: 'Com erro', indisponivel: 'Indisponível' };
+  var NOME_ESCUTA = { desligada: 'Desligada', carregando: 'Preparando', toque: 'Precisa de um toque', ouvindo: 'Ouvindo', chamada: 'Ouvi o nome', ensinando: 'Aprendendo', erro: 'Com erro', indisponivel: 'Indisponível' };
   var chamadaEmCurso = false, ultimaEscuta = '';
   function textoEscuta(x) {
     if (x.estado === 'ouvindo') return 'Esperando ouvir "Jean".';
+    if (x.estado === 'ensinando') return 'Aprendendo o seu jeito de chamar.';
     return x.detalhe || NOME_ESCUTA[x.estado] || '';
   }
   function secaoEscuta() {
@@ -1504,10 +1508,33 @@
       (x.ligada ? '<p class="ag-detalhe" id="esc-estado">' + esc(textoEscuta(x)) + '</p>' +
         '<div class="esc-niveis"><span class="ag-detalhe">Sensibilidade</span>' + niveis + '</div>' +
         '<p class="painel-dica">Se ela não atende quando você chama, suba para Alta. Se atende sem ninguém chamar, desça para Baixa.</p>' +
-        '<p class="ag-detalhe" id="esc-ouvi">' + esc(ouviTexto(x)) + '</p>' : '') +
+        '<p class="ag-detalhe" id="esc-ouvi">' + esc(ouviTexto(x)) + '</p>' +
+        '<div class="esc-ensino" id="esc-ensino">' + ensinoHtml(x) + '</div>' : '') +
       '</section>';
   }
+  // 18/12: o dono chamava e ela nao atendia. Ensinar = ela aprende em que palavra o "Jean"
+  // da pessoa vira (escuta.js) e passa a atender por ela neste aparelho.
+  function ensinoHtml(x) {
+    var h = '';
+    if (x.estado === 'ensinando') {
+      return '<p class="painel-dica"><strong>' + esc(x.detalhe) + '</strong></p>' +
+        (x.ensino && x.ensino.tentativas.length ? '<p class="ag-detalhe">Até agora: ' + x.ensino.tentativas.map(function (t) { return '"' + esc(t) + '"'; }).join(', ') + '</p>' : '') +
+        '<button type="button" class="mini" data-escuta-cancelar-ensino>Cancelar</button>';
+    }
+    var r = x.resultadoEnsino;
+    if (r) {
+      var ditas = ' (ouvi: ' + r.tentativas.map(function (t) { return '"' + esc(t) + '"'; }).join(', ') + ')';
+      if (r.tipo === 'aprendeu') h += '<p class="painel-dica ok">Aprendi: quando ouvir "' + esc(r.palavras.join('" ou "')) + '", é você me chamando.' + ditas + '</p>';
+      else if (r.tipo === 'ja_reconhecia') h += '<p class="painel-dica ok">Já reconheço o seu jeito de chamar' + ditas + '. Se ainda não atende, tente a sensibilidade Alta.</p>';
+      else if (r.tipo === 'nada') h += '<p class="erro">Não ouvi nenhuma palavra em 45 s. Confira se o microfone deste aparelho é o que está perto de você e fale mais perto.</p>';
+      else if (r.tipo === 'nao_aprendeu') h += '<p class="erro">Não consegui aprender' + ditas + '. ' + (r.comuns.length ? 'Virou uma palavra comum demais ("' + esc(r.comuns.join('", "')) + '"). ' : 'Cada vez saiu uma palavra diferente. ') + 'Tente falar mais perto, sem barulho, ou experimente "Ei, Jean".</p>';
+    }
+    if (x.aprendidas.length) h += '<p class="ag-detalhe">Também atende por: ' + x.aprendidas.map(function (w) { return '"' + esc(w) + '"'; }).join(', ') + ' <button type="button" class="link" data-escuta-esquecer>Esquecer</button></p>';
+    if (x.estado === 'ouvindo') h += '<button type="button" class="mini" data-escuta-ensinar>Ensinar meu jeito de chamar</button>';
+    return h;
+  }
   function ouviTexto(x) {
+    if (x.parcial) return 'Ouvindo agora: "' + x.parcial + '"';
     var partes = [];
     if (x.ouvi) partes.push('Último som que o ouvido reconheceu: "' + x.ouvi + '" às ' + LembretesJean.hora(new Date(x.ouviEm).toISOString()));
     if (x.chamadas) partes.push('ouviu o nome ' + x.chamadas + ' vez' + (x.chamadas === 1 ? '' : 'es') + ' nesta página');
@@ -1519,12 +1546,16 @@
     b.hidden = !x.ligada || embutido;
     b.dataset.estado = x.estado;
     $('escuta-pilula-texto').textContent = x.estado === 'ouvindo' ? 'Diga "Jean"' : x.estado === 'chamada' ? 'Pode falar' :
-      x.estado === 'carregando' ? (x.progresso ? x.progresso + '%' : 'Preparando') : x.estado === 'toque' ? 'Toque para ouvir' :
+      x.estado === 'carregando' ? (x.progresso ? x.progresso + '%' : 'Preparando') : x.estado === 'toque' ? 'Toque para ouvir' : x.estado === 'ensinando' ? 'Aprendendo' :
       x.estado === 'erro' || x.estado === 'indisponivel' ? 'Escuta parada' : 'Escuta';
     b.title = textoEscuta(x);
     if (x.estado === 'chamada' && !conversaVoz.ativa) Esfera.modo('ouvindo');
     // Agenda aberta: so os textos (sem redesenhar a aba inteira a cada som)
-    if ($('esc-estado')) { $('esc-estado').textContent = textoEscuta(x); $('esc-fase').textContent = NOME_ESCUTA[x.estado] || ''; $('esc-ouvi').textContent = ouviTexto(x); }
+    if ($('esc-estado')) {
+      $('esc-estado').textContent = textoEscuta(x); $('esc-fase').textContent = NOME_ESCUTA[x.estado] || ''; $('esc-ouvi').textContent = ouviTexto(x);
+      var chave = JSON.stringify([x.estado, x.detalhe, x.ensino, x.resultadoEnsino, x.aprendidas]);
+      if ($('esc-ensino').dataset.chave !== chave) { $('esc-ensino').dataset.chave = chave; $('esc-ensino').innerHTML = ensinoHtml(x); }
+    }
   }
   $('escuta-pilula').addEventListener('click', function () {
     var x = EscutaJean.situacao();

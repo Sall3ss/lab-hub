@@ -553,3 +553,4 @@ img.avatar { width: 2.1rem; height: 2.1rem; border-radius: 0; background: none; 
 .esc-niveis .mini.ativo { border-color: var(--destaque); color: var(--destaque); }
 @media (max-width: 480px) { .escuta-pilula span { display: none; } .escuta-pilula { padding: .4rem .5rem; } }
 .tg-codigo code { font: 600 1rem var(--fonte-mono); padding: .35rem .6rem; border: 1px dashed var(--borda); border-radius: .5rem; user-select: all; }
+.esc-ensino { display: grid; gap: .35rem; justify-items: start; margin-top: .35rem; } .painel-dica.ok { color: #2e9d5b; }
