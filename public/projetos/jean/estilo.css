@@ -570,3 +570,6 @@ img.avatar { width: 2.1rem; height: 2.1rem; border-radius: 0; background: none; 
 .escuta-aviso { position: fixed; left: 50%; bottom: 6.5rem; transform: translateX(-50%); max-width: min(92vw, 34rem); z-index: 60;
   padding: .6rem .9rem; border-radius: .8rem; border: 1px solid var(--borda); background: var(--fundo); color: var(--texto); font-size: .88rem; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
 .escuta-aviso[hidden] { display: none; }
+/* Casa (19/12): botao Ligar/Desligar alinhado ao nome */
+.casa-linha { align-items: center; }
+.casa-linha .mini { flex-shrink: 0; }

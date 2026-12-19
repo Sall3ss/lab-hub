@@ -42,6 +42,8 @@
 //   PATCH  /telegram               { avisar_lembretes } (todos os avisos: lembrete, agenda, missao, rotina)
 //   POST   /telegram/aviso         { chave, texto } aviso que a tela deu (agenda), uma vez por chave
 //   DELETE /telegram               desliga o bot e esquece a conversa do dono
+//   GET    /casa                   aparelhos Smart Life/Tuya (19/12, casa.js)
+//   POST   /casa                   { aparelho, acao, valor } liga/desliga/cor/brilho/branco
 //   POST   /maquina/telegram       o Telegram chama aqui (sem sessao; senha no cabecalho)
 //   POST   /maquina/despertador    o Worker com cron bate a cada minuto (19/12, despertador.js)
 //   GET    /maquina/despertador    so horarios: o relogio acordou? a batida chegou? (sem login)
@@ -63,6 +65,7 @@ import { criarMissao, listarMissoes, avancarDoUsuario, cancelarMissao, retomarMi
 import { calcularQuando, criarLembrete, listarLembretes, cancelarLembrete, pegarParaAvisar, entenderPedidoDeLembrete, quandoEmTexto } from './lembretes.js';
 import * as Telegram from './telegram.js';
 import { rotaDespertador } from './despertador.js';
+import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, entenderPedidoDeCasa, acharAparelhos, ErroCasa } from './casa.js';
 import { listarRotinas, criarRotina, pausarRotina, excluirRotina, dispararRotina } from './rotinas.js';
 import { agendaConfigurada, urlParaConectar, voltaDoGoogle, estadoDaAgenda, desconectar, eventosDaAgenda, ErroAgenda } from './agenda.js';
 
@@ -176,6 +179,7 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
 
   if (rota === 'rotinas') return await rotasRotinas({ request, env, data, u, id, sub, metodo, json });
   if (rota === 'telegram') return await rotasTelegram({ request, env, data, u, id, metodo, json });
+  if (rota === 'casa') return await rotasCasa({ request, env, data, u, metodo, json });
   if (rota === 'lembretes') return await rotasLembretes({ request, env, data, u, id, sub, metodo, json, waitUntil });
   if (rota === 'missoes') return await rotasMissoes({ request, env, data, u, id, sub, metodo, json });
 
@@ -368,6 +372,26 @@ export async function maquina({ request, env, partes, metodo, json }) {
   return json({ erro: 'rota nao encontrada' }, 404);
 }
 
+// A casa (19/12, casa.js): lista e botoes do Pulso.
+async function rotasCasa({ request, env, data, u, metodo, json }) {
+  if (metodo === 'GET') {
+    if (!casaConfigurada(env)) return json({ configurada: false, aparelhos: [] });
+    try { return json({ configurada: true, aparelhos: await listarAparelhos(env) }); }
+    catch (e) { if (e instanceof ErroCasa) return json({ configurada: true, aparelhos: [], erro: e.message }); throw e; }
+  }
+  if (metodo === 'POST') {
+    const corpo = await request.json().catch(() => ({}));
+    const pedido = { aparelho: String(corpo.aparelho || '').slice(0, 60), acao: String(corpo.acao || '').slice(0, 20), valor: String(corpo.valor || '').slice(0, 30) };
+    if (!pedido.aparelho || !pedido.acao) return json({ erro: 'aparelho e acao são obrigatórios' }, 400);
+    try {
+      const r = await comandar(env, pedido);
+      await auditar(env, { quem: u.email, acao: 'jean-casa', entidade: 'casa', depois: { ...pedido, feitos: r.feitos, falhas: r.falhas }, ip: data.ip });
+      return json({ ...r, frase: fraseDoComando(pedido, r) });
+    } catch (e) { if (e instanceof ErroCasa) return json({ erro: e.message }, e.status || 502); throw e; }
+  }
+  return json({ erro: 'rota nao encontrada' }, 404);
+}
+
 async function rotasTelegram({ request, env, data, u, id, metodo, json }) {
   try {
     if (!id && metodo === 'GET') return json(await Telegram.situacao(env));
@@ -481,10 +505,11 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
       // Pedido simples de lembrete ("me lembre de X às 11h"): resolvido aqui, sem o Gemini
       // (17/12: pelo Gemini o pedido do dono não virou lembrete e a resposta veio vazia).
       const textoDono = falas.length ? falas[falas.length - 1].conteudo : '';
-      const direto = await lembreteDireto(env, u, conversa.id, textoDono);
+      // 19/12: "liga a fita", "deixa a fita em azul": a casa também sem o Gemini.
+      const direto = (await casaDireta(env, u, textoDono)) || await lembreteDireto(env, u, conversa.id, textoDono);
       if (direto) {
         resposta = direto.resposta;
-        fim = { motor: 'comando direto', ferramentas: ['criar_lembrete'] };
+        fim = { motor: 'comando direto', ferramentas: [direto.ferramenta || 'criar_lembrete'] };
         primeiraPalavra = Date.now() - inicioResposta;
         await enviar({ tipo: 'texto', t: resposta });
         throw PULAR;
@@ -562,7 +587,7 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
   });
 }
 
-const FERRAMENTAS_RAPIDAS = ['criar_lembrete', 'listar_lembretes', 'cancelar_lembrete'];
+const FERRAMENTAS_RAPIDAS = ['criar_lembrete', 'listar_lembretes', 'cancelar_lembrete', 'casa_comando'];
 const PULAR = Symbol('resolvido sem o Gemini');
 
 // Monitor (17/12): conta o uso e anota erros. Nunca derruba a resposta por causa disso.
@@ -574,6 +599,23 @@ async function anotarErro(env, origem, msg, e) {
     if (e && e.status === 429) await somarUso(env, 'gemini_limite');
     await registrarEvento(env, 'erro', origem, msg);
   } catch (x) { console.error('[jean/monitor] erro', x && x.message); }
+}
+
+// Pedido simples para a casa: so age se o aparelho existir; senao segue para a Jean normal
+// ("liga pro Joao" nao vira comando). Erro da nuvem vira resposta, para o dono saber.
+async function casaDireta(env, u, texto) {
+  if (!casaConfigurada(env)) return null;
+  const pedido = entenderPedidoDeCasa(texto);
+  if (!pedido) return null;
+  try {
+    if (!acharAparelhos(await listarAparelhos(env), pedido.aparelho).length) return null;
+    const r = await comandar(env, pedido);
+    await auditar(env, { quem: u.email, acao: 'jean-casa', entidade: 'casa', depois: { ...pedido, feitos: r.feitos, falhas: r.falhas } });
+    return { resposta: fraseDoComando(pedido, r), ferramenta: 'casa_comando' };
+  } catch (e) {
+    if (e instanceof ErroCasa) return { resposta: 'Não consegui falar com a casa: ' + e.message + '.', ferramenta: 'casa_comando' };
+    throw e;
+  }
 }
 
 async function lembreteDireto(env, u, conversaId, texto) {

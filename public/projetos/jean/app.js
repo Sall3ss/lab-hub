@@ -861,7 +861,7 @@
       painel.querySelectorAll('[data-aba]').forEach(function (x) {
         x.classList.toggle('ativa', x === b); x.setAttribute('aria-selected', x === b ? 'true' : 'false');
       });
-      if (abaAtual === 'agenda') { LembretesJean.atualizar(); carregarTelegram(); }
+      if (abaAtual === 'agenda') { LembretesJean.atualizar(); carregarTelegram(); carregarCasa(); }
       if (abaAtual === 'monitor') return carregarMonitor();
       desenharPainel();
     });
@@ -1380,8 +1380,9 @@
   }
   function desenharAgendaDeFato() {
     var st = LembretesJean.estado(), erroAg = LembretesJean.erro();
-    var topo = secaoEscuta() + secaoLembretes() + secaoRotinas() + secaoTelegram();
+    var topo = secaoEscuta() + secaoLembretes() + secaoRotinas() + secaoTelegram() + secaoCasa();
     if (!tg.dados && !tg.carregando && !tg.erro) carregarTelegram();
+    if (!casa.dados && !casa.carregando && !casa.erro) carregarCasa();
     if (!st) { corpoPainel.innerHTML = topo + (erroAg ? '<p class="erro">' + esc(erroAg) + '</p>' : '<p class="vazio-lateral">Carregando a agenda...</p>'); return; }
     if (!st.configurada) {
       corpoPainel.innerHTML = topo + '<p class="painel-dica">A Jean pode ler a sua Agenda Google e avisar por voz dos compromissos enquanto esta página estiver aberta.</p>' +
@@ -1568,6 +1569,50 @@
     if (ev.target.id !== 'tg-lembretes') return;
     try { tg.dados = await api('/telegram', { method: 'PATCH', body: JSON.stringify({ avisar_lembretes: ev.target.checked }) }); }
     catch (e) { ev.target.checked = !ev.target.checked; alertaPainel(erroDeRede(e)); }
+  });
+
+  // ---------------------------------------------------------------- Casa (19/12)
+  // Aparelhos Smart Life/Tuya (servidor: projetos/jean/casa.js). Liga/desliga aqui; cor e
+  // brilho pela conversa ("deixa a fita em azul").
+  var casa = { dados: null, carregando: false, erro: '' };
+  async function carregarCasa() {
+    if (casa.carregando || embutido) return;
+    casa.carregando = true;
+    var antes = JSON.stringify([casa.dados, casa.erro]);
+    try { casa.dados = await api('/casa'); casa.erro = ''; }
+    catch (e) { casa.erro = erroDeRede(e); }
+    finally { casa.carregando = false; }
+    if (!painel.hidden && abaAtual === 'agenda' && JSON.stringify([casa.dados, casa.erro]) !== antes) desenharAgenda();
+  }
+  var TIPO_CASA = { luz: 'Luz', fita: 'Fita de LED', tomada: 'Tomada', interruptor: 'Interruptor', ventilador: 'Ventilador', outro: 'Só leitura' };
+  function secaoCasa() {
+    if (embutido) return '';
+    var d = casa.dados, topo = function (fase) { return '<section class="projeto" id="sec-casa"><div class="projeto-topo"><h3>Casa</h3><span class="fase">' + fase + '</span></div>'; };
+    if (!d) return topo(casa.erro ? 'Erro' : '...') + (casa.erro ? '<p class="erro">' + esc(casa.erro) + ' <button type="button" class="link" data-casa-recarregar>Tentar de novo</button></p>' : '<p class="painel-dica">Carregando...</p>') + '</section>';
+    if (!d.configurada) return topo('Não conectada') + '<p class="painel-dica">A Jean controla luzes, fitas de LED, tomadas, interruptores e ventiladores do app <strong>Smart Life / Tuya</strong>, por voz, texto ou Telegram, mesmo com o tablet desligado.</p>' +
+      '<p class="ag-detalhe">Falta: um aparelho no app Smart Life e o acesso da Jean na plataforma da Tuya (dois segredos no Cloudflare). O passo a passo está na ficha da Jean (Casa).</p></section>';
+    var h = topo(d.aparelhos.length + ' aparelho' + (d.aparelhos.length === 1 ? '' : 's'));
+    if (d.erro) h += '<p class="erro">' + esc(d.erro) + ' <button type="button" class="link" data-casa-recarregar>Tentar de novo</button></p>';
+    else if (!d.aparelhos.length) h += '<p class="painel-vazio">Nenhum aparelho. Cadastre no app Smart Life e ligue a conta do app ao projeto da Tuya.</p>';
+    h += d.aparelhos.map(function (a) {
+      var estado = !a.online ? 'Desconectado' : a.ligado === true ? 'Ligado' : a.ligado === false ? 'Desligado' : '';
+      var botoes = a.controla && a.online
+        ? '<button type="button" class="mini" data-casa-id="' + esc(a.id) + '" data-casa-acao="' + (a.ligado ? 'desligar' : 'ligar') + '">' + (a.ligado ? 'Desligar' : 'Ligar') + '</button>' : '';
+      return '<div class="mon-linha casa-linha"><span>' + esc(a.nome) + ' <span class="ag-detalhe">· ' + esc(TIPO_CASA[a.tipo] || a.tipo) + (estado ? ' · ' + estado : '') + '</span></span>' + botoes + '</div>';
+    }).join('');
+    return h + '<p class="ag-detalhe">Cor e brilho pela conversa: "deixa a fita em azul", "fita em 50%". Fechadura, portão, câmera e alarme ficam fora.</p>' +
+      '<div class="proposta-botoes" style="justify-content:flex-start"><button type="button" class="link" data-casa-recarregar>Atualizar</button></div>' +
+      '<p class="erro" id="casa-erro" hidden></p></section>';
+  }
+  corpoPainel.addEventListener('click', async function (ev) {
+    if (ev.target.closest('[data-casa-recarregar]')) { casa.erro = ''; casa.dados = null; desenharAgenda(); return carregarCasa(); }
+    var b = ev.target.closest('[data-casa-acao]');
+    if (!b) return;
+    b.disabled = true;
+    try {
+      await api('/casa', { method: 'POST', body: JSON.stringify({ aparelho: b.getAttribute('data-casa-id'), acao: b.getAttribute('data-casa-acao') }) });
+      await carregarCasa();
+    } catch (e) { b.disabled = false; var er = $('casa-erro'); if (er) { er.textContent = erroDeRede(e); er.hidden = false; } }
   });
 
   // ---------------------------------------------------------------- Modo escuta (17/12)

@@ -667,6 +667,46 @@ Telegram → palavra de chamada "Jean" no tablet.
     interruptor desligado não avança missão; tela avisando depois não duplica; Telegram fora
     do ar devolve à fila e manda na seguinte. Monitor no PC (1280) e celular (390) sem erro.
 
+- **19/12: Casa - a Jean controla aparelhos Smart Life / Tuya** (dono: "Vamos fazer pelo A").
+  A fita do dono é Magic Home (Zengge), que não tem acesso oficial pela nuvem; controlar pela
+  rede de casa exigiria uma máquina ligada lá. Decisão do dono: padronizar a casa em Smart
+  Life/Tuya (trocar o controlador da fita e comprar os próximos aparelhos com "Smart Life/Tuya"
+  no anúncio). Nada passa pela Alexa (não há acesso oficial para comandá-la).
+  - `projetos/jean/casa.js`: nuvem oficial da Tuya (assinatura HMAC-SHA256, token em memória),
+    lista dos aparelhos das contas do app ligadas ao projeto, ligar/desligar, cor, brilho e
+    luz branca conforme o que cada aparelho aceita. Rotas `GET/POST /api/p/jean/casa`.
+  - Ferramentas: `casa_aparelhos` (consulta) e `casa_comando` (NA HORA, sem cartão: o dono
+    pede e é desfazível, como os lembretes). Rotina pode comandar ("todo dia às 19h acende a
+    fita", tipo pedido); missão só consulta, nunca comanda a casa.
+  - Sem o Gemini: "liga a fita", "apaga tudo", "deixa a fita em azul", "fita em 30%" são
+    resolvidos direto (`entenderPedidoDeCasa`), só se o aparelho existir; "liga pro João"
+    segue para a Jean normal. Vale na tela, na voz e no Telegram.
+  - **Segurança (decidido por Claude, o dono pode mudar):** só luz, fita de LED, tomada,
+    interruptor e ventilador. Fechadura, portão, câmera, alarme e o resto aparecem como "Só
+    leitura" e a Jean recusa comandar. Todo comando vai para a auditoria (`jean-casa`) e conta
+    em `jean_uso.casa_comandos`.
+  - Pulso › Agenda › Casa: "Não conectada" com o que falta; conectada, a lista com Ligar/Desligar.
+  - Testado aqui com uma Tuya de mentira que confere a assinatura como a documentação:
+    lista, ligar pelo botão, cor, brilho, "tudo", fechadura recusada, aparelho desconectado,
+    nome desconhecido, tomada sem cor, cor desconhecida; conversa com 8 frases (5 comandos
+    diretos, 2 que seguem para a Jean, 1 lembrete); rotina recebe o comando e missão não;
+    tela no PC (1280) e celular (390), conectada e não conectada, sem erro.
+  - **Passo a passo do dono (quando tiver um aparelho Smart Life):**
+    1. Cadastrar o aparelho no app **Smart Life** (a mesma conta pode ficar ligada à Alexa).
+    2. Criar conta em https://platform.tuya.com › Cloud › Development › **Create Cloud
+       Project**: Industry "Smart Home", Development Method "Smart Home", Data Center
+       **Western America** (conta do Brasil). Aceitar os serviços sugeridos (IoT Core e
+       Authorization Token Management).
+    3. No projeto: **Devices › Link App Account › Add App Account** e ler o QR com o app
+       Smart Life (aba Eu › ícone de escanear). Os aparelhos aparecem na lista.
+    4. Em **Overview**, copiar Access ID e Access Secret e gravar no Cloudflare (Pages ›
+       lab-hub › Configurações › Variáveis e segredos, tipo segredo): `JEAN_TUYA_CLIENT_ID` e
+       `JEAN_TUYA_CLIENT_SECRET`. Data Center diferente de Western America: gravar também
+       `JEAN_TUYA_REGIAO` (eu, in ou cn).
+    5. Publicar de novo (GitHub › Actions › deploy › Run workflow) e abrir Pulso › Agenda › Casa.
+    6. O plano grátis da Tuya (IoT Core) vence de tempos em tempos: quando a Jean disser "o
+       período grátis do projeto na Tuya venceu", renovar na plataforma.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer
@@ -674,6 +714,8 @@ Telegram → palavra de chamada "Jean" no tablet.
   Rotinas e avisos no Telegram no ar (18/12). C (comandar os projetos) no ar em 19/12 (só o
   Cortex). Despertador no ar em 19/12: falta conferir no Monitor se ele bate (depende da
   permissão Workers Scripts: Edit no token do deploy).
+- Casa (Smart Life/Tuya) pronta e testada com uma Tuya de mentira (19/12): falta o dono comprar
+  um controlador Smart Life para a fita e seguir o passo a passo acima.
 - Agenda Google: falta o dono conectar (Pulso › Agenda) e o primeiro lembrete real.
 - Futuro: segundo fator (TOTP) no login do hub (dono, 18/12).
 - Pendente: botão da Jean no Cyberidle (dono pediu para não mexer agora).

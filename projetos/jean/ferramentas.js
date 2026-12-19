@@ -14,6 +14,7 @@ import { agendaParaJean } from './agenda.js';
 import { criarMissao, aoDecidirAcaoDaMissao } from './missoes.js';
 import { calcularQuando, quandoEmTexto, criarLembrete, listarLembretes, cancelarLembrete } from './lembretes.js';
 import { criarRotina, listarRotinas, excluirRotina, rotinaEmTexto } from './rotinas.js';
+import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, ErroCasa } from './casa.js';
 import { DECLARACOES as DECL_PROJETOS, CONSULTAS_PROJETOS, PROPOSTAS_PROJETOS, consultarProjeto, validarPropostaDeProjeto, executarPropostaDeProjeto, resumoDeProjeto } from './comandos.js';
 
 const FASES = ['beta', 'pronto', 'migrado'];
@@ -65,14 +66,20 @@ export function declaracoes({ emMissao } = {}) {
       parameters: { type: 'object', properties: { objetivo: txt('O objetivo completo, claro e autossuficiente (a missão roda sem esta conversa)'), titulo: txt('Título curto (até 8 palavras)'), projeto: { ...projeto, description: 'Projeto principal (omitir se envolve vários)' } }, required: ['objetivo', 'titulo'] } }]),
     // 19/12: comandar os projetos (opção C), lista fechada em comandos.js
     ...DECL_PROJETOS,
+    // 19/12: a casa (Smart Life / Tuya, casa.js). Missão não comanda a casa.
+    { name: 'casa_aparelhos', description: 'CONSULTA os aparelhos da casa do dono (Smart Life/Tuya): nome, tipo, se está ligado e se está conectado. Use para "o que está ligado?", "quais aparelhos você controla?".',
+      parameters: { type: 'object', properties: {} } },
+    ...(emMissao ? [] : [{ name: 'casa_comando', description: 'Comanda NA HORA um aparelho da casa (só luzes, fitas de LED, tomadas, interruptores e ventiladores): ligar, desligar, cor, brilho ou luz branca. Sem cartão: o dono pediu, e é desfazível. aparelho = o nome como o dono chama ("fita", "luz do quarto") ou "tudo" para todas as luzes.',
+      parameters: { type: 'object', properties: { aparelho: txt('Nome do aparelho, ou "tudo"'), acao: { type: 'string', enum: ['ligar', 'desligar', 'cor', 'brilho', 'branco'] }, valor: txt('cor: vermelho, laranja, amarelo, verde, ciano, azul, roxo, rosa; brilho: 1 a 100; branco: quente, neutro ou frio') }, required: ['aparelho', 'acao'] } }]),
   ];
 }
 
-const CONSULTAS = new Set(['ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes', 'listar_rotinas', ...CONSULTAS_PROJETOS]);
+const CONSULTAS = new Set(['ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes', 'listar_rotinas', 'casa_aparelhos', ...CONSULTAS_PROJETOS]);
 // Rotina do tipo "pedido" roda sozinha: so consulta, nunca grava nem propoe (18/12).
-export function declaracoesDeConsulta() { return declaracoes({ emMissao: true }).filter((d) => CONSULTAS.has(d.name)); }
+// 19/12: a casa entra ("todo dia as 19h acende a fita"): comando desfazivel, que o dono pediu.
+export function declaracoesDeConsulta() { return declaracoes().filter((d) => CONSULTAS.has(d.name) || d.name === 'casa_comando'); }
 // Lembrete simples: o dono pediu e desfaz quando quiser, entao grava direto (17/12).
-const DIRETAS = new Set(['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina']);
+const DIRETAS = new Set(['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina', 'casa_comando']);
 export const FERRAMENTAS_DE_LEMBRETE = ['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina'];
 export const PROPOSTAS = ['criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao', ...PROPOSTAS_PROJETOS];
 const corta = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + ' [...]' : s; };
@@ -107,6 +114,18 @@ export async function executar(env, u, conversaId, nome, args, missaoId = null) 
 }
 
 async function direta(env, u, conversaId, nome, a) {
+  if (nome === 'casa_comando') {
+    if (!casaConfigurada(env)) return { erro: 'a casa ainda não está conectada: falta o dono ligar o Smart Life (Pulso › Agenda › Casa)' };
+    try {
+      const pedido = { aparelho: limpo(a.aparelho, 60), acao: limpo(a.acao, 20), valor: limpo(a.valor, 30) };
+      const r = await comandar(env, pedido);
+      await auditar(env, { quem: u.email, acao: 'jean-casa', entidade: 'casa', depois: { ...pedido, feitos: r.feitos, falhas: r.falhas } });
+      return { situacao: r.feitos.length ? 'feito' : 'nada_feito', resumo: fraseDoComando(pedido, r) };
+    } catch (e) {
+      if (e instanceof ErroCasa) return { erro: e.message };
+      throw e;
+    }
+  }
   if (nome === 'criar_lembrete') {
     const q = calcularQuando(a);
     if (q.erro) return { erro: q.erro };
@@ -138,6 +157,13 @@ async function direta(env, u, conversaId, nome, a) {
 }
 
 async function consultar(env, u, nome, args) {
+  if (nome === 'casa_aparelhos') {
+    if (!casaConfigurada(env)) return { situacao: 'casa_nao_conectada', o_que_falta: 'o dono ainda não ligou o Smart Life/Tuya (Pulso › Agenda › Casa)' };
+    try {
+      const l = await listarAparelhos(env);
+      return { aparelhos: l.map((x) => ({ nome: x.nome, tipo: x.tipo, ligado: x.ligado, conectado: x.online, jean_comanda: x.controla })) };
+    } catch (e) { if (e instanceof ErroCasa) return { erro: e.message }; throw e; }
+  }
   if (CONSULTAS_PROJETOS.includes(nome)) return await consultarProjeto(env, u, nome, args);
   if (nome === 'listar_rotinas') {
     const l = await listarRotinas(env, u);
