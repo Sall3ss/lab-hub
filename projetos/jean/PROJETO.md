@@ -707,6 +707,21 @@ Telegram → palavra de chamada "Jean" no tablet.
     6. O plano grátis da Tuya (IoT Core) vence de tempos em tempos: quando a Jean disser "o
        período grátis do projeto na Tuya venceu", renovar na plataforma.
 
+- **19/12: segundo nome para chamar (padrão "Aurora")** (dono: o ouvido escuta "gim", "tim",
+  "din" e não entende; pediu uma segunda opção mantendo "Jean"). "Djin" não existe em português
+  e o modelo pequeno do Vosk não conhece "djin", "jin", "gin" nem "din". Testado com voz
+  sintética em português (6 frases x 2 sotaques, mesma gramática da escuta) e 23 min de
+  audiolivro para alarme falso: Aurora, Estrela, Sentinela, Sistema e Computador 12/12 (0 ou 1
+  alarme falso); Fênix (ideia ligada à Jean Grey) só 3/12, ficou fora.
+  - Na escuta: "Segundo nome para chamar" (Aurora recomendado, Estrela, Sentinela, Sistema,
+    Computador ou nenhum). Vale em todos os aparelhos (`escuta_apelido:<usuario>` no
+    jean_config; rota `PUT /escuta/apelido`; `GET /escuta/nomes` devolve o escolhido).
+  - O servidor confere a chamada com o segundo nome escolhido e o Gemini é avisado de que
+    ela atende por ele. "Tim" virou nome no ouvido e "Tim"/"Din" valem na conferência.
+  - Testado no navegador com o ouvido de verdade (microfone falso tocando "Aurora, que horas
+    são?"): acordou em 3 s e respondeu; trocando para Estrela, "Aurora" foi recusada e
+    "Estrela" atendida; aparelho novo pegou o nome do servidor; tela no celular sem erro.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

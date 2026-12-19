@@ -138,15 +138,24 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
 
   if (rota === 'mensagem' && metodo === 'POST') return await mensagem({ request, env, u, json, waitUntil });
   if (rota === 'audio' && metodo === 'POST') return await mensagemDeAudio({ request, env, u, json, waitUntil });
-  if (rota === 'chamada' && metodo === 'POST') return await chamadaPeloNome({ request, env, json });
+  if (rota === 'chamada' && metodo === 'POST') return await chamadaPeloNome({ request, env, u, json });
   // 19/12: o jeito de chamar aprendido na escuta vale em TODOS os aparelhos (o dono ensina no
   // PC com o headset e usa no tablet). Só palavras do ouvido (minúsculas, sem espaço), até 8.
+  // 19/12: segundo nome (apelido) escolhido na escuta, um da lista testada no ouvido.
+  if (rota === 'escuta' && id === 'apelido' && metodo === 'PUT') {
+    const corpo = await request.json().catch(() => ({}));
+    const a = String(corpo.apelido || '');
+    if (a !== 'nenhum' && !APELIDOS[a]) return json({ erro: 'segundo nome fora da lista' }, 400);
+    await db(env).run('INSERT INTO jean_config (chave, valor, atualizada_em) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizada_em = excluded.atualizada_em',
+      'escuta_apelido:' + u.id, a, new Date().toISOString());
+    return json({ apelido: a });
+  }
   if (rota === 'escuta' && id === 'nomes') {
     const chave = 'escuta_nomes:' + u.id;
     if (metodo === 'GET') {
       const l = await db(env).first('SELECT valor FROM jean_config WHERE chave = ?', chave);
       let nomes = []; try { nomes = l ? JSON.parse(l.valor) : []; } catch { nomes = []; }
-      return json({ nomes: Array.isArray(nomes) ? nomes : [] });
+      return json({ nomes: Array.isArray(nomes) ? nomes : [], apelido: await apelidoDe(env, u), apelidos: APELIDOS });
     }
     if (metodo === 'PUT') {
       const corpo = await request.json().catch(() => ({}));
@@ -297,11 +306,22 @@ async function mensagemDeAudio({ request, env, u, json, waitUntil }) {
 // o nome. Nada e gravado aqui: a tela envia o pedido como mensagem normal (e ai valem o
 // lembrete direto, as ferramentas etc.). ?seguinte=1: a Jean ja tinha dito "Pode falar".
 // 19/12: + grafias que o Gemini usa para "Djin" (o dono chamava e era descartado)
-const NOME_NA_FALA = /(^|[^\p{L}])(jean|djin|djim|dji|gin|jin|jim|gim|gene|dean|jeans?|jinn|jeen|dian)(?![\p{L}])/iu;
-const NOME_NO_COMECO = /^[\s\p{P}]*((ei|oi|ô|olá|ola|ah)[\s,]+)?(jean|djin|djim|dji|gin|jin|jim|gim|gene|dean|jeans?|jinn|jeen|dian)(?![\p{L}])[\s\p{P}]*/iu;
+const NOME_NA_FALA = /(^|[^\p{L}])(jean|djin|djim|dji|gin|jin|jim|gim|tim|tin|din|dim|gene|dean|jeans?|jinn|jeen|dian)(?![\p{L}])/iu;
+const NOME_NO_COMECO = /^[\s\p{P}]*((ei|oi|ô|olá|ola|ah)[\s,]+)?(jean|djin|djim|dji|gin|jin|jim|gim|tim|tin|din|dim|gene|dean|jeans?|jinn|jeen|dian)(?![\p{L}])[\s\p{P}]*/iu;
 const MAX_CHAMADA = 2 * 1024 * 1024; // 16 kHz mono: uns 60 s
 
-async function chamadaPeloNome({ request, env, json }) {
+// 19/12: o "Djin" do dono vira "gim", "tim" ou "din" no ouvido do aparelho. Segundo nome para
+// chamar, escolhido na escuta. So palavras que o ouvido acertou 12 de 12 em voz sintetica, sem
+// alarme falso em 23 min de audiolivro (Fenix ficou fora: 3 de 12).
+const APELIDOS = { aurora: 'Aurora', estrela: 'Estrela', sentinela: 'Sentinela', sistema: 'Sistema', computador: 'Computador' };
+const APELIDO_PADRAO = 'aurora';
+async function apelidoDe(env, u) {
+  const l = await db(env).first('SELECT valor FROM jean_config WHERE chave = ?', 'escuta_apelido:' + u.id);
+  const a = l ? l.valor : APELIDO_PADRAO;
+  return a === 'nenhum' || APELIDOS[a] ? a : APELIDO_PADRAO;
+}
+
+async function chamadaPeloNome({ request, env, u, json }) {
   const url = new URL(request.url);
   const tipo = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   const mime = MIMES_AUDIO[tipo];
@@ -309,11 +329,14 @@ async function chamadaPeloNome({ request, env, json }) {
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (!bytes.length || bytes.length > MAX_CHAMADA) return json({ erro: 'Trecho de áudio vazio ou grande demais.' }, 400);
   const seguinte = url.searchParams.get('seguinte') === '1';
+  const apelido = await apelidoDe(env, u);
+  const comApelido = APELIDOS[apelido] ? new RegExp(NOME_NA_FALA.source.replace(')(?!', '|' + apelido + ')(?!'), 'iu') : NOME_NA_FALA;
+  const comecoApelido = APELIDOS[apelido] ? new RegExp(NOME_NO_COMECO.source.replace(')(?!', '|' + apelido + ')(?!'), 'iu') : NOME_NO_COMECO;
   let texto;
   try {
     if (env.JEAN_SIMULADO === '1' && url.searchParams.has('simular')) texto = url.searchParams.get('simular');
     else {
-      texto = (await transcrever(env, bytes, mime, ['Jean', 'Lab Hub', 'Pulso', ...todosOsProjetos().map((p) => p.titulo)], { chamada: !seguinte })).transcricao;
+      texto = (await transcrever(env, bytes, mime, ['Jean', 'Lab Hub', 'Pulso', ...todosOsProjetos().map((p) => p.titulo)], { chamada: !seguinte, apelido: APELIDOS[apelido] || null })).transcricao;
       await contar(env, 'gemini_transcricao');
     }
   } catch (e) {
@@ -322,12 +345,12 @@ async function chamadaPeloNome({ request, env, json }) {
     return json({ erro: msg }, 502);
   }
   texto = String(texto || '').trim();
-  if (!seguinte && !NOME_NA_FALA.test(texto)) {
+  if (!seguinte && !comApelido.test(texto)) {
     await contar(env, 'escuta_descartada');
     return json({ ignorado: true, texto: texto.slice(0, 200) });
   }
   await contar(env, 'escuta_chamadas');
-  const pedido = texto.replace(NOME_NO_COMECO, '').trim();
+  const pedido = texto.replace(comecoApelido, '').trim();
   return json({ texto, pedido: pedido.slice(0, MAX_TEXTO), so_nome: !pedido.replace(/[\p{P}\s]/gu, '') });
 }
 

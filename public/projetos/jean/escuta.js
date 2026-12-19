@@ -21,7 +21,9 @@ var EscutaJean = (function () {
   var BASE = '/projetos/jean/escuta/';
   // 19/12: era 'jean.escuta', a MESMA chave que a conversa por voz usa para "navegador/gemini":
   // uma apagava a outra (o ditado falhar desligava a escuta). Agora separadas.
-  var CH_LIGADA = 'jean.escutaLigada', CH_NIVEL = 'jean.escutaNivel', CH_APRENDIDAS = 'jean.escutaNomes';
+  var CH_LIGADA = 'jean.escutaLigada', CH_NIVEL = 'jean.escutaNivel', CH_APRENDIDAS = 'jean.escutaNomes', CH_APELIDO = 'jean.escutaApelido';
+  // 19/12: segundo nome para chamar (o "Djin" vira gim/tim/din no ouvido). Lista testada; o servidor confere igual.
+  var APELIDOS = { aurora: 'Aurora', estrela: 'Estrela', sentinela: 'Sentinela', sistema: 'Sistema', computador: 'Computador' };
   // Palavras curtas e comuns demais para virar "nome" (disparariam o tempo todo).
   var COMUNS_DEMAIS = ['de', 'que', 'o', 'a', 'e', 'se', 'um', 'uma', 'não', 'do', 'da', 'para', 'com', 'os', 'as', 'em', 'no', 'na', 'é', 'ou', 'ao', 'eu', 'me', 'já', 'sim', 'mas', 'por', 'mais', 'tá', 'né'];
   var NIVEIS = { alta: 'Alta', normal: 'Normal', baixa: 'Baixa' };
@@ -55,7 +57,7 @@ var EscutaJean = (function () {
         autoteste: st.autoteste, gravacaoTeste: st.gravacaoTeste, gravando: !!gravTeste,
         motorMudo: st.frases >= 3 && st.resultados === 0,
         taxa: ctx ? ctx.sampleRate : 0, som: ctx ? ctx.state : '', microfone: stream ? (stream.getAudioTracks()[0] || {}).readyState || '' : '',
-        nomeMicrofone: stream ? (stream.getAudioTracks()[0] || {}).label || '' : '' }, aprendidas: aprendidas(), ensino: ensino ? { tentativas: ensino.tentativas.slice(), alvo: ensino.alvo } : null, resultadoEnsino: resultadoEnsino,
+        nomeMicrofone: stream ? (stream.getAudioTracks()[0] || {}).label || '' : '' }, aprendidas: aprendidas(), apelido: apelido(), apelidoNome: APELIDOS[apelido()] || '', ensino: ensino ? { tentativas: ensino.tentativas.slice(), alvo: ensino.alvo } : null, resultadoEnsino: resultadoEnsino,
     };
   }
   function mudar(estado, detalhe) {
@@ -63,7 +65,15 @@ var EscutaJean = (function () {
     ouvintes.forEach(function (f) { try { f(publico()); } catch (e) { /* tela */ } });
   }
   function aprendidas() { try { var a = JSON.parse(ler(CH_APRENDIDAS, '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-  function nomes() { return palavras.nome.concat(aprendidas()); }
+  function apelido() { var a = ler(CH_APELIDO, 'aurora'); return APELIDOS[a] ? a : a === 'nenhum' ? 'nenhum' : 'aurora'; }
+  function nomes() { var a = apelido(); return palavras.nome.concat(aprendidas(), APELIDOS[a] ? [a] : []); }
+  function mudarApelido(a) {
+    if (a !== 'nenhum' && !APELIDOS[a]) return;
+    gravar(CH_APELIDO, a);
+    if (nomesServidor && nomesServidor.apelido) nomesServidor.apelido(a).catch(function () { /* sobe na proxima */ });
+    if (rec && ctx && palavras && !ensino) novoReconhecedor();
+    mudar(st.estado);
+  }
   function nivel() { var n = ler(CH_NIVEL, 'normal'); return NIVEIS[n] ? n : 'normal'; }
 
   var suportado = !!(window.WebAssembly && window.Worker && (window.AudioContext || window.webkitAudioContext) &&
@@ -222,7 +232,13 @@ var EscutaJean = (function () {
   function subirNomes() { if (nomesServidor) nomesServidor.gravar(aprendidas()).catch(function () { /* fica no aparelho; sobe na próxima */ }); }
   function sincronizarNomes() {
     if (!nomesServidor) return;
-    nomesServidor.ler().then(function (doServidor) {
+    nomesServidor.ler().then(function (r) {
+      var doServidor = r && r.nomes;
+      if (r && r.apelido && r.apelido !== apelido()) {
+        gravar(CH_APELIDO, r.apelido);
+        if (rec && ctx && palavras && !ensino) novoReconhecedor();
+        mudar(st.estado);
+      }
       if (!Array.isArray(doServidor)) return;
       var local = aprendidas(), juntos = doServidor.slice();
       local.forEach(function (w) { if (juntos.indexOf(w) < 0) juntos.push(w); });
@@ -537,6 +553,7 @@ var EscutaJean = (function () {
   return {
     suportado: suportado, NIVEIS: NIVEIS,
     iniciar: iniciar, ligar: ligar, desligar: desligar, mudarNivel: mudarNivel, ouvirPedido: ouvirPedido,
+    APELIDOS: APELIDOS, mudarApelido: mudarApelido,
     ensinar: ensinar, cancelarEnsino: function () { terminarEnsino(true); }, esquecerAprendidas: esquecerAprendidas,
     situacao: publico,
     aoMudar: function (f) { ouvintes.push(f); },

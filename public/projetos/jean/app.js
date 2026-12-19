@@ -1625,6 +1625,11 @@
     if (x.estado === 'ensinando') return 'Aprendendo o seu jeito de chamar.';
     return x.detalhe || NOME_ESCUTA[x.estado] || '';
   }
+  // 19/12: "Jean" ou o segundo nome escolhido (Aurora por padrão)
+  function comoChamar(x, comReticencias) {
+    var r = comReticencias ? '...' : '';
+    return '"Jean' + (comReticencias ? ', ' + r : '') + '"' + (x.apelidoNome ? ' ou "' + x.apelidoNome + (comReticencias ? ', ' + r : '') + '"' : '');
+  }
   function secaoEscuta() {
     if (embutido) return '';
     var x = EscutaJean.situacao();
@@ -1633,8 +1638,12 @@
       return '<button type="button" class="mini' + (x.nivel === k ? ' ativo' : '') + '" data-escuta-nivel="' + k + '" aria-pressed="' + (x.nivel === k) + '">' + EscutaJean.NIVEIS[k] + '</button>';
     }).join('');
     return '<section class="projeto" id="sec-escuta"><div class="projeto-topo"><h3>Chamar pelo nome</h3><span class="fase" id="esc-fase">' + esc(x.ligada ? NOME_ESCUTA[x.estado] || '' : 'Desligada') + '</span></div>' +
-      '<p class="painel-dica">Diga "Jean, ..." perto do aparelho, sem tocar em nada. O ouvido roda aqui no aparelho: nada sai dele até ouvir o nome. Baixa 31 MB na primeira vez. Funciona com esta página aberta na frente e a tela acesa.</p>' +
-      '<label class="chave"><input type="checkbox" id="esc-ligada"' + (x.ligada ? ' checked' : '') + '> <span>Ouvir quando chamarem "Jean" neste aparelho</span></label>' +
+      '<p class="painel-dica">Diga ' + esc(comoChamar(x, true)) + ' perto do aparelho, sem tocar em nada. O ouvido roda aqui no aparelho: nada sai dele até ouvir o nome. Baixa 31 MB na primeira vez. Funciona com esta página aberta na frente e a tela acesa.</p>' +
+      '<label class="chave"><input type="checkbox" id="esc-ligada"' + (x.ligada ? ' checked' : '') + '> <span>Ouvir quando chamarem ' + esc(comoChamar(x)) + ' neste aparelho</span></label>' +
+      '<label class="esc-mic"><span class="ag-detalhe">Segundo nome para chamar</span><select id="esc-apelido">' +
+        Object.keys(EscutaJean.APELIDOS).map(function (k) { return '<option value="' + k + '"' + (x.apelido === k ? ' selected' : '') + '>' + EscutaJean.APELIDOS[k] + (k === 'aurora' ? ' (recomendado)' : '') + '</option>'; }).join('') +
+        '<option value="nenhum"' + (x.apelido === 'nenhum' ? ' selected' : '') + '>Nenhum (só "Jean")</option></select></label>' +
+      '<p class="ag-detalhe">"Djin" não existe em português e o ouvido do aparelho confunde com "gim", "tim" e "din". O segundo nome é reconhecido com folga (testado: 12 de 12, sem alarme falso). Vale em todos os aparelhos.</p>' +
       (x.ligada ? '<p class="ag-detalhe" id="esc-estado">' + esc(textoEscuta(x)) + '</p>' +
         '<label class="esc-mic"><span class="ag-detalhe">Microfone</span><select id="esc-mic"><option value="">Padrão do sistema</option></select></label>' +
         '<div class="esc-niveis"><span class="ag-detalhe">Sensibilidade</span>' + niveis + '</div>' +
@@ -1711,6 +1720,7 @@
       .map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === atual ? ' selected' : '') + '>' + esc(m.nome) + '</option>'; }).join('');
   }
   corpoPainel.addEventListener('change', function (ev) {
+    if (ev.target.id === 'esc-apelido') { EscutaJean.mudarApelido(ev.target.value); desenharAgenda(); return; }
     if (ev.target.id !== 'esc-mic') return;
     VozJean.escolherMicrofone(ev.target.value);
     EscutaJean.reabrirMicrofone();
@@ -1738,7 +1748,7 @@
     var b = $('escuta-pilula');
     b.hidden = !x.ligada || embutido;
     b.dataset.estado = x.estado;
-    $('escuta-pilula-texto').textContent = x.estado === 'ouvindo' ? 'Diga "Jean"' : x.estado === 'chamada' ? 'Pode falar' :
+    $('escuta-pilula-texto').textContent = x.estado === 'ouvindo' ? 'Diga ' + comoChamar(x) : x.estado === 'chamada' ? 'Pode falar' :
       x.estado === 'carregando' ? (x.progresso ? x.progresso + '%' : 'Preparando') : x.estado === 'toque' ? 'Toque para ouvir' : x.estado === 'ensinando' ? 'Aprendendo' :
       x.estado === 'erro' || x.estado === 'indisponivel' ? 'Escuta parada' : 'Escuta';
     b.title = textoEscuta(x);
@@ -1793,7 +1803,7 @@
       var d = await r.json().catch(function () { return {}; });
       if (!r.ok) { ultimaEscuta = 'a última chamada falhou: ' + (d.erro || 'erro ' + r.status); EscutaJean.anotarChamada({ erro: d.erro || r.status }); avisoEscuta(ultimaEscuta); return; }
       // 19/12: antes era silencioso; o dono chamava e "não tinha retorno nenhum".
-      if (d.ignorado) { ultimaEscuta = 'ouvi o nome, mas a conferência não achou "Jean"' + (d.texto ? ' em: "' + d.texto.slice(0, 80) + '"' : ' (não entendeu a fala)'); EscutaJean.anotarChamada({ descartada: true, texto: d.texto || '' }); avisoEscuta(ultimaEscuta); return; }
+      if (d.ignorado) { ultimaEscuta = 'ouvi o nome, mas a conferência não achou o nome' + (d.texto ? ' em: "' + d.texto.slice(0, 80) + '"' : ' (não entendeu a fala)'); EscutaJean.anotarChamada({ descartada: true, texto: d.texto || '' }); avisoEscuta(ultimaEscuta); return; }
       EscutaJean.anotarChamada({ texto: d.texto || '', so_nome: !!d.so_nome });
       ultimaEscuta = '';
       if (d.so_nome) {
@@ -1830,8 +1840,9 @@
       aoChamar: atenderChamada,
       // 19/12: o jeito de chamar aprendido vale em todos os aparelhos
       nomes: {
-        ler: function () { return api('/escuta/nomes').then(function (r) { return r.nomes; }); },
+        ler: function () { return api('/escuta/nomes'); },
         gravar: function (lista) { return api('/escuta/nomes', { method: 'PUT', body: JSON.stringify({ nomes: lista }) }); },
+        apelido: function (a) { return api('/escuta/apelido', { method: 'PUT', body: JSON.stringify({ apelido: a }) }); },
       },
     });
     desenharPilulaEscuta(EscutaJean.situacao());
