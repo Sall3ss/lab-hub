@@ -269,6 +269,11 @@ async function* simulado(historico, executar) {
   }
   // 19/12: comandar o Cortex (teste local)
   let consulta = '';
+  if (executar && /por que .*jean/i.test(ultima)) { // 20/12: motivo do nome (teste local)
+    usadas.push('motivo_do_nome');
+    const f = await executar('motivo_do_nome', {});
+    consulta = '\n\n```json\n' + JSON.stringify(f.resposta) + '\n```\n';
+  }
   if (executar && /cortex/i.test(ultima)) {
     usadas.push('cortex_situacao');
     const f = await executar('cortex_situacao', {});

@@ -90,6 +90,7 @@ uplink    ok</pre>
         <button type="button" class="icone so-celular" id="nova-barra" aria-label="Iniciar nova conversa" title="Iniciar nova conversa">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         </button>
+        <img class="marca-barra" src="./icone-192.png" alt="" aria-hidden="true" width="30" height="30" />
         <h1 id="titulo-conversa">Jean</h1>
         <span class="contexto-chip" id="contexto-chip" hidden></span>
         <button type="button" class="escuta-pilula" id="escuta-pilula" hidden aria-label="Modo escuta: chamar a Jean pelo nome">
@@ -114,11 +115,9 @@ uplink    ok</pre>
       <!-- Palco: a Jean em pessoa (esfera). Grande na tela inicial e na conversa por voz;
            pequena no alto quando há mensagens. 14/11, pedido do dono. -->
       <section class="palco" id="palco">
-        <div class="boas-vindas" id="boas-vindas">
-          <img class="emblema" src="./icone-192.png" alt="" aria-hidden="true" width="64" height="64" />
-          <h2 id="saudacao">Olá.</h2>
-          <p>Sou a Jean, a sua assistente aqui no Lab Hub. Pergunte, peça um texto, organize uma ideia.</p>
-        </div>
+        <!-- 20/12 (dono): sem saudação nem explicação na tela inicial. O elemento fica (vazio)
+             porque marca "sem conversa" (enquadramento da esfera). -->
+        <div class="boas-vindas" id="boas-vindas"></div>
         <div class="esfera-area">
           <canvas class="esfera" id="esfera" aria-hidden="true"></canvas>
           <div class="hud hud-1" aria-hidden="true"><i class="hud-anel"></i><span>NÚCLEO<br><b>FÊNIX</b></span></div>

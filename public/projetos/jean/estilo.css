@@ -630,3 +630,9 @@ body.compacto .so-pc { display: none; }
 .escuta-pilula[data-estado="toque"] span, .escuta-pilula[data-estado="erro"] span, .escuta-pilula[data-estado="chamada"] span { display: inline; }
 .escuta-pilula[data-estado="toque"], .escuta-pilula[data-estado="erro"], .escuta-pilula[data-estado="chamada"] { padding: .35rem .65rem; }
 .escuta-pilula[data-estado="pausada"], .escuta-pilula[data-estado="carregando"] { opacity: .6; }
+
+/* 20/12 (dono): logo da Jean ao lado do nome, no canto superior esquerdo; tela inicial sem
+   saudacao (so a esfera). */
+.marca-barra { width: 30px; height: 30px; flex-shrink: 0; margin-right: -.3rem; filter: drop-shadow(0 0 8px rgb(255 138 43 / .45)); }
+.boas-vindas:empty { display: none; }
+@media (max-width: 760px) { .marca-barra { width: 26px; height: 26px; } }

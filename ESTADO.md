@@ -137,6 +137,7 @@
    19/12: ditado e gravar áudio voltam a captar com a escuta ligada (a escuta solta o microfone); ditado pelo Gemini com o microfone escolhido, troca sozinho se o do navegador não ouvir; gravações de teste apagáveis.
    20/12: frase repetida logo em seguida ("que horas são, que horas são") sai uma vez só, na chamada, no áudio, no Telegram e no ditado.
    20/12: visual - lateral recolhível com ícone de nova conversa, aviso da escuta só com o ícone, enquadramento que funciona no Chrome 95 do tablet e se ajusta à altura da tela.
+   20/12: logo ao lado do nome e tela inicial sem saudação; ela se apresenta com as palavras dela; o motivo do nome "Jean" só com autorização do dono pelo Telegram (/nome).
    Estado e decisões em `projetos/jean/PROJETO.md`.
 
 10. 🟡 **Cortex (14/11): central de cortes, em `/cortex`.** Sucessor da ideia do ClipStudio, refeito:

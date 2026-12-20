@@ -93,7 +93,7 @@ export async function conectar(env, u, origem) {
     url: origem + '/api/p/jean/maquina/telegram', secret_token: await senhaDoWebhook(env),
     allowed_updates: ['message', 'callback_query'], drop_pending_updates: true, max_connections: 1,
   });
-  await tg(env, 'setMyCommands', { commands: [{ command: 'nova', description: 'Começar uma conversa nova' }] }).catch(() => {});
+  await tg(env, 'setMyCommands', { commands: [{ command: 'nova', description: 'Começar uma conversa nova' }, { command: 'nome', description: 'Por que me chamo Jean: liberar ou não' }] }).catch(() => {});
   const par = { codigo: codigoNovo(), usuario_id: u.id, expira: Date.now() + VALIDADE_CODIGO_MS };
   await gravar(env, 'telegram_par', par);
   return situacao(env);
@@ -122,6 +122,53 @@ export async function avisoNoTelegram(env, usuarioId, chave, texto, propostas = 
   await enviarTexto(env, chat.chat_id, String(texto).slice(0, 3500));
   for (const a of propostas) await enviarProposta(env, chat.chat_id, a);
   return true;
+}
+
+// ------------------------------------------------------------------ o motivo do nome (20/12)
+// Regra do dono: POR QUE a Jean se chama Jean so e contado com autorizacao dele. Quando
+// perguntam, a Jean chama motivo_do_nome: se ainda nao ha decisao, pergunta ao dono aqui no
+// Telegram (botoes). Liberado, ela pede a historia (o dono responde a mensagem) e guarda.
+// /nome no Telegram mostra a decisao e deixa mudar. Estado em jean_config.nome_jean:
+// { liberado: true|false|null, motivo, pedido_em, msg_motivo }.
+const REPERGUNTAR_MS = 60 * 60 * 1000;
+const BOTOES_NOME = { inline_keyboard: [[{ text: '✅ Pode contar', callback_data: 'n:s' }, { text: '🔒 Não conte', callback_data: 'n:n' }]] };
+
+export async function motivoDoNome(env, u) {
+  const cfg = (await ler(env, 'nome_jean')) || {};
+  if (cfg.liberado === true && cfg.motivo) return { liberado: true, motivo: cfg.motivo };
+  if (cfg.liberado === true) return { liberado: true, motivo: null, observacao: 'o dono liberou, mas ainda não contou a história do nome; diga que ele ainda vai contar' };
+  if (cfg.liberado === false) return { liberado: false, observacao: 'o dono preferiu não contar; diga com leveza que é uma história que fica entre você e ele' };
+  if (!telegramConfigurado(env)) return { liberado: false, sem_telegram: true };
+  const chat = await ler(env, 'telegram_chat');
+  if (!chat || chat.usuario_id !== u.id) return { liberado: false, sem_telegram: true, observacao: 'o Telegram do dono não está ligado; diga que precisa da autorização dele' };
+  if (cfg.pedido_em && Date.now() - new Date(cfg.pedido_em).getTime() < REPERGUNTAR_MS) return { liberado: false, ja_perguntado: true };
+  await tg(env, 'sendMessage', { chat_id: chat.chat_id, text: '🔐 Me perguntaram por que eu me chamo Jean. Posso contar?', reply_markup: BOTOES_NOME });
+  await gravar(env, 'nome_jean', { ...cfg, liberado: null, pedido_em: new Date().toISOString() });
+  return { liberado: false, perguntado_no_telegram: true };
+}
+
+async function botaoNome(env, cb, chatId, op) {
+  const cfg = (await ler(env, 'nome_jean')) || {};
+  let marca;
+  if (op === 's') { cfg.liberado = true; marca = '✅ Liberado'; }
+  else if (op === 'n') { cfg.liberado = false; marca = '🔒 Não vou contar'; }
+  else { cfg.liberado = null; cfg.motivo = null; cfg.pedido_em = null; marca = '🗑️ História apagada; pergunto de novo quando quiserem saber'; }
+  await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: marca.replace(/^\S+\s/, '') });
+  await tg(env, 'editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: (cb.message.text || '') + '\n\n' + marca }).catch(() => {});
+  if (cfg.liberado === true && !cfg.motivo) {
+    const m = await tg(env, 'sendMessage', { chat_id: chatId, text: 'Eu ainda não sei a história do meu nome. Me conta? Responda ESTA mensagem com o motivo, que eu guardo e passo a contar quando perguntarem.', reply_markup: { force_reply: true, input_field_placeholder: 'Por que Jean...' } });
+    cfg.msg_motivo = m.message_id;
+  }
+  await gravar(env, 'nome_jean', cfg);
+}
+
+async function comandoNome(env, chatId) {
+  const cfg = (await ler(env, 'nome_jean')) || {};
+  const estado = cfg.liberado === true ? (cfg.motivo ? 'Liberado. A história que eu conto:\n\n' + cfg.motivo : 'Liberado, mas você ainda não me contou a história.') :
+    cfg.liberado === false ? 'Não liberado: se perguntarem, eu não conto.' : 'Ainda sem decisão: eu pergunto aqui quando alguém quiser saber.';
+  const botoes = [[{ text: '✅ Pode contar', callback_data: 'n:s' }, { text: '🔒 Não conte', callback_data: 'n:n' }]];
+  if (cfg.motivo || cfg.liberado != null) botoes.push([{ text: '🗑️ Apagar a história e a decisão', callback_data: 'n:x' }]);
+  return tg(env, 'sendMessage', { chat_id: chatId, text: '🔐 Por que me chamo Jean\n\n' + estado, reply_markup: { inline_keyboard: botoes } });
 }
 
 // Uma tela da Jean deu o aviso do lembrete: vai tambem para o Telegram do dono.
@@ -192,6 +239,14 @@ async function mensagem(env, msg, fala) {
     return tg(env, 'sendMessage', { chat_id: chatId, text: 'Este assistente é particular. Se você é o dono, gere um código em Jean › Pulso › Agenda › Telegram.' });
   }
 
+  if (/^\/nome\b/i.test(texto)) return comandoNome(env, chatId);
+  if (msg.reply_to_message && texto) {
+    const cfg = (await ler(env, 'nome_jean')) || {};
+    if (cfg.msg_motivo && msg.reply_to_message.message_id === cfg.msg_motivo) {
+      await gravar(env, 'nome_jean', { ...cfg, liberado: true, motivo: texto.slice(0, 2000), msg_motivo: null, contado_em: new Date().toISOString() });
+      return tg(env, 'sendMessage', { chat_id: chatId, text: 'Guardei. Agora, quando perguntarem por que me chamo Jean, eu conto essa história do meu jeito. Para ver ou mudar: /nome' });
+    }
+  }
   if (/^\/nova\b/i.test(texto)) {
     await apagar(env, 'telegram_conversa');
     return tg(env, 'sendMessage', { chat_id: chatId, text: 'Conversa nova. Pode falar.' });
@@ -268,6 +323,8 @@ async function enviarProposta(env, chatId, a) {
 async function botao(env, cb, fala) {
   const chatId = cb.message && cb.message.chat.id;
   const u = chatId ? await donoDoChat(env, chatId) : null;
+  const n = String(cb.data || '').match(/^n:([snx])$/);
+  if (u && n) return botaoNome(env, cb, chatId, n[1]);
   const m = String(cb.data || '').match(/^a:(\d+):([cr])$/);
   if (!u || !m) return tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Não reconheci este botão.' });
   const decisao = m[2] === 'c' ? 'confirmar' : 'recusar';

@@ -807,6 +807,24 @@ Telegram → palavra de chamada "Jean" no tablet.
     janela (abaixo de 760 px e de 620 px tudo encolhe; em 601 px some o aviso beta, o emblema
     e a frase de boas-vindas). Conferido em print: tablet 962x601, PC 1280 e celular 390.
 
+- **20/12: logo na barra, tela inicial limpa, apresentação e o motivo do nome.**
+  - Logo da Jean ao lado do nome no canto superior esquerdo; saíram o "Olá, Matheus" e o texto
+    de apresentação da tela inicial (fica só a esfera). O `#boas-vindas` continua, vazio,
+    porque marca "sem conversa" para o enquadramento.
+  - Apresentação (personalidade.js): quando perguntam quem ela é ou o nome, ela se apresenta
+    com as palavras dela, cada vez de um jeito: Jean ("Djin"), inteligência artificial criada
+    pelo Sales, para desenvolver, facilitar, criar e ajudar (projetos, tarefas, automações,
+    casa, lembretes) e tirar dúvidas; pode contar dos apelidos (Sexta-Feira = F.R.I.D.A.Y. do
+    Homem de Ferro; Trinity = Matrix). A frase do dono foi usada só como orientação.
+  - **Regra do dono: o motivo do nome "Jean" só com autorização dele.** Saiu da personalidade
+    a referência que explicava o nome. Ferramenta `motivo_do_nome` (direta, fora de missões e
+    rotinas, em `telegram.js`): sem decisão, pergunta no Telegram com "Pode contar" / "Não
+    conte" (no máximo uma vez por hora); liberado, a Jean pede a história e o dono responde
+    àquela mensagem, que fica guardada (`jean_config.nome_jean`); a partir daí ela conta a
+    história com as palavras dela, sem inventar além. `/nome` no Telegram mostra a decisão e
+    deixa mudar ou apagar. Testado local com Telegram falso (9 passos).
+  - Falta o dono: contar a história do nome quando quiser (pelo Telegram, ao liberar).
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

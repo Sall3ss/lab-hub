@@ -16,6 +16,7 @@ import { calcularQuando, quandoEmTexto, criarLembrete, listarLembretes, cancelar
 import { criarRotina, listarRotinas, excluirRotina, rotinaEmTexto } from './rotinas.js';
 import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, ErroCasa } from './casa.js';
 import { DECLARACOES as DECL_PROJETOS, CONSULTAS_PROJETOS, PROPOSTAS_PROJETOS, consultarProjeto, validarPropostaDeProjeto, executarPropostaDeProjeto, resumoDeProjeto } from './comandos.js';
+import { motivoDoNome } from './telegram.js';
 
 const FASES = ['beta', 'pronto', 'migrado'];
 const TIPOS_MEMORIA = ['fato', 'preferencia', 'decisao', 'regra'];
@@ -71,6 +72,9 @@ export function declaracoes({ emMissao } = {}) {
       parameters: { type: 'object', properties: {} } },
     ...(emMissao ? [] : [{ name: 'casa_comando', description: 'Comanda NA HORA um aparelho da casa (só luzes, fitas de LED, tomadas, interruptores e ventiladores): ligar, desligar, cor, brilho ou luz branca. Sem cartão: o dono pediu, e é desfazível. aparelho = o nome como o dono chama ("fita", "luz do quarto") ou "tudo" para todas as luzes.',
       parameters: { type: 'object', properties: { aparelho: txt('Nome do aparelho, ou "tudo"'), acao: { type: 'string', enum: ['ligar', 'desligar', 'cor', 'brilho', 'branco'] }, valor: txt('cor: vermelho, laranja, amarelo, verde, ciano, azul, roxo, rosa; brilho: 1 a 100; branco: quente, neutro ou frio') }, required: ['aparelho', 'acao'] } }]),
+    // 20/12: o motivo do nome Jean só com autorização do dono (telegram.js). Missão não usa.
+    ...(emMissao ? [] : [{ name: 'motivo_do_nome', description: 'Use SEMPRE que perguntarem POR QUE você se chama Jean, de onde veio ou o que o nome significa/homenageia. Devolve se o dono liberou contar e a história dele. Se ainda não há decisão, pergunta ao dono pelo Telegram (você só conta depois que ele liberar).',
+      parameters: { type: 'object', properties: {} } }]),
   ];
 }
 
@@ -79,7 +83,7 @@ const CONSULTAS = new Set(['ler_ficha', 'listar_pendencias', 'buscar_conversas',
 // 19/12: a casa entra ("todo dia as 19h acende a fita"): comando desfazivel, que o dono pediu.
 export function declaracoesDeConsulta() { return declaracoes().filter((d) => CONSULTAS.has(d.name) || d.name === 'casa_comando'); }
 // Lembrete simples: o dono pediu e desfaz quando quiser, entao grava direto (17/12).
-const DIRETAS = new Set(['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina', 'casa_comando']);
+const DIRETAS = new Set(['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina', 'casa_comando', 'motivo_do_nome']);
 export const FERRAMENTAS_DE_LEMBRETE = ['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina'];
 export const PROPOSTAS = ['criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao', ...PROPOSTAS_PROJETOS];
 const corta = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + ' [...]' : s; };
@@ -114,6 +118,10 @@ export async function executar(env, u, conversaId, nome, args, missaoId = null) 
 }
 
 async function direta(env, u, conversaId, nome, a) {
+  if (nome === 'motivo_do_nome') {
+    try { return await motivoDoNome(env, u); }
+    catch (e) { return { liberado: false, erro: 'não consegui perguntar ao dono agora (' + ((e && e.message) || 'erro') + ')' }; }
+  }
   if (nome === 'casa_comando') {
     if (!casaConfigurada(env)) return { erro: 'a casa ainda não está conectada: falta o dono ligar o Smart Life (Pulso › Agenda › Casa)' };
     try {

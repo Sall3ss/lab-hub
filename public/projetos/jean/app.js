@@ -2076,7 +2076,7 @@
     .then(function (s) {
       if (!s.logado || s.definir_acesso) return irParaEntrar();
       var nome = primeiroNome(s.usuario && s.usuario.nome);
-      $('saudacao').textContent = nome ? 'Olá, ' + nome + '.' : 'Olá.';
+      if ($('saudacao')) $('saudacao').textContent = nome ? 'Olá, ' + nome + '.' : 'Olá.';
       nomeDoDono = nome;
       $('quem').textContent = (s.usuario && s.usuario.email) || '';
       carregando.hidden = true;
