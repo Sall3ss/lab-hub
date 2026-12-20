@@ -722,6 +722,16 @@ Telegram → palavra de chamada "Jean" no tablet.
     são?"): acordou em 3 s e respondeu; trocando para Estrela, "Aurora" foi recusada e
     "Estrela" atendida; aparelho novo pegou o nome do servidor; tela no celular sem erro.
 
+- **19/12: segundo nome da cultura pop** (dono: Aurora funcionou no PC, mas quer algo menos comum
+  no Brasil, ligado à cultura pop, como Sexta-Feira e "Judith"). Medido igual (voz sintética,
+  12 frases; 20 frases comuns; 23 min de audiolivro): Sexta-Feira, Trinity, Samantha, Rainha
+  Vermelha e Xavier 12/12 sem alarme falso; Judith 12/12 com 3 falsos; Karen 11/12 com
+  falsos e Edith 10/12 ficaram fora; Ava disparou 13 vezes no audiolivro; Jarvis, Cortana e
+  Kitt o ouvido não conhece. Nome de duas palavras só chama com as duas em sequência. No
+  navegador com o ouvido de verdade: "Sexta-feira, que horas são?" acordou e respondeu; "Na
+  sexta eu vou na feira comprar fruta" não acordou em 40 s.
+  - Tablet: não atendeu nem com Jean nem com Aurora (o PC atende): falta o diagnóstico do tablet.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

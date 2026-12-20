@@ -313,7 +313,10 @@ const MAX_CHAMADA = 2 * 1024 * 1024; // 16 kHz mono: uns 60 s
 // 19/12: o "Djin" do dono vira "gim", "tim" ou "din" no ouvido do aparelho. Segundo nome para
 // chamar, escolhido na escuta. So palavras que o ouvido acertou 12 de 12 em voz sintetica, sem
 // alarme falso em 23 min de audiolivro (Fenix ficou fora: 3 de 12).
-const APELIDOS = { aurora: 'Aurora', estrela: 'Estrela', sentinela: 'Sentinela', sistema: 'Sistema', computador: 'Computador' };
+const APELIDOS = { 'sexta-feira': 'Sexta-Feira', trinity: 'Trinity', samantha: 'Samantha', 'rainha-vermelha': 'Rainha Vermelha', xavier: 'Xavier', judith: 'Judith',
+  aurora: 'Aurora', estrela: 'Estrela', sentinela: 'Sentinela', sistema: 'Sistema', computador: 'Computador' };
+// Como o Gemini pode escrever o segundo nome (com ou sem hifen/espaco, acento, th/t).
+const APELIDO_RE = { 'sexta-feira': 'sexta[-\\s]*feira', 'rainha-vermelha': 'rainha\\s+vermelha', samantha: 'samant?ha', judith: 'judit[eh]?', xavier: 'xavier' };
 const APELIDO_PADRAO = 'aurora';
 async function apelidoDe(env, u) {
   const l = await db(env).first('SELECT valor FROM jean_config WHERE chave = ?', 'escuta_apelido:' + u.id);
@@ -330,8 +333,8 @@ async function chamadaPeloNome({ request, env, u, json }) {
   if (!bytes.length || bytes.length > MAX_CHAMADA) return json({ erro: 'Trecho de áudio vazio ou grande demais.' }, 400);
   const seguinte = url.searchParams.get('seguinte') === '1';
   const apelido = await apelidoDe(env, u);
-  const comApelido = APELIDOS[apelido] ? new RegExp(NOME_NA_FALA.source.replace(')(?!', '|' + apelido + ')(?!'), 'iu') : NOME_NA_FALA;
-  const comecoApelido = APELIDOS[apelido] ? new RegExp(NOME_NO_COMECO.source.replace(')(?!', '|' + apelido + ')(?!'), 'iu') : NOME_NO_COMECO;
+  const comApelido = APELIDOS[apelido] ? new RegExp(NOME_NA_FALA.source.replace(')(?!', '|' + (APELIDO_RE[apelido] || apelido) + ')(?!'), 'iu') : NOME_NA_FALA;
+  const comecoApelido = APELIDOS[apelido] ? new RegExp(NOME_NO_COMECO.source.replace(')(?!', '|' + (APELIDO_RE[apelido] || apelido) + ')(?!'), 'iu') : NOME_NO_COMECO;
   let texto;
   try {
     if (env.JEAN_SIMULADO === '1' && url.searchParams.has('simular')) texto = url.searchParams.get('simular');

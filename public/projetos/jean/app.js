@@ -1641,9 +1641,9 @@
       '<p class="painel-dica">Diga ' + esc(comoChamar(x, true)) + ' perto do aparelho, sem tocar em nada. O ouvido roda aqui no aparelho: nada sai dele até ouvir o nome. Baixa 31 MB na primeira vez. Funciona com esta página aberta na frente e a tela acesa.</p>' +
       '<label class="chave"><input type="checkbox" id="esc-ligada"' + (x.ligada ? ' checked' : '') + '> <span>Ouvir quando chamarem ' + esc(comoChamar(x)) + ' neste aparelho</span></label>' +
       '<label class="esc-mic"><span class="ag-detalhe">Segundo nome para chamar</span><select id="esc-apelido">' +
-        Object.keys(EscutaJean.APELIDOS).map(function (k) { return '<option value="' + k + '"' + (x.apelido === k ? ' selected' : '') + '>' + EscutaJean.APELIDOS[k] + (k === 'aurora' ? ' (recomendado)' : '') + '</option>'; }).join('') +
+        Object.keys(EscutaJean.APELIDOS).map(function (k) { return '<option value="' + k + '"' + (x.apelido === k ? ' selected' : '') + '>' + EscutaJean.APELIDOS[k] + '' + '</option>'; }).join('') +
         '<option value="nenhum"' + (x.apelido === 'nenhum' ? ' selected' : '') + '>Nenhum (só "Jean")</option></select></label>' +
-      '<p class="ag-detalhe">"Djin" não existe em português e o ouvido do aparelho confunde com "gim", "tim" e "din". O segundo nome é reconhecido com folga (testado: 12 de 12, sem alarme falso). Vale em todos os aparelhos.</p>' +
+      '<p class="ag-detalhe">"Djin" não existe em português e o ouvido do aparelho confunde com "gim", "tim" e "din". Todos os segundos nomes da lista foram testados no ouvido (Sexta-Feira, do Homem de Ferro; Trinity, de Matrix; Samantha, de Ela; Rainha Vermelha, de Resident Evil; Xavier, dos X-Men; Judith; e outros). Vale em todos os aparelhos.</p>' +
       (x.ligada ? '<p class="ag-detalhe" id="esc-estado">' + esc(textoEscuta(x)) + '</p>' +
         '<label class="esc-mic"><span class="ag-detalhe">Microfone</span><select id="esc-mic"><option value="">Padrão do sistema</option></select></label>' +
         '<div class="esc-niveis"><span class="ag-detalhe">Sensibilidade</span>' + niveis + '</div>' +

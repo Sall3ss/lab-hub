@@ -23,7 +23,11 @@ var EscutaJean = (function () {
   // uma apagava a outra (o ditado falhar desligava a escuta). Agora separadas.
   var CH_LIGADA = 'jean.escutaLigada', CH_NIVEL = 'jean.escutaNivel', CH_APRENDIDAS = 'jean.escutaNomes', CH_APELIDO = 'jean.escutaApelido';
   // 19/12: segundo nome para chamar (o "Djin" vira gim/tim/din no ouvido). Lista testada; o servidor confere igual.
-  var APELIDOS = { aurora: 'Aurora', estrela: 'Estrela', sentinela: 'Sentinela', sistema: 'Sistema', computador: 'Computador' };
+  // 19/12 (2): nomes da cultura pop pedidos pelo dono, os que o ouvido acertou 12/12. Os de duas
+  // palavras so valem com as duas em sequencia ("na sexta eu vou" nao chama).
+  var APELIDOS = { 'sexta-feira': 'Sexta-Feira', trinity: 'Trinity', samantha: 'Samantha', 'rainha-vermelha': 'Rainha Vermelha', xavier: 'Xavier', judith: 'Judith',
+    aurora: 'Aurora', estrela: 'Estrela', sentinela: 'Sentinela', sistema: 'Sistema', computador: 'Computador' };
+  function palavrasDoApelido(a) { return APELIDOS[a] ? a.split('-') : []; }
   // Palavras curtas e comuns demais para virar "nome" (disparariam o tempo todo).
   var COMUNS_DEMAIS = ['de', 'que', 'o', 'a', 'e', 'se', 'um', 'uma', 'não', 'do', 'da', 'para', 'com', 'os', 'as', 'em', 'no', 'na', 'é', 'ou', 'ao', 'eu', 'me', 'já', 'sim', 'mas', 'por', 'mais', 'tá', 'né'];
   var NIVEIS = { alta: 'Alta', normal: 'Normal', baixa: 'Baixa' };
@@ -66,7 +70,7 @@ var EscutaJean = (function () {
   }
   function aprendidas() { try { var a = JSON.parse(ler(CH_APRENDIDAS, '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
   function apelido() { var a = ler(CH_APELIDO, 'aurora'); return APELIDOS[a] ? a : a === 'nenhum' ? 'nenhum' : 'aurora'; }
-  function nomes() { var a = apelido(); return palavras.nome.concat(aprendidas(), APELIDOS[a] ? [a] : []); }
+  function nomes() { return palavras.nome.concat(aprendidas(), palavrasDoApelido(apelido())); }
   function mudarApelido(a) {
     if (a !== 'nenhum' && !APELIDOS[a]) return;
     gravar(CH_APELIDO, a);
@@ -144,8 +148,11 @@ var EscutaJean = (function () {
   }
 
   function temNome(texto) {
-    var p = String(texto || '').split(/\s+/), nm = nomes();
-    return nm.some(function (w) { return p.indexOf(w) >= 0; });
+    var p = String(texto || '').split(/\s+/), seq = palavrasDoApelido(apelido());
+    if (palavras.nome.concat(aprendidas()).some(function (w) { return p.indexOf(w) >= 0; })) return true;
+    if (!seq.length) return false;
+    for (var i = 0; i + seq.length <= p.length; i++) if (seq.every(function (w, k) { return p[i + k] === w; })) return true;
+    return false;
   }
 
   function novoReconhecedor() {
