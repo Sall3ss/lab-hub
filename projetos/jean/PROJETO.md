@@ -767,6 +767,27 @@ Telegram → palavra de chamada "Jean" no tablet.
   Próximo: o dono ouvir "Ouça o que foi enviado" (voz clara, baixa ou picotada?) e testar
   falando a ~30 cm. Se a voz vier picotada/ininteligível, é limite do aparelho.
 
+- **19/12: botão do microfone (ditado) e gravar áudio não captavam** (PC e tablet, com
+  permissão dada; os testes da escuta captavam). Duas causas:
+  1. A escuta pelo nome só parava de contar e **seguia com o microfone aberto**. O tablet
+     (Android 5) aceita uma captura por vez, e headset no Windows pode ser exclusivo. Agora a
+     escuta **solta** o microfone (`EscutaJean.liberar`) enquanto o ditado, a gravação ou a
+     conversa por voz usam, mostra "Escuta em pausa" e reabre sozinha 1,5 s depois de
+     terminarem (`retomar`).
+  2. O ditado do navegador usa sempre o microfone padrão do sistema e, no teste, ficava aceso
+     "ouvindo" sem receber som e sem dar erro. Agora há dois motores: **navegador** (texto ao
+     vivo) e **Gemini** (grava com o microfone escolhido; toca de novo e o texto aparece na
+     caixa para revisar, rota `POST /transcrever`, que não grava nada). Vai pelo Gemini quando
+     há microfone escolhido, quando o navegador não tem ditado, ou depois de uma falha: um
+     vigia de 6 s sem palavra troca na hora (já começa a gravar) e lembra no aparelho
+     (`jean.ditado`). Áudio sem som nenhum avisa para conferir o microfone.
+  - Gravações de teste da escuta ("Ouça o que foi enviado" e a de 4 s): botão "Apagar
+    gravações" e somem sozinhas em 10 min (só existiam na memória da página). Os áudios
+    sintéticos dos testes nesta máquina foram apagados.
+  - Testado local com microfone falso e a escuta ligada: ditado pelo Gemini, troca automática
+    do ditado do navegador, gravação enviada, escuta voltando nos dois casos, apagar
+    gravações; PC (1280) e celular (390).
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

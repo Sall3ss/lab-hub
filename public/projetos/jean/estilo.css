@@ -573,3 +573,4 @@ img.avatar { width: 2.1rem; height: 2.1rem; border-radius: 0; background: none; 
 /* Casa (19/12): botao Ligar/Desligar alinhado ao nome */
 .casa-linha { align-items: center; }
 .casa-linha .mini { flex-shrink: 0; }
+#ditado.pensando { opacity: .55; animation: none; }

@@ -332,7 +332,7 @@ var EscutaJean = (function () {
     var wav = paraWav(c.partes, ctx.sampleRate, true), segundos = Math.round(c.partes.length * dur);
     // 19/12: guarda o que foi enviado, para o dono ouvir (Pulso › Agenda) e ir no diagnostico.
     if (ultimaCapturaUrl) URL.revokeObjectURL(ultimaCapturaUrl);
-    ultimaCapturaUrl = URL.createObjectURL(wav);
+    ultimaCapturaUrl = URL.createObjectURL(wav); agendarApagar();
     st.ultimaCaptura = { em: new Date().toLocaleTimeString('pt-BR'), segundos: segundos, pico: +(paraWav.ultimo.pico || 0).toFixed(4),
       ganho: +(paraWav.ultimo.ganho || 1).toFixed(1), voz_ms: Math.round(c.vozDepois), comNome: !!c.comNome, enviada: !!(temPedido && aoChamar) };
     ignorarAte = Date.now() + 1500;
@@ -441,7 +441,8 @@ var EscutaJean = (function () {
     var tudo = new Float32Array(total), o = 0, pico = 0;
     g.partes.forEach(function (p) { tudo.set(p, o); o += p.length; });
     for (var i = 0; i < tudo.length; i++) pico = Math.max(pico, Math.abs(tudo[i]));
-    st.gravacaoTeste = { rodando: true, pico: pico, url: URL.createObjectURL(paraWav(g.partes, ctx.sampleRate)) };
+    if (st.gravacaoTeste && st.gravacaoTeste.url) URL.revokeObjectURL(st.gravacaoTeste.url);
+    st.gravacaoTeste = { rodando: true, pico: pico, url: URL.createObjectURL(paraWav(g.partes, ctx.sampleRate)) }; agendarApagar();
     mudar(st.estado);
     var r = await reconhecerLivre(tudo, ctx.sampleRate);
     st.gravacaoTeste = { texto: r.texto || '', erro: r.erro || '', pico: pico, url: st.gravacaoTeste.url };
@@ -483,6 +484,8 @@ var EscutaJean = (function () {
         await carregarModelo();
         if (ler(CH_LIGADA, '0') !== '1') return; // desligou enquanto baixava
         stream = await abrirMicrofone();
+        // emprestou o microfone ao ditado/gravacao enquanto abria: devolve na hora
+        if (st.emprestado) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; return; }
         var AC = window.AudioContext || window.webkitAudioContext;
         // 16 kHz direto (18/12): e a taxa do modelo; sem conversao no motor e com 1/3 do processador.
         try { ctx = new AC({ sampleRate: 16000 }); } catch (e) { ctx = new AC(); }
@@ -525,6 +528,7 @@ var EscutaJean = (function () {
 
   function desligar() {
     gravar(CH_LIGADA, '0');
+    st.emprestado = '';
     soltar();
     mudar('desligada', '');
   }
@@ -558,6 +562,37 @@ var EscutaJean = (function () {
     ligar();
   }
 
+  // 19/12 (dono: "remova esses audios de teste"): as gravacoes de teste so existem na memoria
+  // desta pagina (nunca vao ao servidor nem ao disco). Somem pelo botao "Apagar gravações" ou
+  // sozinhas 10 min depois de feitas; o diagnostico continua com os numeros (pico, ganho...).
+  var VIDA_GRAVACAO_MS = 10 * 60 * 1000, apagarDepois = null;
+  function agendarApagar() { clearTimeout(apagarDepois); apagarDepois = setTimeout(apagarGravacoes, VIDA_GRAVACAO_MS); }
+  function apagarGravacoes() {
+    clearTimeout(apagarDepois);
+    if (ultimaCapturaUrl) { URL.revokeObjectURL(ultimaCapturaUrl); ultimaCapturaUrl = null; }
+    if (st.gravacaoTeste && st.gravacaoTeste.url) { URL.revokeObjectURL(st.gravacaoTeste.url); st.gravacaoTeste = Object.assign({}, st.gravacaoTeste, { url: null }); }
+    if (st.ultimaCaptura) st.ultimaCaptura = Object.assign({}, st.ultimaCaptura, { apagada: true });
+    mudar(st.estado);
+  }
+
+  // 19/12 (dono: ditado e gravar audio nao captavam com a escuta ligada): o tablet (Android 5)
+  // so deixa UMA captura do microfone por vez, e headset no Windows pode ser exclusivo. Antes a
+  // escuta so parava de contar e seguia com o microfone aberto; agora SOLTA de verdade enquanto
+  // o ditado, a gravacao ou a conversa por voz usam, e reabre quando terminam.
+  function liberar(motivo) {
+    if (ler(CH_LIGADA, '0') !== '1' || st.emprestado) return;
+    st.emprestado = motivo || 'outra função';
+    soltar();
+    mudar('pausada', 'Microfone emprestado para o ' + st.emprestado + '. Volto a ouvir quando terminar.');
+  }
+  function retomar() {
+    if (!st.emprestado) return;
+    st.emprestado = '';
+    if (ler(CH_LIGADA, '0') !== '1') { mudar('desligada', ''); return; }
+    st.estado = 'desligada';
+    setTimeout(ligar, 400); // da tempo do navegador fechar a outra captura
+  }
+
   function iniciar(opcoes) {
     ocupada = opcoes.ocupada || ocupada;
     aoChamar = opcoes.aoChamar || null;
@@ -579,6 +614,6 @@ var EscutaJean = (function () {
     // a tela conta o que o servidor respondeu na ultima chamada (vai no diagnostico)
     anotarChamada: function (info) { st.resultadoChamada = Object.assign({ em: new Date().toLocaleTimeString('pt-BR') }, info); mudar(st.estado); },
     ultimaCapturaUrl: function () { return ultimaCapturaUrl; },
-    autoteste: autoteste, gravarTeste: gravarTeste, reabrirMicrofone: reabrirMicrofone, textoDiagnostico: textoDiagnostico,
+    autoteste: autoteste, gravarTeste: gravarTeste, reabrirMicrofone: reabrirMicrofone, liberar: liberar, retomar: retomar, apagarGravacoes: apagarGravacoes, textoDiagnostico: textoDiagnostico,
   };
 })();

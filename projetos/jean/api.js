@@ -138,6 +138,7 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
 
   if (rota === 'mensagem' && metodo === 'POST') return await mensagem({ request, env, u, json, waitUntil });
   if (rota === 'audio' && metodo === 'POST') return await mensagemDeAudio({ request, env, u, json, waitUntil });
+  if (rota === 'transcrever' && metodo === 'POST') return await soTranscrever({ request, env, json });
   if (rota === 'chamada' && metodo === 'POST') return await chamadaPeloNome({ request, env, json });
   // 19/12: o jeito de chamar aprendido na escuta vale em TODOS os aparelhos (o dono ensina no
   // PC com o headset e usa no tablet). Só palavras do ouvido (minúsculas, sem espaço), até 8.
@@ -290,6 +291,28 @@ async function mensagemDeAudio({ request, env, u, json, waitUntil }) {
     ouvido.transcricao.slice(0, MAX_TEXTO), 'audio', { tom: ouvido.tom || null, segundos: Number(url.searchParams.get('segundos')) || null });
   if (!conversa) return json({ erro: 'conversa não encontrada' }, 404);
   return responderEmStreaming({ env, u, conversa, waitUntil, ...op, ouvido });
+}
+
+// Ditado pelo Gemini (19/12): o ditado do navegador usa sempre o microfone padrao e, no
+// tablet, nao captava. A tela grava com o microfone escolhido e recebe so o TEXTO para pôr
+// na caixa (a pessoa revisa e envia). Nada e gravado aqui, nem o audio nem o texto.
+async function soTranscrever({ request, env, json }) {
+  const tipo = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  const mime = MIMES_AUDIO[tipo];
+  if (!mime) return json({ erro: `Formato de áudio não aceito (${tipo || 'desconhecido'}).` }, 415);
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (!bytes.length) return json({ erro: 'O áudio chegou vazio. Fale de novo.' }, 400);
+  if (bytes.length > MAX_AUDIO) return json({ erro: 'Ditado longo demais.' }, 413);
+  try {
+    const ouvido = await transcrever(env, bytes, mime, ['Jean', 'Lab Hub', 'Pulso', ...todosOsProjetos().map((p) => p.titulo)]);
+    await contar(env, 'gemini_transcricao');
+    if (!ouvido.transcricao) return json({ erro: 'Não entendi o que foi falado. Fale mais perto do microfone.' }, 422);
+    return json({ texto: ouvido.transcricao.slice(0, MAX_TEXTO) });
+  } catch (e) {
+    const msg = e instanceof ErroMotor ? e.message : 'Não foi possível transcrever agora. Tente de novo.';
+    await anotarErro(env, 'ditado', msg, e);
+    return json({ erro: msg }, 502);
+  }
 }
 
 // Modo escuta (17/12): o tablet ouviu o nome sozinho (ouvido local, escuta.js) e manda o

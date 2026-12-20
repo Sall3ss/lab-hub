@@ -484,22 +484,114 @@
   var NAO_OUVI = 'Não ouvi nada. Confira qual microfone o navegador está usando (conversa por voz › botão Microfone) ou use o botão de gravar áudio.';
 
   // ---- Modo A: ditado (o texto aparece na caixa enquanto fala)
+  // 19/12 (dono: o botao nao captava nem no PC nem no tablet): dois motores.
+  //  - 'navegador': reconhecimento do proprio navegador, texto ao vivo. Usa SEMPRE o microfone
+  //    padrao do sistema (nao da para escolher) e no tablet antigo nao recebia som.
+  //  - 'gemini': grava com o microfone escolhido; ao tocar de novo, o Gemini escreve na caixa.
+  //  Vai pelo Gemini quando ha microfone escolhido, quando o navegador nao tem ditado ou depois
+  //  que o do navegador falhou uma vez neste aparelho (lembrado em jean.ditado).
   var ditado = null;
   var botaoDitado = $('ditado');
-  botaoDitado.hidden = !VozJean.temDitado;
+  botaoDitado.hidden = !(VozJean.temDitado || VozJean.temGravador);
+  function motorDitado() {
+    if (!VozJean.temDitado) return 'gemini';
+    if (!VozJean.temGravador) return 'navegador';
+    var salvo = ''; try { salvo = localStorage.getItem('jean.ditado') || ''; } catch (e) { /* nada */ }
+    if (salvo === 'gemini' || VozJean.microfoneEscolhido()) return 'gemini';
+    return 'navegador';
+  }
+  function ditadoAceso(sim, rotulo) {
+    botaoDitado.classList.toggle('ouvindo', sim);
+    botaoDitado.setAttribute('aria-label', sim ? (rotulo || 'Parar o ditado') : 'Ditar (falar e o texto aparece)');
+  }
+  function fimDoDitado() { ditado = null; ditadoAceso(false); devolverEscuta(); campo.focus(); }
+  // A escuta pelo nome solta o microfone enquanto ditado, gravacao ou conversa por voz usam
+  // (o tablet so aceita uma captura) e volta quando nenhum deles esta mais usando.
+  function devolverEscuta() {
+    setTimeout(function () { if (!ditado && !gravacao && !conversaVoz.ativa && !abrindoMic) EscutaJean.retomar(); }, 1500);
+  }
+  var abrindoMic = false;
   botaoDitado.addEventListener('click', function () {
     if (ditado) { ditado.parar(); return; }
+    if (gravacao || estado.gerando) return;
     VozJean.parar();
+    EscutaJean.liberar('ditado');
+    if (motorDitado() === 'gemini') return ditarPeloGemini();
     var antes = campo.value.trim() ? campo.value.trim() + ' ' : '';
-    var ouviuAlgo = false, errou = false;
+    var ouviuAlgo = false, errou = false, trocou = false;
+    // Vigia (19/12, PC e tablet do dono): o ditado do navegador ficava aceso "ouvindo" sem
+    // receber som e sem dar erro. 6 s sem nenhuma palavra: passa a gravar pelo Gemini na hora.
+    var vigia = VozJean.temGravador ? setTimeout(function () {
+      if (ouviuAlgo || !ditado) return;
+      trocou = true;
+      try { localStorage.setItem('jean.ditado', 'gemini'); } catch (e) { /* nada */ }
+      var d = ditado; ditado = null; d.abortar();
+      aviso('O ditado do navegador não estava recebendo o microfone. Agora estou gravando: fale de novo e toque no microfone para terminar (o Gemini escreve).');
+      ditarPeloGemini();
+    }, 6000) : null;
     ditado = VozJean.ouvir({
       continuo: true,
       aoTexto: function (t) { if (t) ouviuAlgo = true; campo.value = antes + t; ajustarCampo(); },
-      aoErro: function (e) { errou = true; aviso(erroDeEscuta(e)); },
-      aoFim: function () { if (!ouviuAlgo && !errou) aviso(NAO_OUVI); ditado = null; botaoDitado.classList.remove('ouvindo'); botaoDitado.setAttribute('aria-label', 'Ditar (falar e o texto aparece)'); campo.focus(); },
+      aoErro: function (e) {
+        errou = true; clearTimeout(vigia);
+        if (trocou) return;
+        // nao achou/abriu o microfone ou o servico: passa a ditar pelo Gemini neste aparelho
+        if ((e === 'audio-capture' || e === 'network' || e === 'service-not-allowed' || e === 'language-not-supported') && VozJean.temGravador) { trocarDitadoParaGemini(); return; }
+        aviso(erroDeEscuta(e));
+      },
+      aoFim: function () {
+        clearTimeout(vigia);
+        if (trocou) { if (!ditado) ditadoAceso(false); return; } // o Gemini assumiu
+        if (!ouviuAlgo && !errou) { if (VozJean.temGravador) trocarDitadoParaGemini(); else aviso(NAO_OUVI); }
+        fimDoDitado();
+      },
     });
-    if (ditado) { botaoDitado.classList.add('ouvindo'); botaoDitado.setAttribute('aria-label', 'Parar o ditado'); }
+    if (ditado) ditadoAceso(true); else devolverEscuta();
   });
+  function trocarDitadoParaGemini() {
+    try { localStorage.setItem('jean.ditado', 'gemini'); } catch (e) { /* nada */ }
+    aviso('O ditado do navegador não recebeu som do microfone. Agora o microfone grava e o Gemini escreve: toque nele de novo, fale e toque mais uma vez para terminar.');
+  }
+
+  var LIMITE_DITADO = 120; // 2 min
+  async function ditarPeloGemini() {
+    var g;
+    abrindoMic = true;
+    try { g = await VozJean.gravar(); }
+    catch (e) {
+      abrindoMic = false; devolverEscuta();
+      aviso(e && e.name === 'NotAllowedError' ? 'O navegador bloqueou o microfone. Libere o microfone para este site e tente de novo.' : 'Não consegui abrir o microfone: ' + ((e && e.message) || 'erro desconhecido'));
+      return;
+    }
+    abrindoMic = false;
+    var antes = campo.value, maior = 0, laco = setInterval(function () {
+      maior = Math.max(maior, g.nivel());
+      campo.placeholder = 'Ouvindo ' + minutos(g.segundos()) + ' · toque para terminar';
+      if (g.segundos() >= LIMITE_DITADO) ditado.parar();
+    }, 200);
+    var placeholder = campo.placeholder;
+    ditadoAceso(true, 'Terminar o ditado');
+    ditado = {
+      parar: async function () {
+        if (ditado && ditado.fechando) return;
+        ditado.fechando = true;
+        clearInterval(laco);
+        var segundos = g.segundos();
+        campo.placeholder = 'Escrevendo o que você falou...';
+        botaoDitado.classList.add('pensando');
+        var blob = await g.terminar();
+        try {
+          if (segundos < 1 || blob.size < 800) throw new Error('Fale um pouco mais antes de tocar de novo.');
+          if (maior < 0.02) throw new Error('O microfone não mandou som nenhum. Confira qual microfone está escolhido (conversa por voz › Microfone).');
+          var d = await api('/transcrever', { method: 'POST', headers: { 'content-type': (blob.type || 'audio/webm').split(';')[0] }, body: blob });
+          var texto = (d.texto || '').trim();
+          if (texto) { campo.value = (antes.trim() ? antes.trim() + ' ' : '') + texto; ajustarCampo(); }
+        } catch (e) { aviso(erroDeRede(e)); }
+        finally { botaoDitado.classList.remove('pensando'); campo.placeholder = placeholder; fimDoDitado(); }
+      },
+      cancelar: function () { clearInterval(laco); g.cancelar(); campo.placeholder = placeholder; fimDoDitado(); },
+    };
+  }
 
   // ---- Modo B: gravar audio (como nota de voz)
   var gravacao = null, lacoOnda = null, niveis = [];
@@ -512,9 +604,12 @@
   botaoGravar.addEventListener('click', async function () {
     if (gravacao || estado.gerando) return;
     VozJean.parar();
-    if (ditado) ditado.parar();
-    try { gravacao = await VozJean.gravar(); }
+    if (ditado) { if (ditado.cancelar) ditado.cancelar(); else ditado.parar(); }
+    EscutaJean.liberar('gravador de áudio');
+    abrindoMic = true;
+    try { gravacao = await VozJean.gravar(); abrindoMic = false; }
     catch (e) {
+      abrindoMic = false; devolverEscuta();
       aviso(e && e.name === 'NotAllowedError' ? 'O navegador bloqueou o microfone. Libere o microfone para este site e tente de novo.' : 'Não foi possível gravar: ' + ((e && e.message) || 'erro desconhecido'));
       return;
     }
@@ -547,7 +642,7 @@
 
   $('gravar-cancelar').addEventListener('click', function () {
     if (!gravacao) return;
-    gravacao.cancelar(); gravacao = null; pararGravacaoTela(); campo.focus();
+    gravacao.cancelar(); gravacao = null; pararGravacaoTela(); devolverEscuta(); campo.focus();
   });
   $('gravar-pausar').addEventListener('click', function () {
     if (!gravacao) return;
@@ -563,6 +658,7 @@
     var segundos = g.segundos();
     pararGravacaoTela();
     var blob = await g.terminar();
+    devolverEscuta();
     if (segundos < 1 || blob.size < 800) { aviso('O áudio ficou curto demais. Segure um pouco mais e fale.'); return; }
     boasVindas.hidden = true;
     var b = bolha('usuario', '🎤 Áudio de ' + minutos(segundos) + ' · a Jean está ouvindo...', null, 'audio');
@@ -739,7 +835,8 @@
   function abrirConversaVoz() {
     VozJean.destravar();
     VozJean.parar();
-    if (ditado) ditado.parar();
+    if (ditado) { if (ditado.cancelar) ditado.cancelar(); else ditado.parar(); }
+    EscutaJean.liberar('conversa por voz');
     conversaVoz.ativa = true; conversaVoz.bloqueado = false; conversaVoz.trocou = false;
     $('voz-motor').textContent = '';
     telaVoz.hidden = false;
@@ -754,6 +851,7 @@
     clearTimeout(conversaVoz.silencio);
     if (conversaVoz.escuta) { conversaVoz.escuta.abortar(); conversaVoz.escuta = null; }
     VozJean.parar();
+    devolverEscuta();
     telaVoz.hidden = true;
     $('principal').classList.remove('em-voz');
     form.hidden = false;
@@ -1618,7 +1716,7 @@
   // ---------------------------------------------------------------- Modo escuta (17/12)
   // Chamar pelo nome sem tocar na tela. O ouvido e local (escuta.js); depois do nome, o
   // trecho vai ao servidor, que confere com o Gemini se o nome foi dito mesmo (/chamada).
-  var NOME_ESCUTA = { desligada: 'Desligada', carregando: 'Preparando', toque: 'Precisa de um toque', ouvindo: 'Ouvindo', chamada: 'Ouvi o nome', ensinando: 'Aprendendo', erro: 'Com erro', indisponivel: 'Indisponível' };
+  var NOME_ESCUTA = { desligada: 'Desligada', carregando: 'Preparando', toque: 'Precisa de um toque', ouvindo: 'Ouvindo', chamada: 'Ouvi o nome', ensinando: 'Aprendendo', pausada: 'Em pausa', erro: 'Com erro', indisponivel: 'Indisponível' };
   var chamadaEmCurso = false, ultimaEscuta = '';
   function textoEscuta(x) {
     if (x.estado === 'ouvindo') return 'Esperando ouvir "Jean".';
@@ -1712,6 +1810,8 @@
       else h += '<p class="ag-detalhe">Gravação (volume máximo ' + g.pico.toFixed(2) + (g.pico < 0.05 ? ', MUITO BAIXO' : '') + '): ' + (g.texto ? 'entendi "' + esc(g.texto) + '"' : 'não entendi nenhuma palavra') + (g.erro ? ' (' + esc(g.erro) + ')' : '') + '</p>';
       if (g.url) h += '<audio controls src="' + g.url + '" class="esc-audio"></audio>';
     }
+    // 19/12: o dono pediu para remover os audios de teste depois de ouvir
+    if (curl || (g && g.url)) h += '<p class="ag-detalhe"><button type="button" class="mini" data-escuta-apagar>Apagar gravações</button> Ficam só nesta página (não vão para o servidor) e somem sozinhas em 10 min.</p>';
     return h;
   }
   // 19/12: escolher o microfone da escuta aqui mesmo (headset no PC). É o mesmo da conversa por voz.
@@ -1730,6 +1830,7 @@
   corpoPainel.addEventListener('click', function (ev) {
     if (ev.target.closest('[data-escuta-autoteste]')) EscutaJean.autoteste();
     else if (ev.target.closest('[data-escuta-gravar]')) EscutaJean.gravarTeste();
+    else if (ev.target.closest('[data-escuta-apagar]')) EscutaJean.apagarGravacoes();
     else if (ev.target.closest('[data-escuta-copiar]')) {
       var t = EscutaJean.textoDiagnostico(), b = ev.target.closest('[data-escuta-copiar]');
       (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { b.textContent = 'Copiado! Cole na conversa com o Claude'; })
@@ -1751,7 +1852,7 @@
     b.hidden = !x.ligada || embutido;
     b.dataset.estado = x.estado;
     $('escuta-pilula-texto').textContent = x.estado === 'ouvindo' ? 'Diga ' + comoChamar(x) : x.estado === 'chamada' ? 'Pode falar' :
-      x.estado === 'carregando' ? (x.progresso ? x.progresso + '%' : 'Preparando') : x.estado === 'toque' ? 'Toque para ouvir' : x.estado === 'ensinando' ? 'Aprendendo' :
+      x.estado === 'carregando' ? (x.progresso ? x.progresso + '%' : 'Preparando') : x.estado === 'toque' ? 'Toque para ouvir' : x.estado === 'ensinando' ? 'Aprendendo' : x.estado === 'pausada' ? 'Escuta em pausa' :
       x.estado === 'erro' || x.estado === 'indisponivel' ? 'Escuta parada' : 'Escuta';
     b.title = textoEscuta(x);
     if (x.estado === 'chamada' && !conversaVoz.ativa) Esfera.modo('ouvindo');
@@ -1760,7 +1861,7 @@
       $('esc-estado').textContent = textoEscuta(x); $('esc-fase').textContent = NOME_ESCUTA[x.estado] || ''; $('esc-ouvi').textContent = ouviTexto(x);
       var chave = JSON.stringify([x.estado, x.detalhe, x.ensino, x.resultadoEnsino, x.aprendidas]);
       if ($('esc-ensino').dataset.chave !== chave) { $('esc-ensino').dataset.chave = chave; $('esc-ensino').innerHTML = ensinoHtml(x); }
-      var chaveT = JSON.stringify([x.estado, x.diag && x.diag.autoteste, x.diag && x.diag.gravando, x.diag && x.diag.gravacaoTeste, x.diag && x.diag.motorMudo, x.diag && x.diag.ultimaCaptura]);
+      var chaveT = JSON.stringify([x.estado, x.diag && x.diag.autoteste, x.diag && x.diag.gravando, x.diag && x.diag.gravacaoTeste, x.diag && x.diag.motorMudo, x.diag && x.diag.ultimaCaptura, !!(EscutaJean.ultimaCapturaUrl && EscutaJean.ultimaCapturaUrl())]);
       if ($('esc-testes') && $('esc-testes').dataset.chave !== chaveT) { $('esc-testes').dataset.chave = chaveT; $('esc-testes').innerHTML = testesEscutaHtml(x); }
     }
   }
