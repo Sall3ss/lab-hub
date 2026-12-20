@@ -311,7 +311,8 @@ var EscutaJean = (function () {
   }
 
   // Captura do pedido: do som guardado ate a pessoa parar de falar. Se ela so disse "Jean"
-  // e esperou, aguarda ate 6 s pelo resto.
+  // e ficou quieta, fecha em ~1 s (20/12: antes esperava 6 s, e o dono achava que ela so
+  // "escutava"); a tela confere o nome e a Jean responde "Oi?" antes de ouvir o pedido.
   function comecarCaptura(comAnel) {
     chamada = { partes: comAnel ? anel.slice() : [], inicio: Date.now(), ultimaVoz: Date.now(), vozDepois: 0, comNome: comAnel };
     epoca++; // descarta o que o motor ainda devolver desta frase
@@ -324,7 +325,8 @@ var EscutaJean = (function () {
     else if (n > limiar * 0.6) c.ultimaVoz = agora;
     var desde = agora - c.inicio, silencio = agora - c.ultimaVoz;
     var acabou = (c.vozDepois > 500 && silencio > 1200) || // falou o pedido e parou
-      (c.vozDepois <= 500 && desde > 6000) ||               // so o nome, e nada depois
+      (c.comNome && c.vozDepois <= 500 && desde > 1000 && silencio > 1000) || // so o nome, e silencio
+      (c.vozDepois <= 500 && desde > 6000) ||               // depois do "Oi?": nada foi dito
       desde > 25000;
     if (!acabou) return;
     chamada = null;

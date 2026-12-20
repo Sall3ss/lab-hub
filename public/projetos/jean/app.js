@@ -1596,7 +1596,8 @@
       }).join('') : '<p class="vazio-lateral">Nenhum compromisso nos próximos 8 dias.</p>');
   }
   corpoPainel.addEventListener('change', function (ev) {
-    if (ev.target.id === 'esc-ligada') { if (ev.target.checked) { VozJean.destravar(); EscutaJean.ligar(); } else EscutaJean.desligar(); desenharAgenda(); }
+    if (ev.target.id === 'esc-ligada') { if (ev.target.checked) { VozJean.destravar(); EscutaJean.ligar(); prepararFalasDaChamada(3000); } else EscutaJean.desligar(); desenharAgenda(); }
+    if (ev.target.id === 'esc-responder') { try { localStorage.setItem('jean.responderChamada', ev.target.checked ? '1' : '0'); } catch (e) { /* nada */ } if (ev.target.checked) prepararFalasDaChamada(0); }
     if (ev.target.id === 'ag-voz') LembretesJean.ligarVoz(ev.target.checked);
     if (ev.target.id === 'ag-tela') LembretesJean.telaAcesa(ev.target.checked);
   });
@@ -1837,6 +1838,7 @@
       '<label class="chave"><input type="checkbox" id="esc-ligada"' + (x.ligada ? ' checked' : '') + '> <span>Ouvir quando chamarem ' + esc(comoChamar(x)) + ' neste aparelho</span></label>' +
       '<p class="ag-detalhe">"Djin" não existe em português e o ouvido do aparelho confunde com "gim", "tim" e "din". Por isso ela também atende por Sexta-Feira (do Homem de Ferro) e Trinity (de Matrix), só para chamar: continua sendo a Jean.</p>' +
       (x.ligada ? '<p class="ag-detalhe" id="esc-estado">' + esc(textoEscuta(x)) + '</p>' +
+        '<label class="chave"><input type="checkbox" id="esc-responder"' + (responderChamada() ? ' checked' : '') + '> <span>Responder quando eu chamar ("Oi?", "Já vejo"). Desligado, fica só o bipe.</span></label>' +
         '<label class="esc-mic"><span class="ag-detalhe">Microfone</span><select id="esc-mic"><option value="">Padrão do sistema</option></select></label>' +
         '<div class="esc-niveis"><span class="ag-detalhe">Sensibilidade</span>' + niveis + '</div>' +
         '<p class="painel-dica">Se ela não atende quando você chama, suba para Alta. Se atende sem ninguém chamar, desça para Baixa.</p>' +
@@ -1990,6 +1992,27 @@
     el.textContent = 'Escuta: ' + texto; el.hidden = false;
     clearTimeout(avisoEscuta.t); avisoEscuta.t = setTimeout(function () { el.hidden = true; }, 8000);
   }
+  // 20/12 (dono): ao ser chamada ela RESPONDE, não só muda a cor do ícone. Frases curtas, sem
+  // o nome do dono (pode ser visita no tablet), sorteadas sem repetir a última. Tocam na hora:
+  // ficam gravadas no aparelho com a voz dela (VozJean.prepararFalas).
+  var FALAS_CHAMADO = ['Oi?', 'Pode falar.', 'Tô ouvindo.', 'Oi, tô aqui.', 'Diga.'];
+  var FALAS_ENTENDI = ['Entendi, só um instante.', 'Certo, já vejo.', 'Deixa comigo.', 'Já te respondo.', 'Só um segundo.'];
+  var ultimaFala = '';
+  function responderChamada() { try { return localStorage.getItem('jean.responderChamada') !== '0'; } catch (e) { return true; } }
+  function prepararFalasDaChamada(espera) {
+    if (!responderChamada()) return;
+    setTimeout(function () { VozJean.prepararFalas(FALAS_CHAMADO.concat(FALAS_ENTENDI)); }, espera);
+  }
+  function falarConfirmacao(lista) {
+    var opcoes = lista.filter(function (f) { return f !== ultimaFala; });
+    var texto = ultimaFala = opcoes[Math.floor(Math.random() * opcoes.length)];
+    return new Promise(function (ok) {
+      VozJean.falarCurto(texto, {
+        aoComecar: function () { if (!conversaVoz.ativa) Esfera.modo('falando'); },
+        aoTerminar: function () { if (!conversaVoz.ativa) Esfera.modo(chamadaEmCurso || estado.gerando ? 'pensando' : 'repouso'); ok(); },
+      });
+    });
+  }
   async function atenderChamada(wav, segundos, info) {
     if (chamadaEmCurso) return;
     chamadaEmCurso = true;
@@ -2009,14 +2032,19 @@
       if (d.so_nome) {
         // So chamou: responde e escuta o pedido sem precisar do nome de novo.
         chamadaEmCurso = false;
-        falarLembrete('Oi? Pode falar.', function () { EscutaJean.ouvirPedido(); });
+        if (responderChamada()) falarConfirmacao(FALAS_CHAMADO).then(function () { EscutaJean.ouvirPedido(); });
+        else { bipe(); EscutaJean.ouvirPedido(); }
         return;
       }
       if (estado.gerando) return; // ja ha uma resposta saindo: nao atropela
+      // Nome + pedido de uma vez: confirma que entendeu enquanto a resposta é preparada.
+      // Depois do "Oi?" (info.comNome falso) não repete: ela já tinha respondido.
+      var confirmando = info.comNome && responderChamada() ? falarConfirmacao(FALAS_ENTENDI) : Promise.resolve();
       boasVindas.hidden = true;
       bolha('usuario', d.pedido || d.texto);
       descer();
       var resp = await gerar({ texto: d.pedido || d.texto, conversa_id: estado.atual && estado.atual.id, de: projetoDe, pagina: pagina, chamada: true });
+      await confirmando; // a resposta não corta o "Já vejo" no meio
       if (resp && !resp.falha && resp.bruto && !vozAutomatica) await new Promise(function (ok) { falarMensagem(resp.el, ok); });
     } catch (e) {
       ultimaEscuta = 'a última chamada falhou: ' + erroDeRede(e);
@@ -2055,6 +2083,7 @@
       },
     });
     desenharPilulaEscuta(EscutaJean.situacao());
+    if (EscutaJean.situacao().ligada) prepararFalasDaChamada(20000);
   }
 
   // A Jean fala o lembrete: a esfera pulsa junto (Esfera "falando").

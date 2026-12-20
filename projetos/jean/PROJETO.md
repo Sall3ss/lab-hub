@@ -882,6 +882,23 @@ Telegram → palavra de chamada "Jean" no tablet.
     `novo-projeto.mjs --sem-jean` cria projeto já fora e sem o botão.
   - Item 7 (palavra de ativação dedicada) adiado pelo dono: testar mais a escuta atual antes.
   - Item 4 (segundo fator no login) adiado pelo dono.
+- **20/12: ela responde quando é chamada** (dono: "ao invés dela só escutar, quero que ela
+  responda algo para confirmar que ouviu"; antes era só o bipe e a cor do ícone).
+  - Só o nome: a escuta fecha a captura em ~1 s de silêncio (antes esperava 6 s), o servidor
+    confere o nome e ela diz uma frase curta ("Oi?", "Pode falar.", "Tô ouvindo.", "Oi, tô
+    aqui.", "Diga.") e escuta o pedido (bipe = pode falar).
+  - Nome + pedido de uma vez: depois da conferência, diz "Certo, já vejo." (ou outra de 5)
+    enquanto a resposta é preparada; a resposta espera a frase terminar. Depois do "Oi?" não
+    repete. Frases sem o nome do dono (pode ser visita no tablet); não repete a última.
+  - Para tocar na hora: as 10 frases são geradas UMA vez com a voz do Gemini e guardadas no
+    aparelho (Cache do navegador `jean-falas-v1`, `VozJean.prepararFalas`/`falarCurto`), 20 s
+    depois de abrir com a escuta ligada. Sem elas (baixando, sem cota), fala a voz do navegador.
+    Para trocar as frases, mude as listas em `app.js` (`FALAS_CHAMADO`/`FALAS_ENTENDI`); frase
+    nova é gerada sozinha.
+  - Chave "Responder quando eu chamar" em Pulso › Agenda › Chamar pelo nome (ligada por
+    padrão, por aparelho); desligada volta a ser só o bipe.
+  - Testado no navegador (tablet 962x601): só nome, nome + pedido, fala guardada tocando pela
+    voz do Gemini, chave desligada.
 
 ## Próximo passo
 

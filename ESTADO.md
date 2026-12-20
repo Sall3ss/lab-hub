@@ -141,6 +141,7 @@
    20/12: conversa por voz e chamada pelo nome nascem "não salvas"; ao encerrar a Jean pergunta se salva (sem resposta, somem em 24 h).
    20/12: chama o dono de Matheus ou Sales; modo visitante - outra pessoa no tablet só conversa (nada privado, nada alterado, sugestões só com aprovação do dono pelo Telegram).
    20/12: modo painel no tablet (tela ligada, quadro parado com hora/clima/agenda/lembretes/Cortex, instalável); "bom dia" com o resumo do dia e clima de Caraguatatuba; Jean marca na Agenda (com cartão; falta o dono reconectar); projeto com "jean": false fica fora da Jean (Nova Era).
+   20/12: chamada pelo nome com resposta falada ("Oi?" quando é só o nome, "Certo, já vejo" com o pedido), frases guardadas no aparelho para tocar na hora.
    Estado e decisões em `projetos/jean/PROJETO.md`.
 
 10. 🟡 **Cortex (14/11): central de cortes, em `/cortex`.** Sucessor da ideia do ClipStudio, refeito:

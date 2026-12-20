@@ -115,8 +115,8 @@ var VozJean = (function () {
     try { return await pelaVozDoGeminiDeFato(a, texto, opcoes); } finally { clearTimeout(semVoz); }
   }
 
-  async function pelaVozDoGeminiDeFato(a, texto, opcoes) {
-    var r = await fetch(API + '/falar', {
+  async function pelaVozDoGeminiDeFato(a, texto, opcoes, guardada) {
+    var r = guardada || await fetch(API + '/falar', {
       method: 'POST', credentials: 'same-origin', signal: a.controle.signal,
       headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto: texto }),
     });
@@ -197,6 +197,47 @@ var VozJean = (function () {
     a.pendentes++;
     fonte.onended = function () { a.pendentes--; terminouSeAcabou(a); };
     return sobra;
+  }
+
+  // ------------------------------------------------------------------ falas curtas (20/12)
+  // Dono: "quando eu chamar a Jean, quero que ela responda algo para confirmar que ouviu".
+  // Gerar a voz na hora leva segundos; aqui as frases curtas ("Oi?", "Já vejo") sao geradas
+  // UMA vez com a voz dela e guardadas no aparelho (Cache do navegador, ~50 KB cada). Na
+  // chamada tocam na hora. Sem a gravacao (ainda baixando, ou sem a voz do Gemini), a voz do
+  // navegador fala, que tambem e imediata.
+  var CACHE_FALAS = 'jean-falas-v1', preparando = false;
+  function chaveFala(texto) { return '/__jean-falas/' + encodeURIComponent(texto); }
+  async function prepararFalas(lista) {
+    if (preparando || !window.caches) return;
+    preparando = true;
+    try {
+      var c = await caches.open(CACHE_FALAS);
+      for (var i = 0; i < lista.length; i++) {
+        if (await c.match(chaveFala(lista[i]))) continue;
+        var r = await fetch(API + '/falar', { method: 'POST', credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto: lista[i] }) });
+        if (!r.ok || !/event-stream/.test(r.headers.get('content-type') || '')) break; // sem a voz do Gemini agora: tenta outro dia
+        var corpo = await r.text();
+        if (corpo.indexOf('data:') < 0) break;
+        await c.put(chaveFala(lista[i]), new Response(corpo, { headers: { 'content-type': 'text/event-stream', 'x-jean-voz': r.headers.get('x-jean-voz') || 'voz' } }));
+      }
+    } catch (e) { /* sem rede ou sem cota: fica a voz do navegador */ }
+    finally { preparando = false; }
+  }
+  async function falarCurto(texto, opcoes) {
+    opcoes = opcoes || {};
+    parar(); destravar();
+    var a = { fontes: [], parado: false, aoTerminar: opcoes.aoTerminar, controle: new AbortController(), fim: 0, pendentes: 0, acabouRede: false };
+    atual = a;
+    var guardada = null;
+    try { if (window.caches) guardada = await (await caches.open(CACHE_FALAS)).match(chaveFala(texto)); } catch (e) { /* sem cache */ }
+    if (a.parado || atual !== a) return;
+    if (!guardada || !ctx) return pelaVozDoNavegador(a, texto, opcoes);
+    pelaVozDoGeminiDeFato(a, texto, opcoes, guardada).catch(function () {
+      if (a.parado || atual !== a) return;
+      if (a.fontes.length) return terminouSeAcabou(a);
+      pelaVozDoNavegador(a, texto, opcoes);
+    });
   }
 
   // Reserva: voz do proprio navegador (gratis, sem internet do lado do Google).
@@ -473,6 +514,7 @@ var VozJean = (function () {
     microfoneEscolhido: microfoneEscolhido, escolherMicrofone: escolherMicrofone,
     listarMicrofones: listarMicrofones, medirMicrofone: medirMicrofone, escutarPeloGemini: escutarPeloGemini,
     paraVoz: paraVoz, falar: falar, parar: parar, destravar: destravar,
+    falarCurto: falarCurto, prepararFalas: prepararFalas,
     falando: function () { return !!atual; },
     nivel: nivel,
     motor: function () { return ultimoMotor; },
