@@ -643,3 +643,8 @@ body.compacto .so-pc { display: none; }
 .salvar-conversa p { margin: 0; display: flex; flex-direction: column; gap: .15rem; font-size: .92rem; }
 .salvar-conversa small { color: var(--suave); font-size: .78rem; }
 .salvar-botoes { display: flex; gap: .5rem; margin-left: auto; }
+
+/* 20/12: modo visitante */
+.visitante-chip { font: 600 .75rem/1 var(--fonte-mono); letter-spacing: .04em; padding: .4rem .6rem; border-radius: 999px; color: var(--dourado); border: 1px solid rgb(255 181 71 / .5); background: rgb(255 181 71 / .08); white-space: nowrap; }
+.visitante-chip[hidden] { display: none; }
+.proposta-aviso { margin: .5rem 0 0; font-size: .85rem; color: var(--dourado); }

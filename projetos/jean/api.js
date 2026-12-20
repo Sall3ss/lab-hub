@@ -64,6 +64,7 @@ import { somarUso, registrarEvento } from './missoes.js';
 import { criarMissao, listarMissoes, avancarDoUsuario, cancelarMissao, retomarMissao, excluirMissao, missoesParaContexto } from './missoes.js';
 import { calcularQuando, criarLembrete, listarLembretes, cancelarLembrete, pegarParaAvisar, entenderPedidoDeLembrete, quandoEmTexto } from './lembretes.js';
 import * as Telegram from './telegram.js';
+import { visitanteAtivo, renovarVisitante, rotaLiberadaParaVisitante, FERRAMENTAS_DO_VISITANTE, INSTRUCAO_VISITANTE } from './visitante.js';
 import { rotaDespertador } from './despertador.js';
 import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, entenderPedidoDeCasa, acharAparelhos, ErroCasa } from './casa.js';
 import { listarRotinas, criarRotina, pausarRotina, excluirRotina, dispararRotina } from './rotinas.js';
@@ -76,6 +77,16 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
   const [rota, id, sub] = partes;
 
   if (rota === 'ping' && metodo === 'GET') return json({ ok: true, projeto: 'jean' });
+
+  // 20/12: modo visitante (visitante.js) - outra pessoa no tablet: so conversar. A lista de
+  // conversas vem vazia (a tela nao quebra) e o resto responde 423 ate o dono liberar.
+  if (!rotaLiberadaParaVisitante(rota, id, sub, metodo)) {
+    const vis = await visitanteAtivo(env);
+    if (vis) {
+      if (rota === 'conversas' && !id && metodo === 'GET') return json({ conversas: [], visitante: true });
+      return json({ erro: 'Modo visitante: a Jean percebeu que outra pessoa está usando e fechou esta parte. O Matheus libera pelo Telegram ("Sou eu, pode sair") ou ela volta sozinha em até 30 min.', visitante: true }, 423);
+    }
+  }
 
   if (rota === 'conversas' && !id && metodo === 'GET') {
     const q = (new URL(request.url).searchParams.get('q') || '').trim().slice(0, 100);
@@ -523,7 +534,7 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
     if (!clienteFoi) escritor.write(enc.encode(': pulso\n\n')).catch(() => { clienteFoi = true; });
   }, 15000);
   const trabalho = (async () => {
-    let resposta = '', fim = null, erro = null, erroOriginal = null;
+    let resposta = '', fim = null, erro = null, erroOriginal = null, visitante = false;
     const acoes = [], feitas = [];
     // Tempos de cada etapa (14/11: "esta demorando mais que o normal"), mostrados na tela.
     const inicioResposta = Date.now();
@@ -541,7 +552,13 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
       // (17/12: pelo Gemini o pedido do dono não virou lembrete e a resposta veio vazia).
       const textoDono = falas.length ? falas[falas.length - 1].conteudo : '';
       // 19/12: "liga a fita", "deixa a fita em azul": a casa também sem o Gemini.
-      const direto = (await casaDireta(env, u, textoDono)) || await lembreteDireto(env, u, conversa.id, textoDono);
+      // 20/12: modo visitante - sem memórias nem retrato dos projetos no contexto, e só as
+      // ferramentas do visitante. Telegram é sempre o dono (chat pareado).
+      const pelaTela = !String(pagina || '').startsWith('Telegram');
+      visitante = pelaTela && !!(await visitanteAtivo(env));
+      if (visitante) await renovarVisitante(env);
+      // (com o modo visitante ligado, nada de comando direto: casa e lembrete são do dono)
+      const direto = visitante ? null : (await casaDireta(env, u, textoDono)) || await lembreteDireto(env, u, conversa.id, textoDono);
       if (direto) {
         resposta = direto.resposta;
         fim = { motor: 'comando direto', ferramentas: [direto.ferramenta || 'criar_lembrete'] };
@@ -554,12 +571,18 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
         const ult = falas[falas.length - 1];
         ult.conteudo += `\n\n[Mensagem enviada por áudio${ouvido.tom ? '. Tom percebido na voz: ' + ouvido.tom : ''}.]`;
       }
-      let sistema = sistemaBase + '\n\n' + await contextoParaJean(env, u.id, de, pagina);
-      const missoes = await missoesParaContexto(env, u.id);
+      let sistema = sistemaBase + '\n\n' + (visitante ? INSTRUCAO_VISITANTE + '\n\nProjetos do Lab Hub (só os nomes): ' + todosOsProjetos().map((p) => p.titulo).join(', ') + '.' : await contextoParaJean(env, u.id, de, pagina));
+      const missoes = visitante ? '' : await missoesParaContexto(env, u.id);
       if (missoes) sistema += '\n\n' + missoes;
       if (voz) sistema += '\n\n## Esta resposta vai ser FALADA em voz alta\nResponda como numa conversa falada: curto (até umas 4 frases), sem listas longas, sem tabela e sem código, a menos que o dono peça. Se precisar de código ou lista longa, diga que deixou na tela.';
-      const exec = async (nome, args) => { const r = await executar(env, u, conversa.id, nome, args); feitas.push({ nome, resposta: r.resposta }); return r; };
-      for await (const p of responder(env, { sistema, historico: falas, ferramentas: declaracoes(), executar: exec, propostas: PROPOSTAS, pensamento: voz ? (env.JEAN_PENSAMENTO_VOZ || 'MINIMAL') : null })) {
+      // se a Jean ligar o modo visitante no meio da resposta, o resto dela já segue as travas
+      const exec = async (nome, args) => {
+        const r = await executar(env, u, conversa.id, nome, args, null, { visitante: visitante && pelaTela });
+        if (nome === 'modo_visitante' && pelaTela) visitante = true;
+        feitas.push({ nome, resposta: r.resposta }); return r;
+      };
+      const ferramentasDaVez = visitante ? declaracoes().filter((d) => FERRAMENTAS_DO_VISITANTE.includes(d.name)) : declaracoes().filter((d) => pelaTela || d.name !== 'modo_visitante');
+      for await (const p of responder(env, { sistema, historico: falas, ferramentas: ferramentasDaVez, executar: exec, propostas: PROPOSTAS, pensamento: voz ? (env.JEAN_PENSAMENTO_VOZ || 'MINIMAL') : null })) {
         if (p.fim) { fim = p; break; }
         if (p.texto && !primeiraPalavra) primeiraPalavra = Date.now() - inicioResposta;
         if (p.acao) { acoes.push(p.acao.id); await enviar({ tipo: 'acao', acao: p.acao }); continue; }
@@ -611,7 +634,7 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
     const linha = await db(env).first('SELECT rapida FROM jean_conversas WHERE id = ?', conversa.id);
     if (erro) await enviar({ tipo: 'erro', erro });
     else await enviar({
-      tipo: 'fim', mensagem_id: mensagemId, motor: fim?.motor || null, rapida, nao_salva: !!linha && linha.rapida === 2,
+      tipo: 'fim', mensagem_id: mensagemId, motor: fim?.motor || null, rapida, nao_salva: !!linha && linha.rapida === 2, visitante,
       tempos: { transcricao: ouvido?.ms ?? null, primeira_palavra: primeiraPalavra || null, resposta: Date.now() - inicioResposta, ferramentas: fim?.ferramentas || [] },
     });
     escritor.close().catch(() => { /* cliente ja saiu */ });

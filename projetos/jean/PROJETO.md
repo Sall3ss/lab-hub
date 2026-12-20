@@ -837,6 +837,28 @@ Telegram → palavra de chamada "Jean" no tablet.
   salva não pergunta de novo. A caixa de texto voltava achatada depois da conversa por voz
   (medida escondida): corrigido.
 
+- **20/12: Matheus ou Sales, e o modo visitante** (pedido do dono).
+  - Ela pode chamar o dono de Matheus ou de Sales, variando conforme a frase.
+  - "Quem é você / o que você faz" provavelmente NÃO vem do dono (ele já sabe): ela responde
+    como a quem acabou de conhecê-la, sem nada privado.
+  - **Modo visitante** (`visitante.js`): quando a conversa mostra que é outra pessoa (fala do
+    dono na terceira pessoa, se apresenta com outro nome, está "conhecendo"), a Jean chama
+    `modo_visitante`. Com ele ligado (30 min depois da última fala, ou até o dono tocar "Sou
+    eu, pode sair" no Telegram):
+    - contexto sem memórias, sem retrato dos projetos e sem missões; só as ferramentas
+      `motivo_do_nome`, `criar_nota` e `criar_tarefa`, e nada de comando direto (casa, lembrete);
+    - nota/tarefa de visitante vira cartão que só o dono aprova, pelo Telegram (`_visitante` nos
+      argumentos; a tela recebe 403 mesmo depois que o modo acaba);
+    - a porta da API da Jean responde 423 para tudo além de conversar (Pulso, monitor, missões,
+      ações, configurações); a lista de conversas vem vazia; os avisos já marcados (lembretes,
+      agenda) continuam falando;
+    - o dono recebe no Telegram o que foi dito e o motivo. No Telegram o modo não vale (o chat
+      é pareado, é sempre o dono).
+  - Testado local com Telegram falso (10 passos) e prints no tablet e no celular (selo
+    "👤 Visitante" na barra, Pulso fechado com o aviso).
+  - Limite conhecido: quem decide que é visitante é a Jean, pela conversa. Uma pessoa que fale
+    exatamente como o dono passa; aí valem os cartões de confirmação de sempre.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

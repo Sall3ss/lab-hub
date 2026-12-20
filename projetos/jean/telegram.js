@@ -20,6 +20,7 @@
 // telegram_lembretes ('0' = nao mandar lembretes).
 
 import { db } from '../../lib/db.js';
+import { desligarVisitante } from './visitante.js';
 
 // JEAN_TELEGRAM_API: so para teste local (um Telegram de mentira); em producao fica vazio.
 const apiTg = (env) => env.JEAN_TELEGRAM_API || 'https://api.telegram.org/';
@@ -169,6 +170,31 @@ async function comandoNome(env, chatId) {
   const botoes = [[{ text: '✅ Pode contar', callback_data: 'n:s' }, { text: '🔒 Não conte', callback_data: 'n:n' }]];
   if (cfg.motivo || cfg.liberado != null) botoes.push([{ text: '🗑️ Apagar a história e a decisão', callback_data: 'n:x' }]);
   return tg(env, 'sendMessage', { chat_id: chatId, text: '🔐 Por que me chamo Jean\n\n' + estado, reply_markup: { inline_keyboard: botoes } });
+}
+
+// ------------------------------------------------------------------ modo visitante (20/12)
+// Avisa o dono que outra pessoa esta falando com a Jean (visitante.js). Vai sempre, mesmo com
+// os lembretes no Telegram desligados: e seguranca.
+export async function avisoVisitante(env, usuarioId, motivo, trecho) {
+  if (!telegramConfigurado(env)) return false;
+  const chat = await ler(env, 'telegram_chat');
+  if (!chat || chat.usuario_id !== usuarioId) return false;
+  const texto = '👤 Parece que outra pessoa está falando comigo' + (trecho ? ':\n"' + String(trecho).slice(0, 300) + '"' : '.') +
+    (motivo ? '\n\nPor quê: ' + String(motivo).slice(0, 200) : '') +
+    '\n\nFiquei no modo visitante: não mostro nada privado, não mexo em nada e sugestões só valem se você aprovar aqui. Sai sozinho 30 min depois da última fala.';
+  await tg(env, 'sendMessage', { chat_id: chat.chat_id, text: texto, reply_markup: { inline_keyboard: [[{ text: '✅ Sou eu, pode sair', callback_data: 'v:x' }]] } });
+  return true;
+}
+// Cartao de uma sugestao feita no modo visitante: so o dono aprova, e por aqui.
+export async function propostaDoVisitante(env, usuarioId, acao) {
+  if (!telegramConfigurado(env)) return false;
+  const chat = await ler(env, 'telegram_chat');
+  if (!chat || chat.usuario_id !== usuarioId) return false;
+  await tg(env, 'sendMessage', {
+    chat_id: chat.chat_id, text: '👤 Sugestão de um visitante: ' + acao.resumo,
+    reply_markup: { inline_keyboard: [[{ text: '✅ Aprovar', callback_data: `a:${acao.id}:c` }, { text: 'Recusar', callback_data: `a:${acao.id}:r` }]] },
+  });
+  return true;
 }
 
 // Uma tela da Jean deu o aviso do lembrete: vai tambem para o Telegram do dono.
@@ -325,6 +351,11 @@ async function botao(env, cb, fala) {
   const u = chatId ? await donoDoChat(env, chatId) : null;
   const n = String(cb.data || '').match(/^n:([snx])$/);
   if (u && n) return botaoNome(env, cb, chatId, n[1]);
+  if (u && cb.data === 'v:x') {
+    await desligarVisitante(env);
+    await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Modo visitante desligado' });
+    return tg(env, 'editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: (cb.message.text || '') + '\n\n✅ Modo visitante desligado.' }).catch(() => {});
+  }
   const m = String(cb.data || '').match(/^a:(\d+):([cr])$/);
   if (!u || !m) return tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Não reconheci este botão.' });
   const decisao = m[2] === 'c' ? 'confirmar' : 'recusar';

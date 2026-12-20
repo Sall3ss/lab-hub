@@ -112,11 +112,18 @@
       (outras.length ? (fixadas.length ? '<h3>Recentes</h3>' : '') + outras.map(item).join('') : '');
   }
 
+  // 20/12: modo visitante (o servidor e quem trava; aqui so mostra)
+  function marcarVisitante(sim) {
+    $('visitante-chip').hidden = !sim;
+    document.body.classList.toggle('modo-visitante', sim);
+    if (sim) $('salvar-conversa').hidden = true;
+  }
   async function carregarLista() {
     try {
       var q = busca.value.trim();
       var r = await api('/conversas' + (q ? '?q=' + encodeURIComponent(q) : ''));
       estado.conversas = r.conversas;
+      marcarVisitante(!!r.visitante);
       desenharLista();
     } catch (e) {
       lista.innerHTML = '<p class="vazio-lateral">Não foi possível carregar as conversas. <button type="button" class="link" data-recarregar>Tentar de novo</button></p>';
@@ -431,6 +438,7 @@
             if (tempos && (tempos.ferramentas || []).some(function (n) { return /lembrete/.test(n); })) LembretesJean.atualizarMeus();
             if (ev.rapida === true || ev.rapida === false) carregarLista(); // rapida: sai (ou volta) da lista lateral
             if (estado.atual && ev.nao_salva !== undefined) estado.atual.nao_salva = !!ev.nao_salva;
+            if (ev.visitante !== undefined) marcarVisitante(!!ev.visitante);
           }
         }
       }
@@ -894,7 +902,7 @@
   }
   // ---- Salvar ou não a conversa por voz (20/12, pedido do dono)
   function perguntarSeSalva() {
-    var mostrar = !!(estado.atual && estado.atual.nao_salva && !conversaVoz.ativa && !estado.gerando);
+    var mostrar = !!(estado.atual && estado.atual.nao_salva && !conversaVoz.ativa && !estado.gerando && !document.body.classList.contains('modo-visitante'));
     $('salvar-conversa').hidden = !mostrar;
     if (mostrar) descer();
     return mostrar;
@@ -967,7 +975,9 @@
     c.dataset.id = a.id;
     c.innerHTML = '<div class="proposta-texto"><span class="proposta-rotulo">' +
       (a.estado === 'pendente' ? 'Proposta da Jean' : ROTULO_ESTADO[a.estado] || a.estado) + '</span><span></span></div>' +
-      (a.estado === 'pendente'
+      (a.estado === 'pendente' && a.so_telegram
+        ? '<p class="proposta-aviso">Sugestão de visitante: só o Matheus aprova, pelo Telegram.</p>'
+        : a.estado === 'pendente'
         ? '<div class="proposta-botoes"><button type="button" class="secundario" data-decidir="recusar">Recusar</button>' +
           '<button type="button" class="primario" data-decidir="confirmar">Confirmar</button></div>'
         : '') + '<p class="erro" data-erro hidden></p>';
@@ -1030,7 +1040,10 @@
     if (abaAtual === 'monitor') return carregarMonitor();
     if (!dadosPainel) corpoPainel.innerHTML = '<p class="vazio-lateral">Carregando...</p>';
     try { dadosPainel = await api('/painel'); desenharPainel(); }
-    catch (e) { corpoPainel.innerHTML = '<p class="vazio-lateral">Não foi possível carregar. <button type="button" class="link" data-recarregar-painel>Tentar de novo</button></p>'; }
+    catch (e) {
+      if (/^Modo visitante/.test(e.message || '')) { marcarVisitante(true); corpoPainel.innerHTML = '<p class="vazio-lateral">👤 ' + esc(e.message) + '</p>'; return; }
+      corpoPainel.innerHTML = '<p class="vazio-lateral">Não foi possível carregar. <button type="button" class="link" data-recarregar-painel>Tentar de novo</button></p>';
+    }
   }
 
   // Data no horario de Brasilia (o banco guarda em UTC: a noite, a data em texto adiantava um dia).

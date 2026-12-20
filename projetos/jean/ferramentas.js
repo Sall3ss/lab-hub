@@ -16,7 +16,8 @@ import { calcularQuando, quandoEmTexto, criarLembrete, listarLembretes, cancelar
 import { criarRotina, listarRotinas, excluirRotina, rotinaEmTexto } from './rotinas.js';
 import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, ErroCasa } from './casa.js';
 import { DECLARACOES as DECL_PROJETOS, CONSULTAS_PROJETOS, PROPOSTAS_PROJETOS, consultarProjeto, validarPropostaDeProjeto, executarPropostaDeProjeto, resumoDeProjeto } from './comandos.js';
-import { motivoDoNome } from './telegram.js';
+import { motivoDoNome, avisoVisitante, propostaDoVisitante } from './telegram.js';
+import { ligarVisitante, FERRAMENTAS_DO_VISITANTE } from './visitante.js';
 
 const FASES = ['beta', 'pronto', 'migrado'];
 const TIPOS_MEMORIA = ['fato', 'preferencia', 'decisao', 'regra'];
@@ -72,6 +73,9 @@ export function declaracoes({ emMissao } = {}) {
       parameters: { type: 'object', properties: {} } },
     ...(emMissao ? [] : [{ name: 'casa_comando', description: 'Comanda NA HORA um aparelho da casa (só luzes, fitas de LED, tomadas, interruptores e ventiladores): ligar, desligar, cor, brilho ou luz branca. Sem cartão: o dono pediu, e é desfazível. aparelho = o nome como o dono chama ("fita", "luz do quarto") ou "tudo" para todas as luzes.',
       parameters: { type: 'object', properties: { aparelho: txt('Nome do aparelho, ou "tudo"'), acao: { type: 'string', enum: ['ligar', 'desligar', 'cor', 'brilho', 'branco'] }, valor: txt('cor: vermelho, laranja, amarelo, verde, ciano, azul, roxo, rosa; brilho: 1 a 100; branco: quente, neutro ou frio') }, required: ['aparelho', 'acao'] } }]),
+    // 20/12: outra pessoa falando com a Jean (visitante.js). Missão não usa.
+    ...(emMissao ? [] : [{ name: 'modo_visitante', description: 'Liga o MODO VISITANTE quando a conversa indica que quem fala NÃO é o dono (Matheus/Sales): fala dele na terceira pessoa ("o Matheus", "seu criador", "seu dono"), se apresenta com outro nome, diz que está só testando/conhecendo, ou pede coisas que o dono já sabe. Com ele ligado você não usa nada privado e não muda nada; o dono é avisado no Telegram.',
+      parameters: { type: 'object', properties: { motivo: txt('Por que você acha que não é o dono (curto)'), trecho: txt('O que a pessoa disse que mostrou isso (curto)') }, required: ['motivo'] } }]),
     // 20/12: o motivo do nome Jean só com autorização do dono (telegram.js). Missão não usa.
     ...(emMissao ? [] : [{ name: 'motivo_do_nome', description: 'Use SEMPRE que perguntarem POR QUE você se chama Jean, de onde veio ou o que o nome significa/homenageia. Devolve se o dono liberou contar e a história dele. Se ainda não há decisão, pergunta ao dono pelo Telegram (você só conta depois que ele liberar).',
       parameters: { type: 'object', properties: {} } }]),
@@ -83,7 +87,7 @@ const CONSULTAS = new Set(['ler_ficha', 'listar_pendencias', 'buscar_conversas',
 // 19/12: a casa entra ("todo dia as 19h acende a fita"): comando desfazivel, que o dono pediu.
 export function declaracoesDeConsulta() { return declaracoes().filter((d) => CONSULTAS.has(d.name) || d.name === 'casa_comando'); }
 // Lembrete simples: o dono pediu e desfaz quando quiser, entao grava direto (17/12).
-const DIRETAS = new Set(['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina', 'casa_comando', 'motivo_do_nome']);
+const DIRETAS = new Set(['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina', 'casa_comando', 'motivo_do_nome', 'modo_visitante']);
 export const FERRAMENTAS_DE_LEMBRETE = ['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina'];
 export const PROPOSTAS = ['criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao', ...PROPOSTAS_PROJETOS];
 const corta = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + ' [...]' : s; };
@@ -95,18 +99,24 @@ const limpo = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
  *   acao      -> cartao para a tela, quando for uma proposta
  * missaoId: a proposta nasceu dentro de uma missao (a missao espera a decisao do dono).
  */
-export async function executar(env, u, conversaId, nome, args, missaoId = null) {
+export async function executar(env, u, conversaId, nome, args, missaoId = null, opcoes = {}) {
   args = args || {};
   try {
+    // 20/12: modo visitante - só o que está na lista; sugestão vira cartão que só o dono aprova
+    if (opcoes.visitante && !FERRAMENTAS_DO_VISITANTE.includes(nome)) return { resposta: { erro: 'modo visitante: quem está falando não é o dono, então isso não está liberado. Diga com gentileza que só o Matheus autoriza.' } };
     if (CONSULTAS.has(nome)) return { resposta: await consultar(env, u, nome, args) };
     if (DIRETAS.has(nome)) return { resposta: await direta(env, u, conversaId, nome, args) };
     const proposta = await validarProposta(env, u, nome, args);
     if (proposta.erro) return { resposta: { erro: proposta.erro } };
     const r = await db(env).run(
       "INSERT INTO jean_acoes (usuario_id, conversa_id, ferramenta, argumentos, estado, criada_em, missao_id) VALUES (?, ?, ?, ?, 'pendente', ?, ?)",
-      u.id, conversaId, nome, JSON.stringify({ ...proposta.args, _resumo: proposta.resumo }), new Date().toISOString(), missaoId,
+      u.id, conversaId, nome, JSON.stringify({ ...proposta.args, _resumo: proposta.resumo, ...(opcoes.visitante ? { _visitante: true } : {}) }), new Date().toISOString(), missaoId,
     );
-    const acao = { id: r.meta.last_row_id, ferramenta: nome, estado: 'pendente', resumo: proposta.resumo };
+    const acao = { id: r.meta.last_row_id, ferramenta: nome, estado: 'pendente', resumo: proposta.resumo, ...(opcoes.visitante ? { so_telegram: true } : {}) };
+    if (opcoes.visitante) {
+      const foi = await propostaDoVisitante(env, u.id, acao).catch(() => false);
+      return { resposta: { situacao: foi ? 'enviada_ao_dono_no_telegram' : 'guardada_para_o_dono_aprovar', acao_id: acao.id, resumo: proposta.resumo }, acao };
+    }
     return {
       resposta: { situacao: 'aguardando_confirmacao_do_dono', acao_id: acao.id, resumo: proposta.resumo },
       acao,
@@ -118,6 +128,11 @@ export async function executar(env, u, conversaId, nome, args, missaoId = null) 
 }
 
 async function direta(env, u, conversaId, nome, a) {
+  if (nome === 'modo_visitante') {
+    const novo = await ligarVisitante(env, a.motivo, a.trecho);
+    if (novo) await avisoVisitante(env, u.id, limpo(a.motivo, 200), limpo(a.trecho, 300)).catch(() => {});
+    return { modo_visitante: 'ligado', aviso: 'a partir de agora: nada privado, nada alterado; sugestões só com aprovação do dono pelo Telegram' };
+  }
   if (nome === 'motivo_do_nome') {
     try { return await motivoDoNome(env, u); }
     catch (e) { return { liberado: false, erro: 'não consegui perguntar ao dono agora (' + ((e && e.message) || 'erro') + ')' }; }
@@ -284,6 +299,8 @@ export async function decidirAcao(env, u, ip, acaoId, decisao) {
   const a = await db(env).first('SELECT * FROM jean_acoes WHERE id = ? AND usuario_id = ?', acaoId, u.id);
   if (!a) return { status: 404, corpo: { erro: 'ação não encontrada' } };
   if (a.estado !== 'pendente') return { status: 409, corpo: { erro: 'essa ação já foi decidida', acao: publica(a) } };
+  // 20/12: sugestão feita no modo visitante só o dono decide, e pelo Telegram
+  if (ip !== 'telegram' && /"_visitante":true/.test(a.argumentos || '')) return { status: 403, corpo: { erro: 'Sugestão de visitante: só o Matheus aprova, pelo Telegram.' } };
   const agora = new Date().toISOString();
 
   if (decisao === 'recusar') {
@@ -342,7 +359,7 @@ export function publica(a) {
   try { args = JSON.parse(a.argumentos); } catch { /* nada */ }
   let resultado = null;
   try { resultado = a.resultado ? JSON.parse(a.resultado) : null; } catch { /* nada */ }
-  return { id: a.id, ferramenta: a.ferramenta, estado: a.estado, resumo: args._resumo || resumoDe(a.ferramenta, args), missao_id: a.missao_id || (resultado && resultado.missao_id) || null };
+  return { id: a.id, ferramenta: a.ferramenta, estado: a.estado, resumo: args._resumo || resumoDe(a.ferramenta, args), missao_id: a.missao_id || (resultado && resultado.missao_id) || null, so_telegram: !!args._visitante };
 }
 
 function resumoDe(nome, args) {
