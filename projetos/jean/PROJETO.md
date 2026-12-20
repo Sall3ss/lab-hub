@@ -759,6 +759,14 @@ Telegram → palavra de chamada "Jean" no tablet.
   Android: o "Windows" do diagnóstico é o Chrome em "Site para computador". Localmente a
   versão aparece como "?" (o versao.json só é gerado no deploy).
 
+- **19/12: diagnóstico real do tablet (versão f179ad1).** Galaxy Tab A 7.0 (SM-T285M, 2016),
+  Android 5.1.1, Chrome 95, 1 GB, tela 962x601. Ouvido local funciona (10 frases, 6 respostas,
+  ouviu "tim" ao chamar Jean). A chamada foi enviada (8 s, pico 0,058, ganho 15,4x) mas só
+  256 ms de voz acima do limiar depois do nome, e o Gemini devolveu texto vazio. Um segundo
+  reconhecedor (testes) não responde em 25 s neste aparelho: 1 GB não comporta dois.
+  Próximo: o dono ouvir "Ouça o que foi enviado" (voz clara, baixa ou picotada?) e testar
+  falando a ~30 cm. Se a voz vier picotada/ininteligível, é limite do aparelho.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer
