@@ -1550,7 +1550,7 @@
   }
   function desenharAgendaDeFato() {
     var st = LembretesJean.estado(), erroAg = LembretesJean.erro();
-    var topo = secaoEscuta() + secaoLembretes() + secaoRotinas() + secaoTelegram() + secaoCasa();
+    var topo = secaoPainel() + secaoEscuta() + secaoLembretes() + secaoRotinas() + secaoTelegram() + secaoCasa();
     if (!tg.dados && !tg.carregando && !tg.erro) carregarTelegram();
     if (!casa.dados && !casa.carregando && !casa.erro) carregarCasa();
     if (!st) { corpoPainel.innerHTML = topo + (erroAg ? '<p class="erro">' + esc(erroAg) + '</p>' : '<p class="vazio-lateral">Carregando a agenda...</p>'); return; }
@@ -1561,7 +1561,7 @@
     }
     if (!st.conectada || st.precisa_reconectar) {
       corpoPainel.innerHTML = topo + (st.precisa_reconectar ? '<p class="erro">O Google encerrou o acesso da Jean à agenda. Conecte de novo.</p>' : '') +
-        '<p class="painel-dica">A Jean lê a sua Agenda Google (só leitura: ela não cria nem apaga eventos) e avisa por voz nos horários das notificações de cada compromisso, enquanto esta página estiver aberta.</p>' +
+        '<p class="painel-dica">A Jean lê a sua Agenda Google, marca compromissos quando você pede (sempre com cartão para confirmar) e avisa por voz nos horários das notificações de cada compromisso, enquanto esta página estiver aberta.</p>' +
         '<a class="primario botao-link" href="' + API + '/agenda/conectar">' + (st.precisa_reconectar ? 'Reconectar' : 'Conectar') + ' minha Agenda Google</a>';
       return;
     }
@@ -1582,6 +1582,7 @@
     corpoPainel.innerHTML = topo +
       '<section class="projeto"><div class="projeto-topo"><h3>Agenda Google</h3><span class="fase">Conectada</span></div>' +
       '<p class="projeto-proximo">' + esc(st.email || 'conta Google') + '</p>' +
+      (st.pode_marcar ? '' : '<p class="painel-dica"><b>Novo:</b> a Jean também pode marcar compromissos (com cartão de confirmação). Para liberar, conecte de novo uma vez: <a class="link" href="' + API + '/agenda/conectar">Conectar de novo</a></p>') +
       '<p class="painel-dica">Os avisos acontecem enquanto esta página estiver aberta, nos horários das notificações de cada evento no Google. Evento sem notificação é avisado na hora.</p>' +
       '<div class="proposta-botoes" style="justify-content:flex-start">' +
       '<button type="button" class="mini" id="ag-atualizar">Atualizar</button>' +
@@ -1755,6 +1756,30 @@
     if (!painel.hidden && abaAtual === 'agenda' && JSON.stringify([casa.dados, casa.erro]) !== antes) desenharAgenda();
   }
   var TIPO_CASA = { luz: 'Luz', fita: 'Fita de LED', tomada: 'Tomada', interruptor: 'Interruptor', ventilador: 'Ventilador', outro: 'Só leitura' };
+  // ---- Modo painel (20/12, pedido do dono): este aparelho é o tablet do setup (quadro.js)
+  function secaoPainel() {
+    if (embutido) return '';
+    var q = QuadroJean.situacao();
+    var h = '<section class="projeto" id="sec-painel"><div class="projeto-topo"><h3>Modo painel</h3><span class="fase">' + (q.painel ? 'Ligado neste aparelho' : 'Desligado') + '</span></div>' +
+      '<label class="chave"><input type="checkbox" id="painel-ligado"' + (q.painel ? ' checked' : '') + '> <span>Este aparelho é o painel do setup (tablet)</span></label>' +
+      '<p class="ag-detalhe">Ligado, a tela não apaga com a Jean aberta e, depois de 2 min parada, mostra o quadro: hora, clima de Caraguatatuba, agenda, lembretes e Cortex. Um toque ou "Jean" volta. Deixe desligado no PC.</p>';
+    if (q.painel) {
+      h += '<p class="ag-detalhe">Tela sempre ligada: ' + (q.tela_ligada ? 'sim' : q.pode_manter ? 'ainda não (toque na tela uma vez)' : 'este navegador não deixa (ajuste o tempo de tela nas configurações do tablet)') + '.</p>';
+      h += q.instalada ? '<p class="ag-detalhe">Instalada na tela inicial: sim.</p>'
+        : q.pode_instalar ? '<button type="button" class="mini" data-painel-instalar>Instalar na tela inicial</button> '
+        : '<p class="ag-detalhe">Para abrir em tela cheia: menu ⋮ do Chrome › "Adicionar à tela inicial" (ou "Instalar app") e abra a Jean pelo ícone.</p>';
+      h += '<button type="button" class="mini" data-painel-ver>Ver o quadro agora</button>';
+    }
+    return h + '</section>';
+  }
+  corpoPainel.addEventListener('change', function (ev) {
+    if (ev.target.id === 'painel-ligado') { QuadroJean.ligarPainel(ev.target.checked); desenharAgenda(); }
+  });
+  corpoPainel.addEventListener('click', function (ev) {
+    if (ev.target.closest('[data-painel-instalar]')) QuadroJean.instalar().then(function () { desenharAgenda(); });
+    if (ev.target.closest('[data-painel-ver]')) { abrirPainel(false); QuadroJean.mostrar(); }
+  });
+
   function secaoCasa() {
     if (embutido) return '';
     var d = casa.dados, topo = function (fase) { return '<section class="projeto" id="sec-casa"><div class="projeto-topo"><h3>Casa</h3><span class="fase">' + fase + '</span></div>'; };
@@ -2003,6 +2028,16 @@
   }
 
   if (!embutido) {
+    // 20/12: quadro do tablet parado (quadro.js). "Ocupado" = algo acontecendo na tela.
+    QuadroJean.iniciar({
+      api: api,
+      escuta: function () { return EscutaJean.situacao(); },
+      ocupado: function () {
+        return chamadaEmCurso || !!estado.gerando || VozJean.falando() || conversaVoz.ativa || !!gravacao || !!ditado ||
+          EscutaJean.situacao().estado === 'chamada' || !!document.querySelector('#lembretes > *');
+      },
+    });
+    QuadroJean.aoMudar(function () { if (!painel.hidden && abaAtual === 'agenda' && $('sec-painel')) desenharAgenda(); });
     EscutaJean.aoMudar(desenharPilulaEscuta);
     EscutaJean.aoMudar(function (x) { if (x.estado === 'chamada') bipe(); });
     EscutaJean.iniciar({

@@ -648,3 +648,24 @@ body.compacto .so-pc { display: none; }
 .visitante-chip { font: 600 .75rem/1 var(--fonte-mono); letter-spacing: .04em; padding: .4rem .6rem; border-radius: 999px; color: var(--dourado); border: 1px solid rgb(255 181 71 / .5); background: rgb(255 181 71 / .08); white-space: nowrap; }
 .visitante-chip[hidden] { display: none; }
 .proposta-aviso { margin: .5rem 0 0; font-size: .85rem; color: var(--dourado); }
+
+/* 20/12 (dono): quadro do tablet parado (quadro.js). Fundo bem escuro (tela ligada o dia
+   todo), letras grandes para ler de longe, tudo cabe em 962x601 sem rolar. */
+.quadro { position: fixed; inset: 0; z-index: 60; background: #020304; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.quadro[hidden] { display: none; }
+.quadro-miolo { width: min(100% - 2rem, 60rem); text-align: center; color: #cfdde3; transition: transform 1s ease; }
+.quadro-hora { font: 600 clamp(4rem, 19vh, 9rem)/1 var(--fonte-titulo); letter-spacing: .02em; color: #e9f6f8; text-shadow: 0 0 24px rgb(0 240 255 / .18); }
+.quadro-data { font-size: clamp(1rem, 3.6vh, 1.5rem); color: var(--suave); margin: .3rem 0 1rem; }
+.quadro-clima { display: inline-flex; align-items: center; gap: .8rem; text-align: left; margin-bottom: 1.2rem; }
+.quadro-clima b { font: 600 clamp(2rem, 8vh, 3.4rem)/1 var(--fonte-titulo); color: var(--dourado); }
+.quadro-clima small { color: var(--suave); }
+.quadro-icone { font-size: clamp(2rem, 8vh, 3.2rem); }
+.quadro-colunas { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .8rem; text-align: left; }
+.quadro-colunas section { border: 1px solid rgb(0 240 255 / .14); border-radius: 1rem; padding: .7rem .9rem; background: rgb(255 255 255 / .02); }
+.quadro-colunas h3 { margin: 0 0 .4rem; font: 600 .75rem/1 var(--fonte-mono); letter-spacing: .12em; text-transform: uppercase; color: rgb(0 240 255 / .7); }
+.quadro-colunas p { margin: .25rem 0; font-size: clamp(.85rem, 2.6vh, 1rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quadro-colunas b { color: #fff; margin-right: .3rem; }
+.quadro-vazio { color: rgb(207 221 227 / .45); }
+.quadro-alerta { color: var(--dourado); }
+.quadro-rodape { margin-top: 1rem; font: .75rem var(--fonte-mono); letter-spacing: .08em; color: rgb(207 221 227 / .35); }
+@media (max-height: 620px) { .quadro-data { margin-bottom: .5rem; } .quadro-clima { margin-bottom: .6rem; } .quadro-rodape { margin-top: .5rem; } }

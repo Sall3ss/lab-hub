@@ -859,6 +859,30 @@ Telegram → palavra de chamada "Jean" no tablet.
   - Limite conhecido: quem decide que é visitante é a Jean, pela conversa. Uma pessoa que fale
     exatamente como o dono passa; aí valem os cartões de confirmação de sempre.
 
+- **20/12: tablet como painel, "bom dia", Agenda que marca e projetos fora da Jean** (pedidos do dono).
+  - **Modo painel** (`public/projetos/jean/quadro.js`, por aparelho: Pulso › Agenda › Modo
+    painel; desligado no PC): tela sempre ligada (Wake Lock) e, parada 2 min, o quadro com
+    hora, clima, agenda, lembretes e Cortex (toque, chamada ou aviso tira da frente; a imagem
+    se move um pouco a cada minuto). Instalável na tela inicial (manifest + `sw.js` que NÃO
+    guarda cache: versão nova continua chegando sozinha). Rota `GET /quadro` (`projetos/jean/quadro.js`);
+    no modo visitante só hora e clima. Cortex guardado 10 min e clima 30 min em `jean_config`
+    (limite diário de leituras do D1).
+  - **"Bom dia"** (não é automático, decisão do dono: ele dá bom dia quando está no setup):
+    ferramenta `resumo_do_dia` - clima de Caraguatatuba (Open-Meteo, grátis e sem chave),
+    compromissos de hoje, lembretes das próximas 24 h, Cortex e tarefas abertas. Só o primeiro
+    bom dia do dia ganha o resumo completo; boa tarde/noite sem resumo. Também responde "vai chover?".
+  - **Agenda que marca**: permissão nova `calendar.events` (só eventos) e `criar_evento` como
+    cartão (data, horário de Brasília, dia inteiro, passa da meia-noite, local). Não muda nem
+    apaga eventos. **Falta o dono conectar a Agenda de novo uma vez** (Pulso › Agenda mostra o
+    aviso "Conectar de novo"); até lá ela continua lendo e explica que falta a permissão.
+    Testado com o Google simulado (6 casos + 3 confirmações).
+  - **Projeto fora da Jean**: `"jean": false` no `projetos.json` (o dono decide). A Jean não
+    lê a ficha, não vê o estado (o item do projeto sai do ESTADO do hub no contexto) e não
+    comanda. Nova Era Barbershop marcado (site para clientes; já não carregava o botão "J").
+    `novo-projeto.mjs --sem-jean` cria projeto já fora e sem o botão.
+  - Item 7 (palavra de ativação dedicada) adiado pelo dono: testar mais a escuta atual antes.
+  - Item 4 (segundo fator no login) adiado pelo dono.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

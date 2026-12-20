@@ -18,7 +18,11 @@ import { db } from '../../lib/db.js';
 import { auditar } from '../../lib/audit.js';
 
 const ESCOPO_AGENDA = 'https://www.googleapis.com/auth/calendar.readonly';
-const ESCOPOS = ['openid', 'email', ESCOPO_AGENDA].join(' ');
+// 20/12 (dono): a Jean também MARCA eventos (sempre com cartão de confirmação). Só eventos:
+// não mexe nas agendas, nas configurações nem em quem tem acesso. Quem conectou antes disso
+// continua lendo; para marcar, conecta de novo uma vez.
+const ESCOPO_EVENTOS = 'https://www.googleapis.com/auth/calendar.events';
+const ESCOPOS = ['openid', 'email', ESCOPO_AGENDA, ESCOPO_EVENTOS].join(' ');
 const AUTORIZAR = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN = 'https://oauth2.googleapis.com/token';
 const REVOGAR = 'https://oauth2.googleapis.com/revoke';
@@ -128,8 +132,9 @@ export async function voltaDoGoogle(env, request, u, ip) {
 
 export async function estadoDaAgenda(env, u) {
   if (!agendaConfigurada(env)) return { configurada: false, conectada: false };
-  const l = await db(env).first('SELECT email, precisa_reconectar, conectada_em FROM jean_google WHERE usuario_id = ?', u.id);
-  return { configurada: true, conectada: !!l, email: l?.email || null, precisa_reconectar: !!l?.precisa_reconectar, conectada_em: l?.conectada_em || null };
+  const l = await db(env).first('SELECT email, precisa_reconectar, conectada_em, escopos FROM jean_google WHERE usuario_id = ?', u.id);
+  return { configurada: true, conectada: !!l, email: l?.email || null, precisa_reconectar: !!l?.precisa_reconectar, conectada_em: l?.conectada_em || null,
+    pode_marcar: !!l && String(l.escopos || '').split(' ').includes(ESCOPO_EVENTOS) };
 }
 
 export async function desconectar(env, u, ip) {
@@ -175,16 +180,23 @@ async function marcarReconectar(env, u) {
   await db(env).run('UPDATE jean_google SET precisa_reconectar = 1, acesso_cifrado = NULL WHERE usuario_id = ?', u.id);
 }
 
-async function google(env, u, caminho) {
+async function google(env, u, caminho, opcoes = {}) {
   let token = await tokenDeAcesso(env, u);
   for (let tentativa = 0; tentativa < 2; tentativa++) {
-    const r = await fetch(CAL + caminho, { headers: { authorization: 'Bearer ' + token } });
+    const r = await fetch(CAL + caminho, {
+      method: opcoes.metodo || 'GET',
+      headers: { authorization: 'Bearer ' + token, ...(opcoes.corpo ? { 'content-type': 'application/json' } : {}) },
+      body: opcoes.corpo ? JSON.stringify(opcoes.corpo) : undefined,
+    });
     if (r.status === 401 && tentativa === 0) { token = await tokenDeAcesso(env, u, true); continue; }
     const d = await r.json().catch(() => ({}));
     if (r.ok) return d;
     const motivo = d?.error?.errors?.[0]?.reason || d?.error?.status || '';
     if (r.status === 403 && /accessNotConfigured|SERVICE_DISABLED/i.test(motivo + ' ' + (d?.error?.message || ''))) {
       throw new ErroAgenda('A Google Calendar API não está ativada no projeto do Google Cloud. Ative e tente de novo.', 'api-desligada', 502);
+    }
+    if (r.status === 403 && /insufficient|PERMISSION/i.test(motivo + ' ' + (d?.error?.message || ''))) {
+      throw new ErroAgenda('A Jean ainda não tem permissão para marcar na agenda. Conecte a Agenda Google de novo em Pulso › Agenda.', 'sem-permissao', 409);
     }
     if (r.status === 429 || /rateLimit/i.test(motivo)) throw new ErroAgenda('O Google pediu para esperar um pouco (limite). Tento de novo em instantes.', 'limite', 429);
     console.error('[jean/agenda] google', r.status, motivo);
@@ -242,6 +254,32 @@ function normalizar(e, cal) {
 }
 
 // Versao curta para a Jean (ferramenta ver_agenda), com horario de Brasilia por extenso.
+// ------------------------------------------------------------------ marcar (20/12)
+/** Pode marcar? (conectada com a permissão de eventos) */
+export async function podeMarcar(env, u) {
+  if (!agendaConfigurada(env)) return false;
+  const l = await db(env).first('SELECT escopos, precisa_reconectar FROM jean_google WHERE usuario_id = ?', u.id);
+  return !!l && !l.precisa_reconectar && String(l.escopos || '').split(' ').includes(ESCOPO_EVENTOS);
+}
+
+/**
+ * Cria um evento na agenda principal. Horário de Brasília. ev: { titulo, data (AAAA-MM-DD),
+ * inicio (HH:MM, vazio = dia inteiro), fim (HH:MM), local, descricao }.
+ * Os avisos seguem o padrão da agenda do dono no Google.
+ */
+export async function criarEvento(env, u, ev) {
+  const corpo = { summary: ev.titulo, ...(ev.local ? { location: ev.local } : {}), ...(ev.descricao ? { description: ev.descricao } : {}) };
+  if (!ev.inicio) {
+    const dia = new Date(ev.data + 'T12:00:00Z'); dia.setUTCDate(dia.getUTCDate() + 1);
+    corpo.start = { date: ev.data }; corpo.end = { date: dia.toISOString().slice(0, 10) };
+  } else {
+    corpo.start = { dateTime: `${ev.data}T${ev.inicio}:00`, timeZone: 'America/Sao_Paulo' };
+    corpo.end = { dateTime: `${ev.fimData || ev.data}T${ev.fim}:00`, timeZone: 'America/Sao_Paulo' };
+  }
+  const d = await google(env, u, '/calendars/primary/events?fields=' + encodeURIComponent('id,htmlLink,summary,start,end'), { metodo: 'POST', corpo });
+  return { evento_id: d.id, link: d.htmlLink || null };
+}
+
 export async function agendaParaJean(env, u, dias) {
   if (!agendaConfigurada(env)) return { erro: 'A agenda Google ainda não foi configurada (falta o dono criar o acesso no Google Cloud).' };
   try {

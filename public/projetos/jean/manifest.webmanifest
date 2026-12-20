@@ -1,0 +1,14 @@
+{
+  "name": "Jean",
+  "short_name": "Jean",
+  "description": "A assistente do Lab Hub.",
+  "start_url": "/projetos/jean/",
+  "scope": "/projetos/jean/",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#06090c",
+  "theme_color": "#06090c",
+  "icons": [
+    { "src": "/projetos/jean/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" }
+  ]
+}

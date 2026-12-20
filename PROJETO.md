@@ -67,3 +67,7 @@ projeto. Desde 19/12 ela também **comanda** projetos (decisão do dono), mas s�
 fechada em `projetos/jean/comandos.js` que chama as ROTAS do próprio projeto (as mesmas da
 tela, com as validações e a auditoria dele), nunca as tabelas; o que muda algo passa pelo
 cartão de confirmação. Detalhes na ficha dela.
+
+Projeto que o dono quer longe da Jean leva `"jean": false` no `projetos.json` (20/12; ex.: o
+site da Nova Era, feito para clientes): ela não lê a ficha nem comanda, e a tela não carrega o
+botão "J". Projeto novo assim: `node scripts/novo-projeto.mjs <slug> --sem-jean ...`.

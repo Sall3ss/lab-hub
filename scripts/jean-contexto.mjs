@@ -17,9 +17,28 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
-const lista = JSON.parse(readFileSync(join(RAIZ, 'public', 'projetos', 'projetos.json'), 'utf8'));
+const todos = JSON.parse(readFileSync(join(RAIZ, 'public', 'projetos', 'projetos.json'), 'utf8'));
+// 20/12 (dono): projeto com "jean": false no projetos.json fica FORA da Jean (ex.: o site da
+// Nova Era, que é para clientes): ela não lê a ficha, não vê o estado nem comanda.
+const lista = todos.filter((p) => p.jean !== false);
+const deFora = todos.filter((p) => p.jean === false);
 
-const ler = (...p) => { const f = join(RAIZ, ...p); return existsSync(f) ? readFileSync(f, 'utf8') : ''; };
+const lerBruto = (...p) => { const f = join(RAIZ, ...p); return existsSync(f) ? readFileSync(f, 'utf8') : ''; };
+// O ESTADO.md do hub cita todos os projetos: o item numerado de um projeto de fora é tirado.
+function semProjetosDeFora(md) {
+  if (!deFora.length) return md;
+  const linhas = md.split('\n'), saida = [];
+  let pulando = false;
+  for (const l of linhas) {
+    if (/^\d+\.\s/.test(l) || /^##\s/.test(l)) pulando = deFora.some((p) => l.includes(p.titulo) || l.includes(p.slug));
+    if (!pulando) saida.push(l);
+  }
+  // e as menções soltas (ex.: "Hub: projeto novo Nova Era Barbershop" no cabeçalho)
+  let t = saida.join('\n');
+  for (const p of deFora) t = t.split(p.titulo).join('(projeto fora da Jean)');
+  return t;
+}
+const ler = (...p) => (p.length === 1 && p[0] === 'ESTADO.md' ? semProjetosDeFora(lerBruto(...p)) : lerBruto(...p));
 
 // Trecho de uma secao "## Nome" ate a proxima "## ".
 function secao(md, nome) {

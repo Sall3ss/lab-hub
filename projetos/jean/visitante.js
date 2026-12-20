@@ -64,6 +64,7 @@ export function rotaLiberadaParaVisitante(rota, id, sub, metodo) {
   if (rota === 'lembretes' && metodo === 'GET' && !id) return true;
   if (rota === 'lembretes' && id && sub === 'avisar' && metodo === 'POST') return true;
   if (rota === 'agenda' && metodo === 'GET') return true;
+  if (rota === 'quadro' && metodo === 'GET') return true; // a própria rota corta para hora e clima
   return false;
 }
 

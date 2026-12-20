@@ -26,9 +26,12 @@ function sair(msg) { console.error('ERRO: ' + msg); process.exit(1); }
 const args = process.argv.slice(2);
 const slug = args[0];
 const opc = {};
-for (let i = 1; i < args.length; i += 2) {
-  if (!args[i].startsWith('--')) sair('argumento inesperado: ' + args[i]);
-  opc[args[i].slice(2)] = args[i + 1] ?? '';
+// --sem-jean (20/12): projeto que o dono deixa fora da Jean (ex.: site para clientes)
+const semJean = args.includes('--sem-jean');
+const resto = args.filter((a, i) => i > 0 && a !== '--sem-jean');
+for (let i = 0; i < resto.length; i += 2) {
+  if (!resto[i].startsWith('--')) sair('argumento inesperado: ' + resto[i]);
+  opc[resto[i].slice(2)] = resto[i + 1] ?? '';
 }
 
 if (!slug) sair('uso: node scripts/novo-projeto.mjs <slug> --titulo "..." --ideia "..." --objetivo "..."');
@@ -60,6 +63,10 @@ function copiar(origem, destino) {
   }
 }
 copiar(join(MODELO, 'tela'), pastaTela);
+if (semJean) {
+  const f = join(pastaTela, 'index.html');
+  writeFileSync(f, readFileSync(f, 'utf8').replace(/\s*<!-- A Jean[\s\S]*?<script src="\/jean-painel\.js" defer><\/script>/, ''));
+}
 copiar(join(MODELO, 'servidor'), pastaServ);
 
 lista.push({
@@ -69,6 +76,7 @@ lista.push({
   objetivo: opc.objetivo || '',
   fase: 'beta',
   criado_em: hoje.toISOString().slice(0, 10),
+  ...(semJean ? { jean: false } : {}),
 });
 writeFileSync(LISTA, JSON.stringify(lista, null, 2) + '\n');
 

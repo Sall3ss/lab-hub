@@ -64,6 +64,7 @@ import { somarUso, registrarEvento } from './missoes.js';
 import { criarMissao, listarMissoes, avancarDoUsuario, cancelarMissao, retomarMissao, excluirMissao, missoesParaContexto } from './missoes.js';
 import { calcularQuando, criarLembrete, listarLembretes, cancelarLembrete, pegarParaAvisar, entenderPedidoDeLembrete, quandoEmTexto } from './lembretes.js';
 import * as Telegram from './telegram.js';
+import { dadosDoQuadro } from './quadro.js';
 import { visitanteAtivo, renovarVisitante, rotaLiberadaParaVisitante, FERRAMENTAS_DO_VISITANTE, INSTRUCAO_VISITANTE } from './visitante.js';
 import { rotaDespertador } from './despertador.js';
 import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, entenderPedidoDeCasa, acharAparelhos, ErroCasa } from './casa.js';
@@ -180,6 +181,8 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
     return json(r.corpo, r.status);
   }
 
+  // 20/12: o quadro do tablet parado (quadro.js); com o modo visitante, só hora e clima
+  if (rota === 'quadro' && metodo === 'GET') return json(await dadosDoQuadro(env, u, { visitante: !!(await visitanteAtivo(env)) }));
   if (rota === 'painel' && metodo === 'GET') return json(await dadosDoPainel(env, u.id));
 
   if (rota === 'monitor' && !id && metodo === 'GET') return json(await dadosDoMonitor(env, u));

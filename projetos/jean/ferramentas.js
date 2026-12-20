@@ -10,12 +10,13 @@
 import { db } from '../../lib/db.js';
 import { auditar } from '../../lib/audit.js';
 import { projetoPorSlug, todosOsProjetos, dadosDoPainel } from './contexto.js';
-import { agendaParaJean } from './agenda.js';
+import { agendaParaJean, podeMarcar, criarEvento, ErroAgenda } from './agenda.js';
 import { criarMissao, aoDecidirAcaoDaMissao } from './missoes.js';
 import { calcularQuando, quandoEmTexto, criarLembrete, listarLembretes, cancelarLembrete } from './lembretes.js';
 import { criarRotina, listarRotinas, excluirRotina, rotinaEmTexto } from './rotinas.js';
 import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, ErroCasa } from './casa.js';
 import { DECLARACOES as DECL_PROJETOS, CONSULTAS_PROJETOS, PROPOSTAS_PROJETOS, consultarProjeto, validarPropostaDeProjeto, executarPropostaDeProjeto, resumoDeProjeto } from './comandos.js';
+import { resumoDoDia } from './quadro.js';
 import { motivoDoNome, avisoVisitante, propostaDoVisitante } from './telegram.js';
 import { ligarVisitante, FERRAMENTAS_DO_VISITANTE } from './visitante.js';
 
@@ -73,6 +74,19 @@ export function declaracoes({ emMissao } = {}) {
       parameters: { type: 'object', properties: {} } },
     ...(emMissao ? [] : [{ name: 'casa_comando', description: 'Comanda NA HORA um aparelho da casa (só luzes, fitas de LED, tomadas, interruptores e ventiladores): ligar, desligar, cor, brilho ou luz branca. Sem cartão: o dono pediu, e é desfazível. aparelho = o nome como o dono chama ("fita", "luz do quarto") ou "tudo" para todas as luzes.',
       parameters: { type: 'object', properties: { aparelho: txt('Nome do aparelho, ou "tudo"'), acao: { type: 'string', enum: ['ligar', 'desligar', 'cor', 'brilho', 'branco'] }, valor: txt('cor: vermelho, laranja, amarelo, verde, ciano, azul, roxo, rosa; brilho: 1 a 100; branco: quente, neutro ou frio') }, required: ['aparelho', 'acao'] } }]),
+    // 20/12: "bom dia" no setup (quadro.js)
+    { name: 'resumo_do_dia', description: 'Junta o resumo do dia do dono: clima de Caraguatatuba (onde ele mora), compromissos de hoje, lembretes das próximas 24 h, como está o Cortex e tarefas abertas. Use quando o DONO der bom dia (chegou no setup e quer ouvir o dia) ou pedir "como está o meu dia?". Também serve para "vai chover?", "como está o tempo?".',
+      parameters: { type: 'object', properties: {} } },
+    // 20/12: marcar na Agenda Google (cartão; agenda.js)
+    { name: 'criar_evento', description: 'PROPÕE marcar um compromisso na Agenda Google do dono (vira cartão; só é criado quando ele confirmar). Use para "marca dentista sexta às 15h", "põe na agenda reunião amanhã das 9 às 10". Calcule a data a partir de hoje. Sem horário = dia inteiro. Lembrete de avisar ("me lembre às 11h") NÃO é evento: é criar_lembrete.',
+      parameters: { type: 'object', properties: {
+        titulo: txt('O que é (curto, como o dono falaria: "Dentista", "Reunião com o João")'),
+        data: txt('Dia, AAAA-MM-DD'),
+        inicio: txt('Hora de início HH:MM (24 h, Brasília). Omitir = dia inteiro'),
+        fim: txt('Hora do fim HH:MM. Omitir = 1 hora depois do início'),
+        local: txt('Local, se o dono disse'),
+        descricao: txt('Detalhe, se houver'),
+      }, required: ['titulo', 'data'] } },
     // 20/12: outra pessoa falando com a Jean (visitante.js). Missão não usa.
     ...(emMissao ? [] : [{ name: 'modo_visitante', description: 'Liga o MODO VISITANTE quando a conversa indica que quem fala NÃO é o dono (Matheus/Sales): fala dele na terceira pessoa ("o Matheus", "seu criador", "seu dono"), se apresenta com outro nome, diz que está só testando/conhecendo, ou pede coisas que o dono já sabe. Com ele ligado você não usa nada privado e não muda nada; o dono é avisado no Telegram.',
       parameters: { type: 'object', properties: { motivo: txt('Por que você acha que não é o dono (curto)'), trecho: txt('O que a pessoa disse que mostrou isso (curto)') }, required: ['motivo'] } }]),
@@ -82,14 +96,14 @@ export function declaracoes({ emMissao } = {}) {
   ];
 }
 
-const CONSULTAS = new Set(['ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes', 'listar_rotinas', 'casa_aparelhos', ...CONSULTAS_PROJETOS]);
+const CONSULTAS = new Set(['resumo_do_dia', 'ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes', 'listar_rotinas', 'casa_aparelhos', ...CONSULTAS_PROJETOS]);
 // Rotina do tipo "pedido" roda sozinha: so consulta, nunca grava nem propoe (18/12).
 // 19/12: a casa entra ("todo dia as 19h acende a fita"): comando desfazivel, que o dono pediu.
 export function declaracoesDeConsulta() { return declaracoes().filter((d) => CONSULTAS.has(d.name) || d.name === 'casa_comando'); }
 // Lembrete simples: o dono pediu e desfaz quando quiser, entao grava direto (17/12).
 const DIRETAS = new Set(['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina', 'casa_comando', 'motivo_do_nome', 'modo_visitante']);
 export const FERRAMENTAS_DE_LEMBRETE = ['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina'];
-export const PROPOSTAS = ['criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao', ...PROPOSTAS_PROJETOS];
+export const PROPOSTAS = ['criar_evento', 'criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao', ...PROPOSTAS_PROJETOS];
 const corta = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + ' [...]' : s; };
 const limpo = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 
@@ -210,6 +224,7 @@ async function consultar(env, u, nome, args) {
     }
     return { projeto: p.slug, parte: 'completa', ficha: corta(p.ficha, 12000), cortada: p.ficha.length > 12000 };
   }
+  if (nome === 'resumo_do_dia') return await resumoDoDia(env, u);
   if (nome === 'ver_agenda') return await agendaParaJean(env, u, Math.min(Math.max(Number(args.dias) || 1, 1), 14));
   if (nome === 'listar_pendencias') {
     const { projetos } = await dadosDoPainel(env, u.id);
@@ -246,8 +261,27 @@ async function consultar(env, u, nome, args) {
 
 function nomeDo(slug) { const p = projetoPorSlug(slug); return p ? p.titulo : slug; }
 
+const DIAS_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 async function validarProposta(env, u, nome, a) {
   if (PROPOSTAS_PROJETOS.includes(nome)) return await validarPropostaDeProjeto(env, u, nome, a);
+  if (nome === 'criar_evento') {
+    if (!(await podeMarcar(env, u))) return { erro: 'a Jean ainda não tem permissão para marcar na agenda: o dono precisa conectar a Agenda Google de novo em Pulso › Agenda (uma vez)' };
+    const titulo = limpo(a.titulo, 200), data = limpo(a.data, 10), inicio = limpo(a.inicio, 5);
+    if (!titulo) return { erro: 'evento sem título' };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || isNaN(new Date(data + 'T12:00:00Z'))) return { erro: 'data inválida (use AAAA-MM-DD)' };
+    const hhmm = (s) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+    if (inicio && !hhmm(inicio)) return { erro: 'hora de início inválida (use HH:MM)' };
+    let fim = limpo(a.fim, 5), fimData = data;
+    if (inicio && !fim) { const [h, m] = inicio.split(':').map(Number); const t = h * 60 + m + 60; fim = String(Math.floor(t / 60) % 24).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); }
+    if (inicio && !hhmm(fim)) return { erro: 'hora do fim inválida (use HH:MM)' };
+    if (inicio && fim <= inicio) { const d = new Date(data + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); fimData = d.toISOString().slice(0, 10); } // passa da meia-noite
+    const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+    if (data < hoje) return { erro: 'essa data já passou' };
+    const dt = new Date(data + 'T12:00:00Z');
+    const quando = `${DIAS_SEMANA[dt.getUTCDay()]} ${data.slice(8, 10)}/${data.slice(5, 7)}` + (inicio ? ` ${inicio}-${fim}` : ' (dia inteiro)');
+    const ev = { titulo, data, inicio: inicio || null, fim: inicio ? fim : null, fimData, local: limpo(a.local, 200), descricao: limpo(a.descricao, 1000) };
+    return { args: ev, resumo: `Marcar na Agenda: ${titulo} - ${quando}${ev.local ? ' · ' + ev.local : ''}` };
+  }
   if (nome === 'criar_nota') {
     if (!projetoPorSlug(a.projeto)) return { erro: 'projeto desconhecido' };
     const texto = limpo(a.texto, 2000);
@@ -331,6 +365,14 @@ export async function decidirAcao(env, u, ip, acaoId, decisao) {
       u.id, args.tipo, args.projeto, args.texto, a.conversa_id, agora,
     );
     entidade = 'jean_memorias'; entidadeId = r.meta.last_row_id; resultado = { memoria_id: entidadeId };
+  } else if (a.ferramenta === 'criar_evento') {
+    try {
+      resultado = await criarEvento(env, u, args);
+    } catch (e) {
+      if (e instanceof ErroAgenda) return { status: e.status === 409 ? 409 : 502, corpo: { erro: e.message } };
+      throw e;
+    }
+    entidade = 'google_agenda'; entidadeId = null;
   } else if (a.ferramenta === 'esquecer') {
     await db(env).run('DELETE FROM jean_memorias WHERE id = ? AND usuario_id = ?', args.memoria_id, u.id);
     entidade = 'jean_memorias'; entidadeId = args.memoria_id; resultado = { apagada: true };

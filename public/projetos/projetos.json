@@ -30,6 +30,7 @@
     "ideia": "Site da barbearia Nova Era Barbershop: apresenta a casa, os serviços com preços, a equipe, fotos dos cortes, endereço e horário, com um jeito fácil de chamar para agendar.",
     "objetivo": "Ter o site no ar, bonito no PC e no celular, para o cliente conhecer a barbearia e marcar horário; depois decidir se ganha agendamento próprio e endereço próprio.",
     "fase": "beta",
-    "criado_em": "2026-12-14"
+    "criado_em": "2026-12-14",
+    "jean": false
   }
 ]

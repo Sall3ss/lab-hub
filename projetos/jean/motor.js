@@ -269,6 +269,11 @@ async function* simulado(historico, executar) {
   }
   // 19/12: comandar o Cortex (teste local)
   let consulta = '';
+  if (executar && /^bom dia/i.test(ultima.trim())) { // 20/12: "bom dia" (teste local)
+    usadas.push('resumo_do_dia');
+    const f = await executar('resumo_do_dia', {});
+    consulta += '\n\n```json\n' + JSON.stringify(f.resposta).slice(0, 1500) + '\n```\n';
+  }
   if (executar && /o matheus|seu criador/i.test(ultima)) { // 20/12: modo visitante (teste local)
     usadas.push('modo_visitante');
     const f = await executar('modo_visitante', { motivo: 'falou do dono na terceira pessoa', trecho: ultima.slice(0, 120) });
