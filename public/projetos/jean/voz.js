@@ -244,6 +244,30 @@ var VozJean = (function () {
   // duplicava tudo. Agora o texto e remontado do zero a cada evento, e um pedaco que
   // apenas repete o anterior com mais palavras SUBSTITUI o anterior em vez de somar.
   function normal(t) { return t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim(); }
+  // 20/12 (dono: "Jean, que horas são?" virou "Que horas são?, que horas são?"): o mesmo
+  // trecho dito uma vez e escrito duas, colado. Um bloco de 2+ palavras repetido LOGO EM
+  // SEGUIDA fica uma vez só (vale a pontuação do fim da segunda cópia). Frase inteira de 1
+  // palavra repetida ("não não") é fala normal e fica.
+  function semRepeticao(texto) {
+    var t = String(texto || '').trim().split(/\s+/).filter(Boolean);
+    var n = t.map(function (w) { return w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''); });
+    var mudou = true;
+    while (mudou) {
+      mudou = false;
+      for (var tam = Math.floor(t.length / 2); tam >= 2 && !mudou; tam--) {
+        for (var i = 0; i + 2 * tam <= t.length; i++) {
+          var igual = true;
+          for (var k = 0; k < tam; k++) if (!n[i + k] || n[i + k] !== n[i + tam + k]) { igual = false; break; }
+          if (!igual) continue;
+          var fimDaSegunda = t[i + 2 * tam - 1];
+          t.splice(i + tam, tam); n.splice(i + tam, tam);
+          t[i + tam - 1] = t[i + tam - 1].replace(/[^\p{L}\p{N}]+$/u, '') + (fimDaSegunda.match(/[^\p{L}\p{N}]+$/u) || [''])[0];
+          mudou = true; break;
+        }
+      }
+    }
+    return t.join(' ');
+  }
   function juntar(pedacos) {
     var partes = [];
     pedacos.forEach(function (t) {
@@ -262,7 +286,7 @@ var VozJean = (function () {
       else partes.push(t);
     });
     // Mesma palavra 3+ vezes seguidas ("dim dim dim") vira uma so. "que que" (2x) e fala normal.
-    return partes.join(' ').replace(/\b(\p{L}+)(\s+\1\b){2,}/giu, '$1').replace(/\s+/g, ' ').trim();
+    return semRepeticao(partes.join(' ').replace(/\b(\p{L}+)(\s+\1\b){2,}/giu, '$1').replace(/\s+/g, ' ').trim());
   }
 
   // Frases com 4+ palavras e 70% das palavras em comum (na mesma ordem aproximada).

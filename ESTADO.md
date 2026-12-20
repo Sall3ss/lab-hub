@@ -135,6 +135,7 @@
    19/12: escuta - também atende por Sexta-Feira e Trinity (só para chamar; continua Jean), porque o "Djin" vira gim/tim/din no ouvido do aparelho.
    19/12: Casa - controla luzes, fitas, tomadas e ventiladores Smart Life/Tuya (nuvem oficial) por conversa, voz, Telegram e rotinas; fechadura/portão/câmera ficam fora. Falta o dono ter um aparelho Smart Life.
    19/12: ditado e gravar áudio voltam a captar com a escuta ligada (a escuta solta o microfone); ditado pelo Gemini com o microfone escolhido, troca sozinho se o do navegador não ouvir; gravações de teste apagáveis.
+   20/12: frase repetida logo em seguida ("que horas são, que horas são") sai uma vez só, na chamada, no áudio, no Telegram e no ditado.
    Estado e decisões em `projetos/jean/PROJETO.md`.
 
 10. 🟡 **Cortex (14/11): central de cortes, em `/cortex`.** Sucessor da ideia do ClipStudio, refeito:

@@ -339,7 +339,7 @@ export async function transcrever(env, bytes, mime, nomes = [], { chamada = fals
       const texto = (j.candidates?.[0]?.content?.parts || []).filter((p) => p.text && !p.thought).map((p) => p.text).join('');
       let saida = {};
       try { saida = JSON.parse(texto); } catch { saida = { transcricao: texto }; }
-      return { transcricao: String(saida.transcricao || '').trim(), tom: String(saida.tom || '').trim(), motor: modelo, ms: Date.now() - inicio };
+      return { transcricao: semRepeticao(saida.transcricao), tom: String(saida.tom || '').trim(), motor: modelo, ms: Date.now() - inicio };
     }
     ultimoErro = await erroDoGoogle(r, modelo, Math.round((Date.now() - inicio) / 1000), 1);
     // Modelo que nao aceita o nivel de pensamento: repete o mesmo sem ele.
@@ -349,6 +349,31 @@ export async function transcrever(env, bytes, mime, nomes = [], { chamada = fals
     if (![404, 429, 500, 502, 503, 504, 524].includes(r.status)) break;
   }
   throw ultimoErro;
+}
+
+// 20/12 (dono: "Jean, que horas são?" virou "Que horas são?, que horas são?"): o mesmo
+// trecho dito uma vez e escrito duas, colado. Um bloco de 2+ palavras repetido LOGO EM
+// SEGUIDA fica uma vez só (vale a pontuação do fim da segunda cópia). Frase inteira de 1
+// palavra repetida ("não não") é fala normal e fica.
+export function semRepeticao(texto) {
+  var t = String(texto || '').trim().split(/\s+/).filter(Boolean);
+  var n = t.map(function (w) { return w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''); });
+  var mudou = true;
+  while (mudou) {
+    mudou = false;
+    for (var tam = Math.floor(t.length / 2); tam >= 2 && !mudou; tam--) {
+      for (var i = 0; i + 2 * tam <= t.length; i++) {
+        var igual = true;
+        for (var k = 0; k < tam; k++) if (!n[i + k] || n[i + k] !== n[i + tam + k]) { igual = false; break; }
+        if (!igual) continue;
+        var fimDaSegunda = t[i + 2 * tam - 1];
+        t.splice(i + tam, tam); n.splice(i + tam, tam);
+        t[i + tam - 1] = t[i + tam - 1].replace(/[^\p{L}\p{N}]+$/u, '') + (fimDaSegunda.match(/[^\p{L}\p{N}]+$/u) || [''])[0];
+        mudou = true; break;
+      }
+    }
+  }
+  return t.join(' ');
 }
 
 // Base64 em pedacos (String.fromCharCode com lista grande estoura a pilha).

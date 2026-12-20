@@ -788,6 +788,13 @@ Telegram → palavra de chamada "Jean" no tablet.
     do ditado do navegador, gravação enviada, escuta voltando nos dois casos, apagar
     gravações; PC (1280) e celular (390).
 
+- **20/12: frase dobrada na chamada** ("Jean, que horas são?" saiu "Que horas são?, que horas
+  são?"; a resposta saiu certa). `semRepeticao` (em `motor.js` para tudo que o Gemini
+  transcreve: chamada, áudio, ditado, Telegram; e em `voz.js` no fim do `juntar` do ditado do
+  navegador): bloco de 2+ palavras repetido logo em seguida fica uma vez, com a pontuação da
+  segunda cópia. Palavra única repetida ("não não", "que que") continua. Conferido com 10
+  frases, incluindo frases que não podem mudar ("a casa é a casa da Ana").
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer
