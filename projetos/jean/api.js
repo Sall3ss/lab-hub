@@ -92,7 +92,7 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
 
   if (rota === 'conversas' && id) {
     const conversa = await db(env).first(
-      'SELECT id, titulo, fixada, criada_em, atualizada_em FROM jean_conversas WHERE id = ? AND usuario_id = ?',
+      'SELECT id, titulo, fixada, rapida, criada_em, atualizada_em FROM jean_conversas WHERE id = ? AND usuario_id = ?',
       Number(id), u.id,
     );
     if (!conversa) return json({ erro: 'conversa não encontrada' }, 404);
@@ -118,8 +118,10 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
       const titulo = corpo.titulo !== undefined ? String(corpo.titulo).trim().slice(0, 120) : conversa.titulo;
       if (!titulo) return json({ erro: 'O título não pode ficar vazio.' }, 400);
       const fixada = corpo.fixada !== undefined ? (corpo.fixada ? 1 : 0) : conversa.fixada;
-      await db(env).run('UPDATE jean_conversas SET titulo = ?, fixada = ? WHERE id = ?', titulo, fixada, conversa.id);
-      return json({ ok: true, conversa: { ...conversa, titulo, fixada } });
+      // 20/12: "Salvar" a conversa por voz (ou rapida) = entra na lista lateral e nao some
+      const rapida = corpo.salvar === true ? 0 : conversa.rapida;
+      await db(env).run('UPDATE jean_conversas SET titulo = ?, fixada = ?, rapida = ? WHERE id = ?', titulo, fixada, rapida, conversa.id);
+      return json({ ok: true, conversa: { ...conversa, titulo, fixada, rapida } });
     }
 
     if (metodo === 'DELETE') {
@@ -224,7 +226,7 @@ async function mensagem({ request, env, u, json, waitUntil }) {
   if (corpo.repetir && corpo.conversa_id) return await repetir({ env, u, json, conversaId: Number(corpo.conversa_id), waitUntil, ...op });
   if (!texto) return json({ erro: 'Escreva uma mensagem.' }, 400);
   if (texto.length > MAX_TEXTO) return json({ erro: `Mensagem longa demais (máximo ${MAX_TEXTO} caracteres).` }, 400);
-  const conversa = await registrarFala(env, u, Number(corpo.conversa_id) || null, op.de, texto, 'texto', null);
+  const conversa = await registrarFala(env, u, Number(corpo.conversa_id) || null, op.de, texto, 'texto', null, op.temporaria);
   if (!conversa) return json({ erro: 'conversa não encontrada' }, 404);
   return responderEmStreaming({ env, u, conversa, waitUntil, ...op });
 }
@@ -236,10 +238,12 @@ function opcoesDaFala(o) {
     de: o.de && projetoPorSlug(String(o.de)) ? String(o.de) : null,
     pagina: o.pagina ? String(o.pagina).replace(/[\r\n]+/g, ' ').slice(0, 200) : null,
     voz: o.voz === true || o.voz === '1',
+    // 20/12 (dono): conversa por voz nasce "nao salva" (rapida = 2) e a tela pergunta se salva
+    temporaria: o.temporaria === true || o.temporaria === '1',
   };
 }
 
-async function registrarFala(env, u, conversaId, de, texto, entrada, extras) {
+async function registrarFala(env, u, conversaId, de, texto, entrada, extras, temporaria = false) {
   const agora = () => new Date().toISOString();
   let conversa;
   if (conversaId) {
@@ -247,10 +251,10 @@ async function registrarFala(env, u, conversaId, de, texto, entrada, extras) {
     if (!conversa) return null;
   } else {
     const r = await db(env).run(
-      'INSERT INTO jean_conversas (usuario_id, titulo, projeto_slug, criada_em, atualizada_em) VALUES (?, ?, ?, ?, ?)',
-      u.id, tituloDe(texto), de, agora(), agora(),
+      'INSERT INTO jean_conversas (usuario_id, titulo, projeto_slug, criada_em, atualizada_em, rapida) VALUES (?, ?, ?, ?, ?, ?)',
+      u.id, tituloDe(texto), de, agora(), agora(), temporaria ? 2 : 0,
     );
-    conversa = { id: r.meta.last_row_id, titulo: tituloDe(texto), nova: true };
+    conversa = { id: r.meta.last_row_id, titulo: tituloDe(texto), nova: true, temporaria: !!temporaria };
   }
   await db(env).run(
     "INSERT INTO jean_mensagens (conversa_id, papel, conteudo, entrada, extras, criada_em) VALUES (?, 'usuario', ?, ?, ?, ?)",
@@ -288,7 +292,7 @@ async function mensagemDeAudio({ request, env, u, json, waitUntil }) {
   if (!ouvido.transcricao) return json({ erro: 'Não consegui entender o áudio. Fale mais perto do microfone e tente de novo.' }, 422);
 
   const conversa = await registrarFala(env, u, Number(url.searchParams.get('conversa_id')) || null, op.de,
-    ouvido.transcricao.slice(0, MAX_TEXTO), 'audio', { tom: ouvido.tom || null, segundos: Number(url.searchParams.get('segundos')) || null });
+    ouvido.transcricao.slice(0, MAX_TEXTO), 'audio', { tom: ouvido.tom || null, segundos: Number(url.searchParams.get('segundos')) || null }, op.temporaria);
   if (!conversa) return json({ erro: 'conversa não encontrada' }, 404);
   return responderEmStreaming({ env, u, conversa, waitUntil, ...op, ouvido });
 }
@@ -493,7 +497,7 @@ async function repetir({ env, u, json, conversaId, waitUntil, de, pagina, voz })
   return responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz });
 }
 
-function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ouvido }) {
+function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ouvido, temporaria = false }) {
   const agora = () => new Date().toISOString();
   const sistemaBase = instrucaoDeSistema({
     nomeDono: nomeBonito(u.nome),
@@ -524,7 +528,7 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
     // Tempos de cada etapa (14/11: "esta demorando mais que o normal"), mostrados na tela.
     const inicioResposta = Date.now();
     let primeiraPalavra = 0;
-    await enviar({ tipo: 'conversa', id: conversa.id, titulo: conversa.titulo, nova: !!conversa.nova });
+    await enviar({ tipo: 'conversa', id: conversa.id, titulo: conversa.titulo, nova: !!conversa.nova, nao_salva: !!conversa.temporaria });
     if (ouvido) await enviar({ tipo: 'transcricao', texto: ouvido.transcricao, tom: ouvido.tom || null });
     try {
       // Ultimas falas, em ordem. O modelo exige comecar pelo usuario.
@@ -599,13 +603,15 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
       if (conversa.nova && soLembrete) {
         await db(env).run('UPDATE jean_conversas SET rapida = 1 WHERE id = ?', conversa.id); rapida = true;
       } else if (!conversa.nova && !soLembrete) {
-        const r = await db(env).run('UPDATE jean_conversas SET rapida = 0 WHERE id = ? AND rapida = 1', conversa.id);
+        // conversa por voz que começou num lembrete e seguiu: volta a "não salva", não a salva
+        const r = await db(env).run('UPDATE jean_conversas SET rapida = ? WHERE id = ? AND rapida = 1', temporaria ? 2 : 0, conversa.id);
         if (r.meta.changes) rapida = false;
       }
     }
+    const linha = await db(env).first('SELECT rapida FROM jean_conversas WHERE id = ?', conversa.id);
     if (erro) await enviar({ tipo: 'erro', erro });
     else await enviar({
-      tipo: 'fim', mensagem_id: mensagemId, motor: fim?.motor || null, rapida,
+      tipo: 'fim', mensagem_id: mensagemId, motor: fim?.motor || null, rapida, nao_salva: !!linha && linha.rapida === 2,
       tempos: { transcricao: ouvido?.ms ?? null, primeira_palavra: primeiraPalavra || null, resposta: Date.now() - inicioResposta, ferramentas: fim?.ferramentas || [] },
     });
     escritor.close().catch(() => { /* cliente ja saiu */ });
@@ -672,10 +678,11 @@ function respostaDeReserva(feitas) {
 
 async function apagarRapidasVelhas(env, usuarioId) {
   const limite = new Date(Date.now() - 864e5).toISOString();
-  const velhas = await db(env).all('SELECT id FROM jean_conversas WHERE usuario_id = ? AND rapida = 1 AND atualizada_em < ? LIMIT 50', usuarioId, limite);
+  const velhas = await db(env).all('SELECT id FROM jean_conversas WHERE usuario_id = ? AND rapida IN (1, 2) AND atualizada_em < ? LIMIT 50', usuarioId, limite);
   for (const c of velhas) {
     await db(env).run('DELETE FROM jean_mensagens WHERE conversa_id = ?', c.id);
-    await db(env).run('DELETE FROM jean_conversas WHERE id = ? AND rapida = 1', c.id);
+    await db(env).run("DELETE FROM jean_acoes WHERE conversa_id = ? AND estado = 'pendente'", c.id);
+    await db(env).run('DELETE FROM jean_conversas WHERE id = ? AND rapida IN (1, 2)', c.id);
   }
 }
 

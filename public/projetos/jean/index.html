@@ -148,6 +148,14 @@ uplink    ok</pre>
         </div>
       </div>
 
+      <!-- 20/12 (dono): conversa por voz nasce "não salva"; aqui a Jean pergunta se salva -->
+      <div class="salvar-conversa" id="salvar-conversa" role="region" aria-label="Salvar esta conversa?" hidden>
+        <p><b>Salvar esta conversa para voltar nela depois?</b><small>Se não responder, ela some sozinha em 24 h.</small></p>
+        <div class="salvar-botoes">
+          <button type="button" class="secundario" id="nao-salvar-conversa">Não salvar</button>
+          <button type="button" class="primario" id="salvar-conversa-sim">Salvar</button>
+        </div>
+      </div>
       <div class="aviso-beta" id="aviso-beta">
         <span>MODO BETA <i>|</i> GEMINI GRÁTIS <i>|</i> NÃO MANDE SENHAS OU DADOS SENSÍVEIS</span>
         <button type="button" class="icone pequeno" id="fechar-aviso" aria-label="Esconder este aviso">

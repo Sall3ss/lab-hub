@@ -636,3 +636,10 @@ body.compacto .so-pc { display: none; }
 .marca-barra { width: 30px; height: 30px; flex-shrink: 0; margin-right: -.3rem; filter: drop-shadow(0 0 8px rgb(255 138 43 / .45)); }
 .boas-vindas:empty { display: none; }
 @media (max-width: 760px) { .marca-barra { width: 26px; height: 26px; } }
+
+/* 20/12 (dono): pergunta "Salvar esta conversa?" (conversa por voz e chamada pelo nome) */
+.salvar-conversa { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; width: min(100% - 2rem, 48rem); margin: 0 auto .6rem; padding: .7rem .9rem; border: 1px solid rgb(255 181 71 / .45); border-radius: 1rem; background: rgb(12 16 20 / .85); }
+.salvar-conversa[hidden] { display: none; }
+.salvar-conversa p { margin: 0; display: flex; flex-direction: column; gap: .15rem; font-size: .92rem; }
+.salvar-conversa small { color: var(--suave); font-size: .78rem; }
+.salvar-botoes { display: flex; gap: .5rem; margin-left: auto; }

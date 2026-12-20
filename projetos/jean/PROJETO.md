@@ -825,6 +825,18 @@ Telegram → palavra de chamada "Jean" no tablet.
     deixa mudar ou apagar. Testado local com Telegram falso (9 passos).
   - Falta o dono: contar a história do nome quando quiser (pelo Telegram, ao liberar).
 
+- **20/12: conversa por voz pergunta se salva** (pedido do dono: "às vezes é só uma conversa
+  rápida"). Conversa NOVA que nasce na conversa por voz ou na chamada pelo nome vai com
+  `temporaria` e fica `rapida = 2` (não salva): fora da lateral, some sozinha em 24 h (mesma
+  limpeza das rápidas de lembrete). Ao tocar "Encerrar conversa por voz" a Jean fala "Quer que
+  eu salve esta conversa?" e aparece a barra **Salvar** (PATCH `salvar: true`, entra na
+  lateral) / **Não salvar** (apaga na hora). Na chamada pelo nome a barra aparece depois da
+  resposta, sem falar. Conversa que já estava salva continua salva e não pergunta. Se uma
+  conversa por voz começou num lembrete (rápida 1) e seguiu, volta a "não salva", não a salva.
+  Testado local (tablet 962x601 e celular 390): não salvar apaga, salvar põe na lateral, já
+  salva não pergunta de novo. A caixa de texto voltava achatada depois da conversa por voz
+  (medida escondida): corrigido.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

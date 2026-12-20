@@ -234,6 +234,7 @@
   function novaConversa() {
     if (estado.gerando) estado.gerando.abort();
     estado.atual = null;
+    $('salvar-conversa').hidden = true;
     tituloBarra.textContent = 'Jean';
     mostrarConversa([]);
     marcarUrl(null);
@@ -248,6 +249,8 @@
     try {
       var r = await api('/conversas/' + id);
       estado.atual = r.conversa;
+      estado.atual.nao_salva = r.conversa.rapida === 2;
+      $('salvar-conversa').hidden = !estado.atual.nao_salva;
       tituloBarra.textContent = r.conversa.titulo;
       mostrarConversa(r.mensagens);
       marcarUrl(id);
@@ -342,6 +345,10 @@
   async function gerar(corpo, audio) {
     etapaVoz(audio ? 'Transcrevendo' : 'Pensando');
     corpo.voz = vozAutomatica || conversaVoz.ativa || !!corpo.chamada;
+    // 20/12 (dono): conversa por voz (e chamada pelo nome) nasce "não salva"; a tela pergunta
+    // no fim se salva. Conversa já salva continua salva.
+    corpo.temporaria = (conversaVoz.ativa || !!corpo.chamada) && (!estado.atual || estado.atual.nao_salva !== false);
+    $('salvar-conversa').hidden = true;
     var controle = new AbortController();
     estado.gerando = controle;
     modoGerando(true);
@@ -367,6 +374,7 @@
         if (corpo.de) q.set('de', corpo.de);
         if (corpo.pagina) q.set('pagina', corpo.pagina);
         if (corpo.voz) q.set('voz', '1');
+        if (corpo.temporaria) q.set('temporaria', '1');
         r = await fetch(API + '/audio?' + q.toString(), {
           method: 'POST', credentials: 'same-origin', signal: controle.signal,
           headers: { 'content-type': (audio.blob.type || 'audio/webm').split(';')[0] }, body: audio.blob,
@@ -397,7 +405,7 @@
           var ev = JSON.parse(linha.slice(5));
           if (ev.tipo === 'conversa') {
             if (!estado.atual || estado.atual.id !== ev.id) {
-              estado.atual = { id: ev.id, titulo: ev.titulo };
+              estado.atual = { id: ev.id, titulo: ev.titulo, nao_salva: !!ev.nao_salva };
               tituloBarra.textContent = ev.titulo;
               marcarUrl(ev.id);
             }
@@ -422,6 +430,7 @@
             tempos = ev.tempos || null;
             if (tempos && (tempos.ferramentas || []).some(function (n) { return /lembrete/.test(n); })) LembretesJean.atualizarMeus();
             if (ev.rapida === true || ev.rapida === false) carregarLista(); // rapida: sai (ou volta) da lista lateral
+            if (estado.atual && ev.nao_salva !== undefined) estado.atual.nao_salva = !!ev.nao_salva;
           }
         }
       }
@@ -443,6 +452,7 @@
       if (estado.gerando === controle) estado.gerando = null;
       modoGerando(false);
       carregarLista();
+      perguntarSeSalva(); // chamada pelo nome: fica a pergunta (na conversa por voz, só ao encerrar)
     }
     // Voz automatica: le a resposta assim que chega (na conversa por voz quem le e o laco dela).
     if (!falha && !parou && bruto && vozAutomatica && !conversaVoz.ativa) falarMensagem(el);
@@ -872,13 +882,42 @@
     if (conversaVoz.escuta) { conversaVoz.escuta.abortar(); conversaVoz.escuta = null; }
     VozJean.parar();
     devolverEscuta();
+    // pergunta antes de "fechar" se a conversa deve ficar salva (fala e mostra os botões)
+    if (perguntarSeSalva()) falarLembrete('Quer que eu salve esta conversa para voltar nela depois?', function () {});
     telaVoz.hidden = true;
     $('principal').classList.remove('em-voz');
     form.hidden = false;
+    ajustarCampo(); // a caixa foi medida escondida: refaz a altura
     Esfera.nivelEntrada(0);
     Esfera.modo(estado.gerando ? 'pensando' : 'repouso');
     descer();
   }
+  // ---- Salvar ou não a conversa por voz (20/12, pedido do dono)
+  function perguntarSeSalva() {
+    var mostrar = !!(estado.atual && estado.atual.nao_salva && !conversaVoz.ativa && !estado.gerando);
+    $('salvar-conversa').hidden = !mostrar;
+    if (mostrar) descer();
+    return mostrar;
+  }
+  $('salvar-conversa-sim').addEventListener('click', async function () {
+    if (!estado.atual) return;
+    try {
+      await api('/conversas/' + estado.atual.id, { method: 'PATCH', body: JSON.stringify({ salvar: true }) });
+      estado.atual.nao_salva = false;
+      $('salvar-conversa').hidden = true;
+      carregarLista();
+    } catch (e) { aviso(erroDeRede(e)); }
+  });
+  $('nao-salvar-conversa').addEventListener('click', async function () {
+    if (!estado.atual) return;
+    VozJean.parar();
+    try {
+      await api('/conversas/' + estado.atual.id, { method: 'DELETE' });
+      $('salvar-conversa').hidden = true;
+      novaConversa();
+    } catch (e) { aviso(erroDeRede(e)); }
+  });
+
   $('abrir-conversa-voz').addEventListener('click', abrirConversaVoz);
   $('voz-encerrar').addEventListener('click', encerrarConversaVoz);
   $('voz-falar-agora').addEventListener('click', function () { conversaVoz.bloqueado = false; escutarConversa(); });
