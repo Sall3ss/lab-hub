@@ -452,7 +452,12 @@ var EscutaJean = (function () {
     var x = publico(), d = x.diag, n = navigator;
     return [
       'Diagnóstico da escuta da Jean - ' + new Date().toLocaleString('pt-BR'),
-      'Aparelho: ' + n.userAgent + ' | memória ' + (n.deviceMemory || '?') + ' GB | núcleos ' + (n.hardwareConcurrency || '?'),
+      // 19/12: qual versao esta rodando (o tablet mandou diagnostico da escuta antiga) e o aparelho
+      // de verdade (Chrome do Android em "Site para computador" se apresenta como Windows).
+      'Versão da tela: ' + ((window.__versaoJean && window.__versaoJean.versao) || '?') + (window.__versaoNoAr && window.__versaoJean && window.__versaoNoAr.versao !== window.__versaoJean.versao ? ' (NO AR: ' + window.__versaoNoAr.versao + ' - recarregue a página)' : ''),
+      'Aparelho: ' + n.userAgent + ' | memória ' + (n.deviceMemory || '?') + ' GB | núcleos ' + (n.hardwareConcurrency || '?') +
+        ' | toque ' + (n.maxTouchPoints || 0) + ' | tela ' + screen.width + 'x' + screen.height +
+        (n.userAgentData ? ' | plataforma ' + (n.userAgentData.platform || '?') + (n.userAgentData.mobile ? ' (celular)' : '') : ''),
       'Estado: ' + x.estado + ' ' + (x.detalhe || '') + ' | nível ' + x.nivel + ' | aprendidas: ' + JSON.stringify(x.aprendidas),
       'Áudio: ' + d.taxa + ' Hz ' + d.som + ' | microfone ' + d.microfone + ' | som chegou há ' + (d.somEm ? Math.round((Date.now() - d.somEm) / 1000) + ' s' : 'nunca'),
       'Volume ' + (x.volume || 0).toFixed(4) + ' | limiar ' + (x.limiar || 0).toFixed(4) + ' | pausa: ' + (d.pausa || 'não'),

@@ -752,6 +752,13 @@ Telegram → palavra de chamada "Jean" no tablet.
   - Testado: fala a 2% do volume com um estalo -> ganho 10,8x (antes 1,5x), chamada atendida,
     player na tela, "Testar o ouvido" 5/5 em 1,5 s.
 
+- **19/12: o tablet rodava a escuta antiga.** O diagnóstico colado logo depois da publicação não
+  tinha a linha nova e ainda dizia "10 s": a página só conferia versão nova a cada 10 min. Agora
+  confere a cada 2 min, e o diagnóstico começa por "Versão da tela" (e avisa "NO AR: ... -
+  recarregue" se estiver velha) e traz toque, tamanho da tela e plataforma. O tablet é
+  Android: o "Windows" do diagnóstico é o Chrome em "Site para computador". Localmente a
+  versão aparece como "?" (o versao.json só é gerado no deploy).
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

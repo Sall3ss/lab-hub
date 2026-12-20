@@ -1901,13 +1901,15 @@
   async function conferirVersao() {
     var v = await lerVersao();
     if (!v) return;
-    if (!versaoTela) { versaoTela = v; return; }
+    if (!versaoTela) { versaoTela = v; window.__versaoJean = v; return; }
+    window.__versaoNoAr = v;
     if (v.versao === versaoTela.versao) return;
     if (parada()) location.reload();
     else setTimeout(conferirVersao, 60000); // ocupada: tenta de novo em 1 min
   }
   conferirVersao();
-  setInterval(conferirVersao, 10 * 60 * 1000);
+  // 19/12: a cada 2 min (era 10): o tablet testou a escuta antiga logo depois de uma publicacao.
+  setInterval(conferirVersao, 2 * 60 * 1000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) conferirVersao(); });
 
   // ---------------------------------------------------------------- início
