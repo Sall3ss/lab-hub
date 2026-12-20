@@ -740,6 +740,18 @@ Telegram → palavra de chamada "Jean" no tablet.
   "Sexta-feira, que horas são?" e "Trinity, que horas são?" acordaram e responderam; "Na sexta
   eu vou na feira comprar fruta" não acordou em 40 s; tela no celular sem erro.
 
+- **19/12: tablet não atende (diagnóstico do dono).** O aparelho é Windows, Chrome 148, 1 GB
+  de memória, 4 núcleos. O ouvido funciona (41 frases, 24 respostas) e ouviu o nome 4 vezes,
+  mas as 4 foram descartadas com texto VAZIO: o Gemini não entendeu fala nenhuma no áudio
+  enviado. Volume 0,0017 (metade do PC). "Testar o ouvido" dava "o motor não respondeu em
+  10 s": o reconhecedor LIVRE dos testes monta o vocabulário inteiro e não cabe em 1 GB.
+  - Ganho da chamada: pico pelo percentil 99,9 (um estalo não trava mais) e até 60x (era 30x).
+  - "Ouça o que foi enviado": a última chamada fica para ouvir na escuta, com segundos, volume
+    original e ganho; vai também no "Copiar diagnóstico" (Última captura enviada).
+  - Testes do ouvido e da gravação com lista de palavras (leve), espera de 25 s.
+  - Testado: fala a 2% do volume com um estalo -> ganho 10,8x (antes 1,5x), chamada atendida,
+    player na tela, "Testar o ouvido" 5/5 em 1,5 s.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

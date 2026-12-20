@@ -50,6 +50,7 @@ var EscutaJean = (function () {
   var anel = [], ANEL_S = 2.2;           // som dos ultimos ~2 s (para nao cortar o "Jean")
   var ruidos = [], ultimaVoz = 0, ignorarAte = 0, estavaOcupada = false;
   var chamada = null;                     // captura em andamento depois do nome
+  var ultimaCapturaUrl = null;            // 19/12: o ultimo audio enviado (para ouvir)
   var epoca = 0;                          // resultados de um reconhecedor antigo sao ignorados
 
   function publico() {
@@ -58,7 +59,7 @@ var EscutaJean = (function () {
       chamadas: st.chamadas, ultimaChamada: st.ultimaChamada, ligada: ler(CH_LIGADA, '0') === '1', nivel: nivel(),
       parcial: st.parcial, volume: st.volume, limiar: st.limiar, enviados: st.enviados,
       diag: { somEm: st.somEm, frases: st.frases, frasesVazias: st.frasesVazias, resultados: st.resultados, pausa: st.pausa, pausaDesde: st.pausaDesde,
-        autoteste: st.autoteste, gravacaoTeste: st.gravacaoTeste, gravando: !!gravTeste,
+        autoteste: st.autoteste, gravacaoTeste: st.gravacaoTeste, gravando: !!gravTeste, ultimaCaptura: st.ultimaCaptura || null,
         motorMudo: st.frases >= 3 && st.resultados === 0,
         taxa: ctx ? ctx.sampleRate : 0, som: ctx ? ctx.state : '', microfone: stream ? (stream.getAudioTracks()[0] || {}).readyState || '' : '',
         nomeMicrofone: stream ? (stream.getAudioTracks()[0] || {}).label || '' : '' }, aprendidas: aprendidas(), apelidos: Object.keys(APELIDOS).map(function (k) { return APELIDOS[k]; }), ensino: ensino ? { tentativas: ensino.tentativas.slice(), alvo: ensino.alvo } : null, resultadoEnsino: resultadoEnsino,
@@ -329,6 +330,11 @@ var EscutaJean = (function () {
     chamada = null;
     var temPedido = c.vozDepois > 500 || c.comNome;
     var wav = paraWav(c.partes, ctx.sampleRate, true), segundos = Math.round(c.partes.length * dur);
+    // 19/12: guarda o que foi enviado, para o dono ouvir (Pulso › Agenda) e ir no diagnostico.
+    if (ultimaCapturaUrl) URL.revokeObjectURL(ultimaCapturaUrl);
+    ultimaCapturaUrl = URL.createObjectURL(wav);
+    st.ultimaCaptura = { em: new Date().toLocaleTimeString('pt-BR'), segundos: segundos, pico: +(paraWav.ultimo.pico || 0).toFixed(4),
+      ganho: +(paraWav.ultimo.ganho || 1).toFixed(1), voz_ms: Math.round(c.vozDepois), comNome: !!c.comNome, enviada: !!(temPedido && aoChamar) };
     ignorarAte = Date.now() + 1500;
     mudar('ouvindo', '');
     novoReconhecedor();
@@ -337,13 +343,19 @@ var EscutaJean = (function () {
 
   // WAV de 16 kHz, mono, 16 bits (o Gemini aceita; uns 32 KB por segundo).
   // normalizar (19/12): headset no PC chegava a 0,003 de volume e o Gemini nao entendia o nome.
-  // Sobe o volume ate o pico ficar em ~0,9 (no maximo 30x).
+  // Sobe o volume ate o pico ficar em ~0,9 (no maximo 60x desde 19/12).
   function paraWav(partes, taxa, normalizar) {
     var total = 0; partes.forEach(function (p) { total += p.length; });
-    var ganho = 1;
+    var ganho = 1, pico = 0;
     if (normalizar) {
-      var pico = 0; partes.forEach(function (p) { for (var k = 0; k < p.length; k++) { var a = Math.abs(p[k]); if (a > pico) pico = a; } });
-      if (pico > 0) ganho = Math.min(30, Math.max(1, 0.9 / pico));
+      // 19/12 (tablet com volume 0,0017): pico pelo percentil 99,9, para um estalo nao travar o
+      // ganho, e ate 60x. Fica anotado em ultimaCaptura para o diagnostico.
+      var abs = new Float32Array(total), q = 0;
+      partes.forEach(function (p) { for (var k = 0; k < p.length; k++) abs[q++] = Math.abs(p[k]); });
+      abs.sort();
+      pico = abs.length ? abs[Math.min(abs.length - 1, Math.floor(abs.length * 0.999))] : 0;
+      if (pico > 0) ganho = Math.min(60, Math.max(1, 0.9 / pico));
+      paraWav.ultimo = { pico: pico, ganho: ganho };
     }
     var passo = taxa / 16000, saida = new Int16Array(Math.floor(total / passo));
     var tudo = new Float32Array(total), o = 0;
@@ -380,13 +392,17 @@ var EscutaJean = (function () {
   // separam as causas sem precisar de ninguem olhando o tablet:
   //  1) Testar o ouvido: passa 3 s de audio conhecido DIRETO no motor (sem microfone). Se
   //     nao sair "caiu morto na rua...", o motor nao funciona neste aparelho.
-  //  2) Gravar e ver o que entendo: grava 4 s do microfone e passa num reconhecedor LIVRE (sem
-  //     lista de palavras); mostra o texto e deixa ouvir a gravacao.
+  //  2) Gravar e ver o que entendo: grava 4 s do microfone e passa num reconhecedor com as
+  //     palavras comuns; mostra o texto e deixa ouvir a gravacao.
   var gravTeste = null;
   function reconhecerLivre(amostras, taxa) {
     return new Promise(function (ok) {
       var r, textos = [], fim = false;
-      try { r = new modelo.KaldiRecognizer(taxa); } catch (e) { return ok({ erro: 'não criou o reconhecedor: ' + (e && e.message) }); }
+      // 19/12: com lista de palavras (as comuns + as do teste). O reconhecedor LIVRE monta o
+      // vocabulario inteiro e nao terminava em 10 s num tablet com 1 GB de memoria.
+      var lista = ['caiu', 'morto', 'na', 'rua', 'ao', 'lado', 'da', 'carroça'].concat(nomes(), palavras.parecidas, palavras.comuns);
+      lista = lista.filter(function (w, i) { return lista.indexOf(w) === i; });
+      try { r = new modelo.KaldiRecognizer(taxa, JSON.stringify(lista)); } catch (e) { return ok({ erro: 'não criou o reconhecedor: ' + (e && e.message) }); }
       function acabar(extra) { if (fim) return; fim = true; try { r.remove(); } catch (e) { /* nada */ } ok(Object.assign({ texto: textos.join(' ').replace(/\s+/g, ' ').trim() }, extra || {})); }
       r.on('result', function (m) { var t = (m.result && m.result.text) || ''; if (t) textos.push(t); });
       r.on('error', function (m) { acabar({ erro: String((m && m.error) || 'erro do motor') }); });
@@ -395,7 +411,7 @@ var EscutaJean = (function () {
       r.retrieveFinalResult();
       // o resultado final chega depois; sem resposta em 10 s = motor travado
       var t0 = Date.now();
-      (function esperar() { if (fim) return; if (textos.length && Date.now() - t0 > 1500) return acabar(); if (Date.now() - t0 > 10000) return acabar(textos.length ? null : { erro: 'o motor não respondeu em 10 s' }); setTimeout(esperar, 300); })();
+      (function esperar() { if (fim) return; if (textos.length && Date.now() - t0 > 1500) return acabar(); if (Date.now() - t0 > 25000) return acabar(textos.length ? null : { erro: 'o motor não respondeu em 25 s' }); setTimeout(esperar, 300); })();
     });
   }
   async function autoteste() {
@@ -445,6 +461,7 @@ var EscutaJean = (function () {
       'Ensino: ' + JSON.stringify(x.ensino || x.resultadoEnsino || null),
       'Testar o ouvido: ' + JSON.stringify(st.autoteste),
       'Chamadas pelo nome: ' + st.chamadas + ' | última: ' + JSON.stringify(st.resultadoChamada),
+      'Última captura enviada: ' + JSON.stringify(st.ultimaCaptura || null),
       'Gravação: ' + JSON.stringify(st.gravacaoTeste ? { texto: st.gravacaoTeste.texto, erro: st.gravacaoTeste.erro, pico: st.gravacaoTeste.pico } : null),
     ].join('\n');
   }
@@ -556,6 +573,7 @@ var EscutaJean = (function () {
     _simularNome: function () { ouviuONome(); },
     // a tela conta o que o servidor respondeu na ultima chamada (vai no diagnostico)
     anotarChamada: function (info) { st.resultadoChamada = Object.assign({ em: new Date().toLocaleTimeString('pt-BR') }, info); mudar(st.estado); },
+    ultimaCapturaUrl: function () { return ultimaCapturaUrl; },
     autoteste: autoteste, gravarTeste: gravarTeste, reabrirMicrofone: reabrirMicrofone, textoDiagnostico: textoDiagnostico,
   };
 })();

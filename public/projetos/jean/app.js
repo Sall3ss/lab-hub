@@ -1701,6 +1701,12 @@
       else if (a.erro && !a.texto) h += '<p class="erro">Teste do ouvido: ' + esc(a.erro) + '. O motor não funciona neste aparelho/navegador.</p>';
       else h += '<p class="' + (a.acertos >= 3 ? 'painel-dica ok' : 'erro') + '">Teste do ouvido: ' + (a.acertos >= 3 ? 'funcionando' : 'entendeu mal') + ' (' + a.acertos + ' de ' + a.de + ' palavras, ' + (a.ms / 1000).toFixed(1) + ' s). Ouviu: "' + esc(a.texto) + '"</p>';
     }
+    // 19/12: o que foi enviado ao Gemini na ultima chamada (tablet: chamada descartada com texto vazio)
+    var c = d.ultimaCaptura, curl = EscutaJean.ultimaCapturaUrl && EscutaJean.ultimaCapturaUrl();
+    if (c && curl) {
+      h += '<p class="ag-detalhe">Última chamada (' + esc(c.em) + '): ' + c.segundos + ' s gravados depois do nome, volume original ' + c.pico.toFixed(3) + (c.pico < 0.02 ? ' (muito baixo)' : '') + ', aumentado ' + c.ganho + 'x. Ouça o que foi enviado:</p>' +
+        '<audio controls src="' + curl + '" class="esc-audio"></audio>';
+    }
     if (g) {
       if (g.rodando) h += '<p class="ag-detalhe">Lendo a gravação...</p>';
       else h += '<p class="ag-detalhe">Gravação (volume máximo ' + g.pico.toFixed(2) + (g.pico < 0.05 ? ', MUITO BAIXO' : '') + '): ' + (g.texto ? 'entendi "' + esc(g.texto) + '"' : 'não entendi nenhuma palavra') + (g.erro ? ' (' + esc(g.erro) + ')' : '') + '</p>';
@@ -1754,7 +1760,7 @@
       $('esc-estado').textContent = textoEscuta(x); $('esc-fase').textContent = NOME_ESCUTA[x.estado] || ''; $('esc-ouvi').textContent = ouviTexto(x);
       var chave = JSON.stringify([x.estado, x.detalhe, x.ensino, x.resultadoEnsino, x.aprendidas]);
       if ($('esc-ensino').dataset.chave !== chave) { $('esc-ensino').dataset.chave = chave; $('esc-ensino').innerHTML = ensinoHtml(x); }
-      var chaveT = JSON.stringify([x.estado, x.diag && x.diag.autoteste, x.diag && x.diag.gravando, x.diag && x.diag.gravacaoTeste, x.diag && x.diag.motorMudo]);
+      var chaveT = JSON.stringify([x.estado, x.diag && x.diag.autoteste, x.diag && x.diag.gravando, x.diag && x.diag.gravacaoTeste, x.diag && x.diag.motorMudo, x.diag && x.diag.ultimaCaptura]);
       if ($('esc-testes') && $('esc-testes').dataset.chave !== chaveT) { $('esc-testes').dataset.chave = chaveT; $('esc-testes').innerHTML = testesEscutaHtml(x); }
     }
   }
