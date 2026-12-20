@@ -8,6 +8,14 @@
   var $ = function (id) { return document.getElementById(id); };
   var app = $('app'), carregando = $('carregando'), lista = $('conversas'), busca = $('busca');
   var rolagem = $('rolagem'), msgs = $('mensagens'), boasVindas = $('boas-vindas');
+  // 20/12: com/sem conversa vira classe (o CSS usava :has, que o Chrome 95 do tablet nao tem)
+  function marcarEnquadramento() {
+    var p = $('principal'); if (!p) return;
+    p.classList.toggle('com-conversa', boasVindas.hidden);
+    p.classList.toggle('sem-conversa', !boasVindas.hidden);
+  }
+  marcarEnquadramento();
+  new MutationObserver(marcarEnquadramento).observe(boasVindas, { attributes: true, attributeFilter: ['hidden'] });
   var form = $('entrada'), campo = $('texto'), botao = $('enviar'), tituloBarra = $('titulo-conversa');
   var menu = $('menu-conversa');
   var esc = TextoJean.esc;
@@ -64,6 +72,18 @@
   }
 
   // ---------------------------------------------------------------- lateral
+  // 20/12 (dono): recolher no PC/tablet, ficando so os icones. Lembrado no aparelho.
+  function recolherLateral(sim) {
+    app.classList.toggle('recolhida', sim);
+    var b = $('recolher-lateral');
+    b.setAttribute('aria-expanded', String(!sim));
+    b.setAttribute('aria-label', sim ? 'Abrir a lista de conversas' : 'Recolher a lista de conversas');
+    b.title = sim ? 'Abrir a lista' : 'Recolher a lista';
+    try { localStorage.setItem('jean.lateral', sim ? 'recolhida' : 'aberta'); } catch (e) { /* nada */ }
+  }
+  try { if (localStorage.getItem('jean.lateral') === 'recolhida') recolherLateral(true); } catch (e) { /* nada */ }
+  $('recolher-lateral').addEventListener('click', function () { recolherLateral(!app.classList.contains('recolhida')); });
+  $('nova-barra').addEventListener('click', function () { novaConversa(); });
   function lateral(abrir) {
     app.classList.toggle('lateral-aberta', abrir);
     document.querySelector('.veu').hidden = !abrir;

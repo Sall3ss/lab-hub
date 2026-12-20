@@ -795,6 +795,18 @@ Telegram → palavra de chamada "Jean" no tablet.
   segunda cópia. Palavra única repetida ("não não", "que que") continua. Conferido com 10
   frases, incluindo frases que não podem mudar ("a casa é a casa da Ana").
 
+- **20/12: visual (pedido do dono, print do PC).**
+  - Lateral recolhível no PC/tablet (seta no topo): fica uma coluna com voltar, abrir de novo
+    e "+" nova conversa; lembrado no aparelho (`jean.lateral`). No celular segue a gaveta, e a
+    barra ganhou o "+" de nova conversa.
+  - Aviso da escuta só com o ícone (os nomes ficam no texto ao passar o mouse). Texto só
+    quando pede algo: "Toque para ouvir", erro, "Pode falar".
+  - Enquadramento: o CSS usava `:has`, que o Chrome 95 do tablet não conhece. Lá a esfera
+    nunca encolhia ao abrir conversa e empurrava as mensagens. Agora são classes
+    (`com-conversa`/`sem-conversa`, ligadas pelo app.js) e as alturas seguem a ALTURA da
+    janela (abaixo de 760 px e de 620 px tudo encolhe; em 601 px some o aviso beta, o emblema
+    e a frase de boas-vindas). Conferido em print: tablet 962x601, PC 1280 e celular 390.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

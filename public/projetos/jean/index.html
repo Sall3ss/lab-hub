@@ -60,14 +60,18 @@ uplink    ok</pre>
   <div class="app" id="app" hidden>
     <aside class="lateral" id="lateral" aria-label="Conversas">
       <div class="lateral-topo">
-        <a class="voltar" href="/">← Hub</a>
+        <a class="voltar" href="/" title="Voltar ao Hub">←<span> Hub</span></a>
+        <!-- 20/12 (dono): recolher a lateral no PC/tablet, ficando só os ícones -->
+        <button type="button" class="icone so-pc recolher" id="recolher-lateral" aria-label="Recolher a lista de conversas" title="Recolher a lista" aria-expanded="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+        </button>
         <button type="button" class="icone so-celular" data-fechar-lateral aria-label="Fechar lista de conversas">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       </div>
-      <button type="button" class="nova" id="nova">
+      <button type="button" class="nova" id="nova" title="Iniciar nova conversa">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        Iniciar nova conversa
+        <span>Iniciar nova conversa</span>
       </button>
       <input class="busca" id="busca" type="search" placeholder="Buscar conversas" aria-label="Buscar conversas" autocomplete="off" />
       <nav class="conversas" id="conversas" aria-live="polite"></nav>
@@ -82,6 +86,9 @@ uplink    ok</pre>
       <header class="barra">
         <button type="button" class="icone so-celular" id="abrir-lateral" aria-label="Abrir lista de conversas">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <button type="button" class="icone so-celular" id="nova-barra" aria-label="Iniciar nova conversa" title="Iniciar nova conversa">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         </button>
         <h1 id="titulo-conversa">Jean</h1>
         <span class="contexto-chip" id="contexto-chip" hidden></span>

@@ -373,17 +373,17 @@ body {
 :root[data-jean=ouvindo] .esfera-luz { animation: piscar 1.2s infinite; }
 
 /* Com mensagens: a esfera encolhe para o alto e a conversa ocupa o meio. */
-.principal:has(#boas-vindas[hidden]) .palco { padding-top: .35rem; }
-.principal:has(#boas-vindas[hidden]) .esfera-area { height: 7.5rem; }
-.principal:has(#boas-vindas[hidden]) .hud { display: none; }
-.principal:has(#boas-vindas[hidden]) .esfera-estado { right: auto; left: calc(50% + 4.2rem); bottom: 50%; transform: translateY(50%); }
+.principal.com-conversa .palco { padding-top: .35rem; }
+.principal.com-conversa .esfera-area { height: 7.5rem; }
+.principal.com-conversa .hud { display: none; }
+.principal.com-conversa .esfera-estado { right: auto; left: calc(50% + 4.2rem); bottom: 50%; transform: translateY(50%); }
 /* Sem mensagens: a conversa não ocupa espaço e o palco fica no meio. */
-.principal:has(#boas-vindas:not([hidden])) .conversa { flex: 0 0 auto; padding: 0; }
-.principal:has(#boas-vindas:not([hidden])) .palco { flex: 1; justify-content: center; }
+.principal.sem-conversa .conversa { flex: 0 0 auto; padding: 0; }
+.principal.sem-conversa .palco { flex: 1; justify-content: center; }
 /* Conversa por voz: a esfera cresce de novo, na mesma tela, com as falas embaixo. */
-.principal.em-voz:has(#boas-vindas) .esfera-area { height: clamp(11rem, 34vh, 20rem); }
-.principal.em-voz:has(#boas-vindas) .hud { display: flex; }
-.principal.em-voz:has(#boas-vindas) .esfera-estado { left: auto; right: 9%; bottom: 7%; transform: none; }
+.principal.em-voz .esfera-area { height: clamp(11rem, 34vh, 20rem); }
+.principal.em-voz .hud { display: flex; }
+.principal.em-voz .esfera-estado { left: auto; right: 9%; bottom: 7%; transform: none; }
 
 .conversa { position: relative; }
 .mensagens { gap: 1.25rem; }
@@ -429,17 +429,17 @@ body {
   .hud-1 { top: 4%; } .hud-2 { top: 4%; }
   .hud-anel { width: 1.8rem; height: 1.8rem; }
   .esfera-estado { right: 50%; transform: translateX(50%); bottom: 0; }
-  .principal:has(#boas-vindas[hidden]) .esfera-area { height: 5.5rem; }
-  .principal:has(#boas-vindas[hidden]) .esfera-estado { left: calc(50% + 3rem); right: auto; }
-  .principal.em-voz:has(#boas-vindas) .esfera-area { height: clamp(10rem, 30vh, 15rem); }
-  .principal.em-voz:has(#boas-vindas) .esfera-estado { left: auto; right: 50%; transform: translateX(50%); bottom: 0; }
-  .principal.em-voz:has(#boas-vindas) .hud { display: none; }
+  .principal.com-conversa .esfera-area { height: 5.5rem; }
+  .principal.com-conversa .esfera-estado { left: calc(50% + 3rem); right: auto; }
+  .principal.em-voz .esfera-area { height: clamp(10rem, 30vh, 15rem); }
+  .principal.em-voz .esfera-estado { left: auto; right: 50%; transform: translateX(50%); bottom: 0; }
+  .principal.em-voz .hud { display: none; }
   .voz-conversa, .aviso-beta { width: calc(100% - 1.5rem); }
 }
 body.compacto .fundo-codigo { display: none; }
 body.compacto .esfera-area { height: clamp(11rem, 32vh, 16rem); }
 body.compacto .hud-3, body.compacto .hud-4 { display: none; }
-body.compacto .principal:has(#boas-vindas[hidden]) .esfera-area { height: 5.5rem; }
+body.compacto .principal.com-conversa .esfera-area { height: 5.5rem; }
 @media (prefers-reduced-motion: reduce) { .hud-anel, .esfera-luz { animation: none !important; } }
 
 /* 16/11: logo da Jean (do dono) no lugar do "J" (emblema da saudação e avatar das respostas). */
@@ -574,3 +574,59 @@ img.avatar { width: 2.1rem; height: 2.1rem; border-radius: 0; background: none; 
 .casa-linha { align-items: center; }
 .casa-linha .mini { flex-shrink: 0; }
 #ditado.pensando { opacity: .55; animation: none; }
+
+/* 20/12 (dono): o enquadramento nao dependia mais do :has (o tablet tem Chrome 95, que nao
+   conhece :has, e la a esfera nunca diminuia). Classes com-conversa/sem-conversa vem do
+   app.js. Alturas pela ALTURA da janela: tela baixa (tablet deitado, 601 px) encolhe tudo. */
+.principal.com-conversa .esfera-area { height: clamp(4.5rem, 14vh, 7.5rem); }
+.principal.sem-conversa .esfera-area { height: clamp(9rem, 40vh, 25rem); }
+@media (max-height: 760px) {
+  .palco { padding-top: .75rem; }
+  .boas-vindas .emblema { width: 44px; height: 44px; }
+  .boas-vindas h2 { font-size: 1.6rem; margin-bottom: .25rem; }
+  .boas-vindas p { font-size: .92rem; }
+  .principal.sem-conversa .esfera-area { height: clamp(8rem, 36vh, 18rem); }
+  .principal.em-voz .esfera-area { height: clamp(8rem, 30vh, 15rem); }
+  .conversa { padding-top: 1rem; padding-bottom: 1rem; }
+  .entrada { margin-bottom: .6rem; }
+}
+@media (max-height: 620px) {
+  .barra { padding-top: .4rem; padding-bottom: .4rem; }
+  .boas-vindas .emblema { display: none; }
+  .boas-vindas p { display: none; }
+  .principal.com-conversa .palco { padding-top: .15rem; }
+  .principal.com-conversa .esfera-area { height: clamp(3.5rem, 11vh, 5rem); }
+  .principal.com-conversa .esfera-estado { left: calc(50% + 2.4rem); }
+  .principal.sem-conversa .esfera-area { height: clamp(7rem, 38vh, 14rem); }
+  .principal.em-voz .esfera-area { height: clamp(6rem, 26vh, 11rem); }
+  .principal.em-voz .hud { display: none; }
+  .hud-3, .hud-4 { display: none; }
+  .aviso-beta { display: none; }
+}
+
+/* 20/12 (dono): lateral recolhida no PC/tablet - fica uma coluna de icones (voltar, abrir de
+   novo e nova conversa). Lembrado no aparelho. No celular continua a gaveta, e a barra ganha
+   o "+" de nova conversa. */
+.so-pc { display: inline-grid; }
+.recolher svg { transition: transform .2s ease; }
+body.compacto .so-pc { display: none; }
+@media (max-width: 760px) { .so-pc { display: none; } }
+@media (min-width: 761px) {
+  body:not(.compacto) .app.recolhida { grid-template-columns: 3.75rem 1fr; }
+  body:not(.compacto) .app.recolhida .lateral { padding: .9rem .45rem; align-items: center; }
+  body:not(.compacto) .app.recolhida .lateral-topo { flex-direction: column; gap: .5rem; }
+  body:not(.compacto) .app.recolhida .voltar span,
+  body:not(.compacto) .app.recolhida .nova span,
+  body:not(.compacto) .app.recolhida .busca,
+  body:not(.compacto) .app.recolhida .conversas,
+  body:not(.compacto) .app.recolhida .lateral-pe { display: none; }
+  body:not(.compacto) .app.recolhida .nova { width: 2.75rem; height: 2.75rem; padding: 0; justify-content: center; }
+  body:not(.compacto) .app.recolhida .recolher svg { transform: rotate(180deg); }
+}
+
+/* 20/12 (dono): o aviso da escuta fica so com o icone; texto so quando pede algo de voce */
+.escuta-pilula span { display: none; }
+.escuta-pilula { padding: .45rem; }
+.escuta-pilula[data-estado="toque"] span, .escuta-pilula[data-estado="erro"] span, .escuta-pilula[data-estado="chamada"] span { display: inline; }
+.escuta-pilula[data-estado="toque"], .escuta-pilula[data-estado="erro"], .escuta-pilula[data-estado="chamada"] { padding: .35rem .65rem; }
+.escuta-pilula[data-estado="pausada"], .escuta-pilula[data-estado="carregando"] { opacity: .6; }
