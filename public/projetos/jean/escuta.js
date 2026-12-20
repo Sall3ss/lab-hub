@@ -21,13 +21,13 @@ var EscutaJean = (function () {
   var BASE = '/projetos/jean/escuta/';
   // 19/12: era 'jean.escuta', a MESMA chave que a conversa por voz usa para "navegador/gemini":
   // uma apagava a outra (o ditado falhar desligava a escuta). Agora separadas.
-  var CH_LIGADA = 'jean.escutaLigada', CH_NIVEL = 'jean.escutaNivel', CH_APRENDIDAS = 'jean.escutaNomes', CH_APELIDO = 'jean.escutaApelido';
+  var CH_LIGADA = 'jean.escutaLigada', CH_NIVEL = 'jean.escutaNivel', CH_APRENDIDAS = 'jean.escutaNomes';
   // 19/12: segundo nome para chamar (o "Djin" vira gim/tim/din no ouvido). Lista testada; o servidor confere igual.
-  // 19/12 (2): nomes da cultura pop pedidos pelo dono, os que o ouvido acertou 12/12. Os de duas
-  // palavras so valem com as duas em sequencia ("na sexta eu vou" nao chama).
-  var APELIDOS = { 'sexta-feira': 'Sexta-Feira', trinity: 'Trinity', samantha: 'Samantha', 'rainha-vermelha': 'Rainha Vermelha', xavier: 'Xavier', judith: 'Judith',
-    aurora: 'Aurora', estrela: 'Estrela', sentinela: 'Sentinela', sistema: 'Sistema', computador: 'Computador' };
-  function palavrasDoApelido(a) { return APELIDOS[a] ? a.split('-') : []; }
+  // 19/12: outros nomes SO PARA CHAMAR (dono: o "Djin" vira gim/tim/din no ouvido). Ela continua
+  // sendo a Jean. Testados no ouvido: 12/12, sem alarme falso. Os de duas palavras so valem com
+  // as duas em sequencia ("na sexta eu vou" nao chama).
+  var APELIDOS = { 'sexta-feira': 'Sexta-Feira', trinity: 'Trinity' };
+  var SEQUENCIAS = Object.keys(APELIDOS).map(function (k) { return k.split('-'); });
   // Palavras curtas e comuns demais para virar "nome" (disparariam o tempo todo).
   var COMUNS_DEMAIS = ['de', 'que', 'o', 'a', 'e', 'se', 'um', 'uma', 'não', 'do', 'da', 'para', 'com', 'os', 'as', 'em', 'no', 'na', 'é', 'ou', 'ao', 'eu', 'me', 'já', 'sim', 'mas', 'por', 'mais', 'tá', 'né'];
   var NIVEIS = { alta: 'Alta', normal: 'Normal', baixa: 'Baixa' };
@@ -61,7 +61,7 @@ var EscutaJean = (function () {
         autoteste: st.autoteste, gravacaoTeste: st.gravacaoTeste, gravando: !!gravTeste,
         motorMudo: st.frases >= 3 && st.resultados === 0,
         taxa: ctx ? ctx.sampleRate : 0, som: ctx ? ctx.state : '', microfone: stream ? (stream.getAudioTracks()[0] || {}).readyState || '' : '',
-        nomeMicrofone: stream ? (stream.getAudioTracks()[0] || {}).label || '' : '' }, aprendidas: aprendidas(), apelido: apelido(), apelidoNome: APELIDOS[apelido()] || '', ensino: ensino ? { tentativas: ensino.tentativas.slice(), alvo: ensino.alvo } : null, resultadoEnsino: resultadoEnsino,
+        nomeMicrofone: stream ? (stream.getAudioTracks()[0] || {}).label || '' : '' }, aprendidas: aprendidas(), apelidos: Object.keys(APELIDOS).map(function (k) { return APELIDOS[k]; }), ensino: ensino ? { tentativas: ensino.tentativas.slice(), alvo: ensino.alvo } : null, resultadoEnsino: resultadoEnsino,
     };
   }
   function mudar(estado, detalhe) {
@@ -69,15 +69,8 @@ var EscutaJean = (function () {
     ouvintes.forEach(function (f) { try { f(publico()); } catch (e) { /* tela */ } });
   }
   function aprendidas() { try { var a = JSON.parse(ler(CH_APRENDIDAS, '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-  function apelido() { var a = ler(CH_APELIDO, 'aurora'); return APELIDOS[a] ? a : a === 'nenhum' ? 'nenhum' : 'aurora'; }
-  function nomes() { return palavras.nome.concat(aprendidas(), palavrasDoApelido(apelido())); }
-  function mudarApelido(a) {
-    if (a !== 'nenhum' && !APELIDOS[a]) return;
-    gravar(CH_APELIDO, a);
-    if (nomesServidor && nomesServidor.apelido) nomesServidor.apelido(a).catch(function () { /* sobe na proxima */ });
-    if (rec && ctx && palavras && !ensino) novoReconhecedor();
-    mudar(st.estado);
-  }
+  function nomes() { return palavras.nome.concat(aprendidas(), [].concat.apply([], SEQUENCIAS)); }
+
   function nivel() { var n = ler(CH_NIVEL, 'normal'); return NIVEIS[n] ? n : 'normal'; }
 
   var suportado = !!(window.WebAssembly && window.Worker && (window.AudioContext || window.webkitAudioContext) &&
@@ -148,11 +141,12 @@ var EscutaJean = (function () {
   }
 
   function temNome(texto) {
-    var p = String(texto || '').split(/\s+/), seq = palavrasDoApelido(apelido());
+    var p = String(texto || '').split(/\s+/);
     if (palavras.nome.concat(aprendidas()).some(function (w) { return p.indexOf(w) >= 0; })) return true;
-    if (!seq.length) return false;
-    for (var i = 0; i + seq.length <= p.length; i++) if (seq.every(function (w, k) { return p[i + k] === w; })) return true;
-    return false;
+    return SEQUENCIAS.some(function (seq) {
+      for (var i = 0; i + seq.length <= p.length; i++) if (seq.every(function (w, k) { return p[i + k] === w; })) return true;
+      return false;
+    });
   }
 
   function novoReconhecedor() {
@@ -241,11 +235,6 @@ var EscutaJean = (function () {
     if (!nomesServidor) return;
     nomesServidor.ler().then(function (r) {
       var doServidor = r && r.nomes;
-      if (r && r.apelido && r.apelido !== apelido()) {
-        gravar(CH_APELIDO, r.apelido);
-        if (rec && ctx && palavras && !ensino) novoReconhecedor();
-        mudar(st.estado);
-      }
       if (!Array.isArray(doServidor)) return;
       var local = aprendidas(), juntos = doServidor.slice();
       local.forEach(function (w) { if (juntos.indexOf(w) < 0) juntos.push(w); });
@@ -560,7 +549,6 @@ var EscutaJean = (function () {
   return {
     suportado: suportado, NIVEIS: NIVEIS,
     iniciar: iniciar, ligar: ligar, desligar: desligar, mudarNivel: mudarNivel, ouvirPedido: ouvirPedido,
-    APELIDOS: APELIDOS, mudarApelido: mudarApelido,
     ensinar: ensinar, cancelarEnsino: function () { terminarEnsino(true); }, esquecerAprendidas: esquecerAprendidas,
     situacao: publico,
     aoMudar: function (f) { ouvintes.push(f); },

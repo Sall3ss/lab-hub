@@ -250,7 +250,7 @@ export function fraseDoComando({ acao, valor }, { feitos, falhas }) {
 // como o lembrete direto. O que não bater segue para a Jean normal.
 export function entenderPedidoDeCasa(original) {
   let t = semAcento(original).replace(/[.!?]+$/, '').replace(/,?\s*(por favor|pf|obrigad[oa])$/, '').trim();
-  t = t.replace(/^(ei,?\s+|ok,?\s+)?(jean|djin|gin|jin|tim|aurora|estrela|sentinela|sistema|computador|sexta[- ]?feira|samantha|rainha vermelha|xavier|judith|trinity)\b[,.!]?\s*/, '').replace(/^(por favor,?\s+)/, '').trim();
+  t = t.replace(/^(ei,?\s+|ok,?\s+)?(jean|djin|gin|jin|tim|sexta[- ]?feira|trinity)\b[,.!]?\s*/, '').replace(/^(por favor,?\s+)/, '').trim();
   let m;
   if ((m = t.match(/^(liga|ligar|acende|acender|acenda|ligue)\s+(.{2,40})$/))) return { acao: 'ligar', aparelho: m[2] };
   if ((m = t.match(/^(desliga|desligar|apaga|apagar|apague|desligue)\s+(.{2,40})$/))) return { acao: 'desligar', aparelho: m[2] };

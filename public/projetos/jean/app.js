@@ -1627,8 +1627,8 @@
   }
   // 19/12: "Jean" ou o segundo nome escolhido (Aurora por padrão)
   function comoChamar(x, comReticencias) {
-    var r = comReticencias ? '...' : '';
-    return '"Jean' + (comReticencias ? ', ' + r : '') + '"' + (x.apelidoNome ? ' ou "' + x.apelidoNome + (comReticencias ? ', ' + r : '') + '"' : '');
+    var todos = ['Jean'].concat(x.apelidos || []).map(function (n) { return '"' + n + (comReticencias ? ', ...' : '') + '"'; });
+    return todos.length > 1 ? todos.slice(0, -1).join(', ') + ' ou ' + todos[todos.length - 1] : todos[0];
   }
   function secaoEscuta() {
     if (embutido) return '';
@@ -1640,10 +1640,7 @@
     return '<section class="projeto" id="sec-escuta"><div class="projeto-topo"><h3>Chamar pelo nome</h3><span class="fase" id="esc-fase">' + esc(x.ligada ? NOME_ESCUTA[x.estado] || '' : 'Desligada') + '</span></div>' +
       '<p class="painel-dica">Diga ' + esc(comoChamar(x, true)) + ' perto do aparelho, sem tocar em nada. O ouvido roda aqui no aparelho: nada sai dele até ouvir o nome. Baixa 31 MB na primeira vez. Funciona com esta página aberta na frente e a tela acesa.</p>' +
       '<label class="chave"><input type="checkbox" id="esc-ligada"' + (x.ligada ? ' checked' : '') + '> <span>Ouvir quando chamarem ' + esc(comoChamar(x)) + ' neste aparelho</span></label>' +
-      '<label class="esc-mic"><span class="ag-detalhe">Segundo nome para chamar</span><select id="esc-apelido">' +
-        Object.keys(EscutaJean.APELIDOS).map(function (k) { return '<option value="' + k + '"' + (x.apelido === k ? ' selected' : '') + '>' + EscutaJean.APELIDOS[k] + '' + '</option>'; }).join('') +
-        '<option value="nenhum"' + (x.apelido === 'nenhum' ? ' selected' : '') + '>Nenhum (só "Jean")</option></select></label>' +
-      '<p class="ag-detalhe">"Djin" não existe em português e o ouvido do aparelho confunde com "gim", "tim" e "din". Todos os segundos nomes da lista foram testados no ouvido (Sexta-Feira, do Homem de Ferro; Trinity, de Matrix; Samantha, de Ela; Rainha Vermelha, de Resident Evil; Xavier, dos X-Men; Judith; e outros). Vale em todos os aparelhos.</p>' +
+      '<p class="ag-detalhe">"Djin" não existe em português e o ouvido do aparelho confunde com "gim", "tim" e "din". Por isso ela também atende por Sexta-Feira (do Homem de Ferro) e Trinity (de Matrix), só para chamar: continua sendo a Jean.</p>' +
       (x.ligada ? '<p class="ag-detalhe" id="esc-estado">' + esc(textoEscuta(x)) + '</p>' +
         '<label class="esc-mic"><span class="ag-detalhe">Microfone</span><select id="esc-mic"><option value="">Padrão do sistema</option></select></label>' +
         '<div class="esc-niveis"><span class="ag-detalhe">Sensibilidade</span>' + niveis + '</div>' +
@@ -1720,7 +1717,6 @@
       .map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === atual ? ' selected' : '') + '>' + esc(m.nome) + '</option>'; }).join('');
   }
   corpoPainel.addEventListener('change', function (ev) {
-    if (ev.target.id === 'esc-apelido') { EscutaJean.mudarApelido(ev.target.value); desenharAgenda(); return; }
     if (ev.target.id !== 'esc-mic') return;
     VozJean.escolherMicrofone(ev.target.value);
     EscutaJean.reabrirMicrofone();
@@ -1842,7 +1838,6 @@
       nomes: {
         ler: function () { return api('/escuta/nomes'); },
         gravar: function (lista) { return api('/escuta/nomes', { method: 'PUT', body: JSON.stringify({ nomes: lista }) }); },
-        apelido: function (a) { return api('/escuta/apelido', { method: 'PUT', body: JSON.stringify({ apelido: a }) }); },
       },
     });
     desenharPilulaEscuta(EscutaJean.situacao());

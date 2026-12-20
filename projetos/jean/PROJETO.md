@@ -732,6 +732,14 @@ Telegram → palavra de chamada "Jean" no tablet.
   sexta eu vou na feira comprar fruta" não acordou em 40 s.
   - Tablet: não atendeu nem com Jean nem com Aurora (o PC atende): falta o diagnóstico do tablet.
 
+- **19/12: nomes para chamar fixados: Jean, Sexta-Feira e Trinity** (dono). Os três valem ao
+  mesmo tempo, em todos os aparelhos, sem escolha na tela. São SÓ para chamar: o nome dela e
+  do projeto continua Jean (personalidade avisada para não se apresentar por eles). Saíram a
+  escolha de segundo nome e a rota `PUT /escuta/apelido` (criadas no mesmo dia). Até achar um
+  jeito de o ouvido reconhecer melhor o "Djin". Testado no navegador com o ouvido de verdade:
+  "Sexta-feira, que horas são?" e "Trinity, que horas são?" acordaram e responderam; "Na sexta
+  eu vou na feira comprar fruta" não acordou em 40 s; tela no celular sem erro.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

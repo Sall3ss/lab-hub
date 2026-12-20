@@ -116,7 +116,7 @@ export function entenderPedidoDeLembrete(original) {
   // 18/12: o que se REPETE ("todo dia às 9h me lembre...") e rotina: fica com a Jean (criar_rotina).
   if (REPETE.test(String(original || ''))) return null;
   let t = semRepeticao(String(original || '').replace(/\s+/g, ' ').trim());
-  t = t.replace(/^(ei,?\s+|ok,?\s+)?(jean|djin|gin|jin|tim|aurora|estrela|sentinela|sistema|computador|sexta[- ]?feira|samantha|rainha vermelha|xavier|judith|trinity)\b[,.!]?\s*/i, '');
+  t = t.replace(/^(ei,?\s+|ok,?\s+)?(jean|djin|gin|jin|tim|sexta[- ]?feira|trinity)\b[,.!]?\s*/i, '');
   const gatilho = t.match(/^(por favor,?\s+)?(me\s+)?(lembr(?:e|a|ar)|avis(?:e|a|ar))(\s*-?\s*me)?\b\s*/i);
   if (!gatilho) return null;
   let resto = t.slice(gatilho[0].length).replace(/\s*(,?\s*por favor|,?\s*obrigad[oa])\s*[.!?]*\s*$/i, '').replace(/[.!?]+$/, '').trim();

@@ -132,7 +132,7 @@
    19/12: diagnóstico ao vivo da escuta; C - a Jean comanda o Cortex (consulta e 3 ações com cartão, pelas rotas do próprio Cortex).
    19/12: escuta - testes do ouvido na tela; o jeito de chamar ensinado num aparelho vale em todos; microfone escolhido na própria escuta.
    19/12: despertador - Worker com cron a cada minuto: lembretes e rotinas no Telegram e missões andando com a página fechada (migration 0050).
-   19/12: escuta - segundo nome para chamar (padrão Aurora, escolhível), porque o "Djin" vira gim/tim/din no ouvido do aparelho.
+   19/12: escuta - também atende por Sexta-Feira e Trinity (só para chamar; continua Jean), porque o "Djin" vira gim/tim/din no ouvido do aparelho.
    19/12: Casa - controla luzes, fitas, tomadas e ventiladores Smart Life/Tuya (nuvem oficial) por conversa, voz, Telegram e rotinas; fechadura/portão/câmera ficam fora. Falta o dono ter um aparelho Smart Life.
    Estado e decisões em `projetos/jean/PROJETO.md`.
 
