@@ -1995,17 +1995,44 @@
   // 20/12 (dono): ao ser chamada ela RESPONDE, não só muda a cor do ícone. Frases curtas, sem
   // o nome do dono (pode ser visita no tablet), sorteadas sem repetir a última. Tocam na hora:
   // ficam gravadas no aparelho com a voz dela (VozJean.prepararFalas).
-  var FALAS_CHAMADO = ['Oi?', 'Pode falar.', 'Tô ouvindo.', 'Oi, tô aqui.', 'Diga.'];
-  var FALAS_ENTENDI = ['Entendi, só um instante.', 'Certo, já vejo.', 'Deixa comigo.', 'Já te respondo.', 'Só um segundo.'];
-  var ultimaFala = '';
+  // 20/12 (dono: "um repertório solto, não sempre a mesma"): listas maiores, e ela evita as
+  // últimas 6 de cada lista (guardadas no aparelho, valem depois de recarregar).
+  var FALAS_CHAMADO = ['Oi?', 'Pode falar.', 'Tô ouvindo.', 'Oi, tô aqui.', 'Diga.', 'Sim?', 'Pois não?', 'Fala comigo.',
+    'Tô aqui, pode mandar.', 'Opa, pode falar.', 'Oi, o que manda?', 'Hum? Tô ouvindo.', 'Pronto, pode falar.', 'Chamou?', 'Às ordens.',
+    'Oi, pode dizer.', 'Tô na escuta.', 'Aqui! Pode falar.'];
+  var FALAS_ENTENDI = ['Entendi, só um instante.', 'Certo, já vejo.', 'Deixa comigo.', 'Já te respondo.', 'Só um segundo.',
+    'Beleza, um momento.', 'Ok, vou ver aqui.', 'Hum, deixa eu ver.', 'Pode deixar.', 'Já vou ver isso.', 'Certo, um instante.',
+    'Entendido.', 'Tá, deixa eu conferir.', 'Um momentinho.', 'Anotado, já volto com isso.', 'Boa, deixa eu olhar.'];
+  var EVITAR_ULTIMAS = 6;
   function responderChamada() { try { return localStorage.getItem('jean.responderChamada') !== '0'; } catch (e) { return true; } }
   function prepararFalasDaChamada(espera) {
     if (!responderChamada()) return;
-    setTimeout(function () { VozJean.prepararFalas(FALAS_CHAMADO.concat(FALAS_ENTENDI)); }, espera);
+    // intercala as duas listas, para as primeiras guardadas já cobrirem os dois momentos
+    var todas = [];
+    for (var i = 0; i < Math.max(FALAS_CHAMADO.length, FALAS_ENTENDI.length); i++) {
+      if (FALAS_CHAMADO[i]) todas.push(FALAS_CHAMADO[i]);
+      if (FALAS_ENTENDI[i]) todas.push(FALAS_ENTENDI[i]);
+    }
+    setTimeout(function () { VozJean.prepararFalas(todas, 8); }, espera);
   }
-  function falarConfirmacao(lista) {
-    var opcoes = lista.filter(function (f) { return f !== ultimaFala; });
-    var texto = ultimaFala = opcoes[Math.floor(Math.random() * opcoes.length)];
+  function falasRecentes() { try { return JSON.parse(localStorage.getItem('jean.falasRecentes') || '[]'); } catch (e) { return []; } }
+  async function escolherFala(lista) {
+    var recentes = falasRecentes();
+    var livres = lista.filter(function (f) { return recentes.indexOf(f) < 0; });
+    if (!livres.length) livres = lista.slice();
+    // Prefere as já guardadas (voz dela, na hora); se sobrarem menos de 3, usa qualquer uma
+    // (a voz do navegador fala as que ainda não foram guardadas).
+    var guardadas = await VozJean.falasGuardadas();
+    var prontas = livres.filter(function (f) { return guardadas.indexOf(f) >= 0; });
+    var opcoes = prontas.length >= 3 ? prontas : livres;
+    var texto = opcoes[Math.floor(Math.random() * opcoes.length)];
+    var daLista = recentes.filter(function (f) { return lista.indexOf(f) >= 0; }).concat(texto).slice(-EVITAR_ULTIMAS);
+    var outras = recentes.filter(function (f) { return lista.indexOf(f) < 0; });
+    try { localStorage.setItem('jean.falasRecentes', JSON.stringify(outras.concat(daLista))); } catch (e) { /* nada */ }
+    return texto;
+  }
+  async function falarConfirmacao(lista) {
+    var texto = await escolherFala(lista);
     return new Promise(function (ok) {
       VozJean.falarCurto(texto, {
         aoComecar: function () { if (!conversaVoz.ativa) Esfera.modo('falando'); },

@@ -207,13 +207,18 @@ var VozJean = (function () {
   // navegador fala, que tambem e imediata.
   var CACHE_FALAS = 'jean-falas-v1', preparando = false;
   function chaveFala(texto) { return '/__jean-falas/' + encodeURIComponent(texto); }
-  async function prepararFalas(lista) {
+  // No maximo `porVez` frases novas por abertura da pagina: cada uma gasta uma geracao da voz
+  // do Gemini (uma vez so por aparelho); o repertorio completa ao longo de algumas aberturas.
+  async function prepararFalas(lista, porVez) {
     if (preparando || !window.caches) return;
     preparando = true;
+    var novas = 0;
     try {
       var c = await caches.open(CACHE_FALAS);
       for (var i = 0; i < lista.length; i++) {
         if (await c.match(chaveFala(lista[i]))) continue;
+        if (porVez && novas >= porVez) break;
+        novas++;
         var r = await fetch(API + '/falar', { method: 'POST', credentials: 'same-origin',
           headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto: lista[i] }) });
         if (!r.ok || !/event-stream/.test(r.headers.get('content-type') || '')) break; // sem a voz do Gemini agora: tenta outro dia
@@ -223,6 +228,15 @@ var VozJean = (function () {
       }
     } catch (e) { /* sem rede ou sem cota: fica a voz do navegador */ }
     finally { preparando = false; }
+  }
+  // Frases ja guardadas neste aparelho (a tela prefere essas: tocam com a voz dela).
+  async function falasGuardadas() {
+    try {
+      if (!window.caches) return [];
+      return (await (await caches.open(CACHE_FALAS)).keys()).map(function (r) {
+        return decodeURIComponent(new URL(r.url).pathname.replace('/__jean-falas/', ''));
+      });
+    } catch (e) { return []; }
   }
   async function falarCurto(texto, opcoes) {
     opcoes = opcoes || {};
@@ -514,7 +528,7 @@ var VozJean = (function () {
     microfoneEscolhido: microfoneEscolhido, escolherMicrofone: escolherMicrofone,
     listarMicrofones: listarMicrofones, medirMicrofone: medirMicrofone, escutarPeloGemini: escutarPeloGemini,
     paraVoz: paraVoz, falar: falar, parar: parar, destravar: destravar,
-    falarCurto: falarCurto, prepararFalas: prepararFalas,
+    falarCurto: falarCurto, prepararFalas: prepararFalas, falasGuardadas: falasGuardadas,
     falando: function () { return !!atual; },
     nivel: nivel,
     motor: function () { return ultimoMotor; },

@@ -899,6 +899,14 @@ Telegram → palavra de chamada "Jean" no tablet.
     padrão, por aparelho); desligada volta a ser só o bipe.
   - Testado no navegador (tablet 962x601): só nome, nome + pedido, fala guardada tocando pela
     voz do Gemini, chave desligada.
+  - **20/12, repertório solto** (dono: "não queria que ela ficasse sempre usando a mesma"):
+    18 frases para quando chamam só o nome e 16 para quando o pedido vem junto. Ela evita as
+    últimas 6 de cada lista, e o histórico fica guardado no aparelho (`jean.falasRecentes`),
+    então vale depois de recarregar. Prefere as frases já guardadas com a voz dela; se sobrarem
+    menos de 3, usa qualquer uma, e a voz do navegador fala as que ainda não foram guardadas.
+    A cada abertura da página, no máximo 8 frases novas são guardadas (uma geração da voz do
+    Gemini cada, uma vez só por aparelho), intercalando as duas listas; o repertório completa
+    em umas 4 aberturas. Testado: 10 chamadas seguidas, nenhuma frase repetida.
 
 ## Próximo passo
 
