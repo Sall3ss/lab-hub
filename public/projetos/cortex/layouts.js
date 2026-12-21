@@ -475,9 +475,15 @@
   function carregarLista() {
     return dep.api('/layouts').then(function (j) { lista = j.layouts || []; return lista; });
   }
+  var focoAntes = null, peloTeclado = false;
+  document.addEventListener('keydown', function () { peloTeclado = true; }, true);
+  document.addEventListener('pointerdown', function () { peloTeclado = false; }, true);
   function fechar() {
     sairDaqui(function () {
       $('lay-tela').hidden = true; document.body.style.overflow = overflowAntes; atual = null; fotoCorte = null;
+      // 21/12: o foco volta para o botão que abriu a tela
+      if (focoAntes && focoAntes.focus && document.contains(focoAntes)) focoAntes.focus({ preventScroll: true });
+      focoAntes = null;
       var cb = aoFecharCorte, id = salvoNaSessao; aoFecharCorte = null; salvoNaSessao = null;
       if (cb) cb(id);
     });
@@ -494,7 +500,9 @@
       aoFecharCorte = opc && opc.aoFechar ? opc.aoFechar : null; salvoNaSessao = null;
       overflowAntes = document.body.style.overflow;
       montar();
+      if ($('lay-tela').hidden) focoAntes = document.activeElement;
       $('lay-tela').hidden = false; document.body.style.overflow = 'hidden';
+      $('lay-fechar').focus({ preventScroll: true, focusVisible: peloTeclado });   // 21/12: o foco entra na tela (anel só pelo teclado)
       $('lay-editor').innerHTML = '<p class="carregando">Carregando os layouts…</p>';
       Promise.all([carregarLista(), carregarLogo()]).then(function () {
         if (dep.aoMudar) dep.aoMudar(lista);

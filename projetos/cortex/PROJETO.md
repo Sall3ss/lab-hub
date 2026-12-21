@@ -1215,3 +1215,24 @@ IA (cartão = vídeo) e C1 Triagem, C2 Download no PC, C3 Edição (Movavi), C4 
   real, live falsa de 1 h, Groq aceitando 2 pedaços e recusando, Gemini demorando 40 s, PC
   desligado no meio (retomou de 40:00), roteiro com 1 corte na Triagem e painel Cotas IA batendo
   (2 pedidos Groq/20 min; Gemini 5 texto + 2 roteiro).
+
+- **21/12/2026 - revisão de interface com as skills (base + revisão completa + varredura de
+  larguras), pedido do dono.** Conferidas as 9 telas (quadro, linha do tempo, corte, PCs, Layouts,
+  Criadores, Cotas IA, YouTube, Concluídos) em 320, 390, 520/521, 720/721, 860/861, 1280, 1920 e
+  celular deitado: nada rola de lado. Corrigido (o dono liberou todos), visual igual:
+  (1) confirmação: botão vermelho só quando apaga/perde algo (Excluir, Apagar, Descartar,
+  Desconectar, Refazer, Voltar ao do Cortex, Transcrever com legenda editada); Concluir, Enviar,
+  Sair, Voltar etc. usam o laranja (`confirmar(txt, rotulo, perigo)`); (2) contraste: texto escuro
+  no botão laranja e no selo AO VIVO (o branco dava 3,1:1), "Nada transcrevendo agora", etiqueta
+  LINK e iniciais dos Criadores; (3) gavetas, Layouts e confirmação: o foco entra ao abrir, o Tab
+  não sai delas e volta ao botão que abriu ao fechar (anel só para quem usa teclado); (4) cartão do
+  corte deixou de ser um "botão" com botões dentro: o título é o botão, o clique no cartão todo
+  continua abrindo; (5) campos com 16px no celular (o iPhone dava zoom); (6) toques maiores no
+  celular (−5 s/+5 s 44px, ↩ Triagem, botões pequenos 36px, caixinhas 18px); (7) letras de 9 a
+  10 px subiram um pouco (selos de tipo, plataforma, categoria, régua); (8) anel de foco visível
+  em todos os controles; (9) efeitos de passar o mouse só em aparelho com mouse; (10) título
+  inteiro ao parar o mouse no cartão; (11) cabeçalho dos Layouts no celular; (12) o botão "J" da
+  Jean cobria o último botão da gaveta (ex.: Excluir): folga no fim da gaveta e do editor de
+  Layouts. Testado local (PC 1280 e celular 390): abrir por clique e teclado, Tab preso, Esc,
+  foco de volta, cores da confirmação, Layouts; nenhum pedido de gravação e nenhum erro no console.
+  Não testado: iPhone/Android de verdade e leitor de tela.

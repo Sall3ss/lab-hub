@@ -284,7 +284,7 @@
       '<div class="c-linha"><span class="tag-plat ' + v.plataforma + '">' + PLAT[v.plataforma] + '</span>' +
       (v.ao_vivo ? '<span class="c-vivo" title="A live seguia no ar na última captura">● AO VIVO</span>' : '') +
       (v.duracao_s ? '<span class="c-tc">' + tc(v.duracao_s) + '</span>' : '') + '</div>' +
-      '<p class="c-titulo">' + esc(v.titulo || v.url.replace(/^https:\/\/(www\.)?/, '')) + '</p>' +
+      '<p class="c-titulo" title="' + esc(v.titulo || v.url) + '">' + esc(v.titulo || v.url.replace(/^https:\/\/(www\.)?/, '')) + '</p>' +
       (v.canal ? '<div class="c-sub">' + esc(v.canal) + '</div>' : '') +
       (v.ao_vivo_canal && v.capturado_ate_s ? '<div class="c-trecho" title="Até onde o texto foi capturado">⟳ capturado até ' + tc(v.capturado_ate_s) + '</div>'
         : !v.ao_vivo_canal && podePuxar(v) ? '<div class="c-trecho" title="Analisado só até aqui: use Puxar mais">⟳ analisado até ' + tc(capturado(v)) + ' de ' + tc(v.duracao_s) + '</div>' : '') +
@@ -365,12 +365,14 @@
     else if (c.estado === 'edicao') acoes = '<button type="button" class="mini sim" data-acao="publicado" data-corte="' + c.id + '">✓ Publicado</button>' +
       (podeEnviarYT(c) ? '<button type="button" class="mini yt" data-yt-enviar="' + c.id + '" title="Enviar este Short ao canal pelo PC">▲ YouTube</button>' : '');
     var st = c.estado === 'download' || c.erro ? situacao({ erro: c.erro, tarefa_estado: c.tarefa_estado, tarefa_pc: c.tarefa_pc, tarefa_progresso: c.tarefa_progresso, tarefa_atualizada: c.tarefa_atualizada, corte_fila: true, corte_id: c.id }, 'baixando…') : '';
-    return '<div role="button" tabindex="0" class="cartao ' + c.tipo + '" data-corte-abrir="' + c.id + '">' +
+    // 21/12 (revisão de interface): o cartão não é mais um "botão" com botões dentro; o título é o
+    // botão que abre (teclado e leitor de tela) e o clique em qualquer parte do cartão continua abrindo.
+    return '<div class="cartao ' + c.tipo + '" data-corte-abrir="' + c.id + '">' +
       '<div class="c-linha"><span class="tipo ' + c.tipo + '">' + (c.tipo === 'longo' ? 'LONGO' : 'CURTO') + '</span>' +
       '<span class="c-tc">' + tc(c.inicio_s) + '</span><span>' + duracao(c.fim_s - c.inicio_s) + '</span>' +
       (c.categoria || c.nota != null ? '<span class="c-ia">' + etiquetaCat(c.categoria) +
         (c.nota != null ? '<span class="nota' + (c.nota < NOTA_FRACA ? ' fraca' : '') + '" title="Potencial estimado pela leitura do texto (0-100). Não é previsão de views.">' + c.nota + '</span>' : '') + '</span>' : '') + '</div>' +
-      '<p class="c-titulo">' + esc(c.titulo) + '</p>' +
+      '<p class="c-titulo" title="' + esc(c.titulo) + '"><button type="button" class="c-abrir" data-corte-bt="' + c.id + '">' + esc(c.titulo) + '</button></p>' +
       // 23/11: curto que demora a chegar no gancho (no Shorts a pessoa decide em 2 s)
       (c.tipo === 'curto' && c.gancho_inicio_s != null && c.gancho_inicio_s - c.inicio_s > 3 && ['triagem', 'edicao'].includes(c.estado)
         ? '<div class="c-frio" title="Abra o corte e use Começar no gancho">⚠ começa frio · gancho aos ' + Math.round(c.gancho_inicio_s - c.inicio_s) + ' s</div>' : '') +
@@ -474,9 +476,6 @@
     var b = ev.target.closest('[data-col]'); if (!b) return;
     var col = quadroEl.querySelectorAll('.coluna')[Number(b.dataset.col)];
     if (col) quadroEl.scrollTo({ left: col.offsetLeft - 6, behavior: 'smooth' });
-  });
-  quadroEl.addEventListener('keydown', function (ev) {
-    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('[data-corte-abrir]')) { ev.preventDefault(); abrirCorte(Number(ev.target.dataset.corteAbrir), true); }
   });
 
   function tentar(tipo, id, botao) {
@@ -878,17 +877,50 @@
   }
 
   // ---------- gaveta ----------
+  // 21/12 (revisão de interface): ao abrir, o foco entra na gaveta (no celular vai para o "×",
+  // para não abrir o teclado); ao fechar, volta para o que a abriu.
+  var focoAntesGaveta = null;
+  // anel de foco só para quem chegou pelo teclado (aberta por toque/mouse, o foco entra sem o anel)
+  var peloTeclado = false;
+  document.addEventListener('keydown', function () { peloTeclado = true; }, true);
+  document.addEventListener('pointerdown', function () { peloTeclado = false; }, true);
   function abrirGaveta(titulo, html, aoMontar) {
+    var jaAberta = !$('gaveta').hidden;
+    if (!jaAberta) focoAntesGaveta = document.activeElement;
     $('gaveta-titulo').textContent = titulo;
     $('gaveta-corpo').innerHTML = html;
     $('gaveta').hidden = false; $('veu').hidden = false;
     document.body.style.overflow = 'hidden';
     if (aoMontar) aoMontar($('gaveta-corpo'));
-    var f = $('gaveta-corpo').querySelector('input, textarea, button'); if (f && matchMedia('(min-width: 721px)').matches) f.focus();
+    var f = $('gaveta-corpo').querySelector('input, textarea, button');
+    if (f && matchMedia('(min-width: 721px)').matches) f.focus();
+    else if (!jaAberta || !$('gaveta').contains(document.activeElement)) $('gaveta-fechar').focus({ preventScroll: true, focusVisible: peloTeclado });
   }
   function fecharGaveta() {
     $('gaveta').hidden = true; $('veu').hidden = true; document.body.style.overflow = '';
+    var el = focoAntesGaveta; focoAntesGaveta = null;
+    // o quadro pode ter sido redesenhado: procura o mesmo cartão pelo id
+    if (el && !document.contains(el)) {
+      var s = el.dataset && el.dataset.video ? '[data-video="' + el.dataset.video + '"]'
+        : el.dataset && el.dataset.corteBt ? '[data-corte-bt="' + el.dataset.corteBt + '"]' : el.id ? '#' + el.id : null;
+      el = s ? document.querySelector(s) : null;
+    }
+    if (el && el.focus && el !== document.body) el.focus({ preventScroll: true });
   }
+  // Tab não sai da janela aberta (confirmação > Layouts > gaveta). A Jean fica de fora.
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Tab' || ev.target.closest && ev.target.closest('[class^="jp-"], [id^="jp-"]')) return;
+    var caixa = !$('modal').hidden ? $('modal') : $('lay-tela') && !$('lay-tela').hidden ? $('lay-tela') : !$('gaveta').hidden ? $('gaveta') : null;
+    if (!caixa) return;
+    var itens = Array.prototype.filter.call(
+      caixa.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+      function (e) { return e.offsetWidth || e.offsetHeight || e.getClientRects().length; });
+    if (!itens.length) return;
+    var prim = itens[0], ult = itens[itens.length - 1], ativo = document.activeElement;
+    if (!caixa.contains(ativo)) { ev.preventDefault(); (ev.shiftKey ? ult : prim).focus(); }
+    else if (ev.shiftKey && ativo === prim) { ev.preventDefault(); ult.focus(); }
+    else if (!ev.shiftKey && ativo === ult) { ev.preventDefault(); prim.focus(); }
+  });
   $('gaveta-fechar').onclick = fecharGaveta;
   $('veu').onclick = fecharGaveta;
   document.addEventListener('keydown', function (ev) {
@@ -897,11 +929,23 @@
     if (!$('gaveta').hidden) fecharGaveta();
   });
 
-  function confirmar(txt, rotulo) {
+  // 21/12 (revisão de interface): o botão só fica vermelho quando a ação apaga ou perde algo;
+  // "Concluir", "Enviar", "Sair"... usam o botão normal (o vermelho em tudo deixava de avisar).
+  // perigo: true/false força; sem ele, vale o rótulo.
+  var ROTULO_PERIGO = /^(Excluir|Apagar|Descartar|Desconectar|Refazer|Voltar ao do Cortex)/;
+  function confirmar(txt, rotulo, perigo) {
+    var antes = document.activeElement;
+    var r = rotulo || 'Excluir';
+    if (perigo == null) perigo = ROTULO_PERIGO.test(r);
     return new Promise(function (ok) {
-      $('modal-txt').textContent = txt; $('modal-sim').textContent = rotulo || 'Excluir';
+      $('modal-txt').textContent = txt; $('modal-sim').textContent = r;
+      $('modal-sim').className = 'btn ' + (perigo ? 'btn-perigo' : 'btn-cor');
       $('modal').hidden = false; $('modal-nao').focus();
-      function fim(v) { $('modal').hidden = true; $('modal-sim').onclick = $('modal-nao').onclick = null; ok(v); }
+      function fim(v) {
+        $('modal').hidden = true; $('modal-sim').onclick = $('modal-nao').onclick = null;
+        if (antes && antes.focus && document.contains(antes)) antes.focus({ preventScroll: true });
+        ok(v);
+      }
       $('modal-sim').onclick = function () { fim(true); };
       $('modal-nao').onclick = function () { fim(false); };
     });
@@ -1212,7 +1256,7 @@
       });
       el.querySelector('#leg-salvar').onclick = function () { salvar(); };
       el.querySelector('#leg-refazer').onclick = function () {
-        confirmar('Transcrever de novo? ' + (j.editada || sujo ? 'As suas correções nesta legenda se perdem.' : 'O texto atual é trocado pelo novo.'), 'Transcrever').then(function (sim) { if (sim) pedirLeg(); });
+        confirmar('Transcrever de novo? ' + (j.editada || sujo ? 'As suas correções nesta legenda se perdem.' : 'O texto atual é trocado pelo novo.'), 'Transcrever', !!(j.editada || sujo)).then(function (sim) { if (sim) pedirLeg(); });
       };
     }
     function pedirLeg() {
