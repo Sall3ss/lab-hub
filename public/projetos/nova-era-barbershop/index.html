@@ -10,9 +10,12 @@
        Ao ganhar endereco proprio, tirar esta linha. -->
   <meta name="robots" content="noindex" />
   <meta name="description" content="American Barbershop no centro de Caraguatatuba desde 2020. Corte, degradê, navalhado, barba com toalha quente e mais. Agende pelo WhatsApp." />
-  <meta property="og:title" content="Nova Era Barbershop | Caraguatatuba - SP" />
+  <meta property="og:title" content="Nova Era Barbershop | Caraguatatuba/SP" />
   <meta property="og:description" content="A cultura das barbearias americanas no centro de Caraguatatuba." />
-  <meta property="og:image" content="./img/compartilhar.jpg" />
+  <!-- Endereco completo: WhatsApp e Instagram nao montam a previa com caminho relativo.
+       Ao migrar para dominio proprio, trocar o comeco do endereco (Claude, 21/12). -->
+  <meta property="og:image" content="https://lab-hub-9uh.pages.dev/projetos/nova-era-barbershop/img/compartilhar.jpg" />
+  <meta property="og:url" content="https://lab-hub-9uh.pages.dev/projetos/nova-era-barbershop/" />
   <meta property="og:type" content="website" />
   <meta name="theme-color" content="#141414" />
   <link rel="icon" type="image/png" sizes="32x32" href="./icone-32.png" />
@@ -63,7 +66,7 @@
             <defs><path id="anel-texto" d="M200,200 m-176,0 a176,176 0 1,1 352,0 a176,176 0 1,1 -352,0" /></defs>
             <circle cx="200" cy="200" r="194" />
             <circle cx="200" cy="200" r="158" />
-            <text><textPath href="#anel-texto">NOVA ERA BARBERSHOP ✦ CARAGUATATUBA - SP ✦ EST. 2020 ✦ </textPath></text>
+            <text><textPath href="#anel-texto">NOVA ERA BARBERSHOP ✦ CARAGUATATUBA/SP ✦ EST. 2020 ✦ </textPath></text>
           </svg>
           <h1><img src="./img/logo-grande.webp" alt="Nova Era Barbershop" width="720" height="720" fetchpriority="high" /></h1>
         </div>
@@ -85,8 +88,13 @@
     </section>
 
     <!-- Faixa corrida -->
-    <div class="faixa" aria-hidden="true">
-      <div class="faixa-trilho">
+    <!-- Botao de pausar: o que se mexe sozinho por mais de 5 s precisa de um jeito de parar
+         (acessibilidade). Para a faixa, o anel, o selo e o poste do topo (Claude, 21/12). -->
+    <div class="faixa">
+      <button class="pausa-movimento" id="pausa-movimento" type="button" aria-pressed="false" aria-label="Pausar animações">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pausa" d="M8 5v14M16 5v14"/><path class="i-toca" d="M7 5l12 7-12 7z"/></svg>
+      </button>
+      <div class="faixa-trilho" aria-hidden="true">
         <span>Degradê</span><span>Navalhado</span><span>Toalha quente</span><span>Barba terapia</span><span>Platinado</span><span>Tesoura</span><span>Sobrancelha</span><span>Luzes</span>
       </div>
     </div>
@@ -127,39 +135,39 @@
         <div class="cardapio-grupo">
           <h3>Cortes</h3>
           <ul>
-            <li data-servico="Degradê"><span class="nome">Degradê</span><span class="tempo">40 min</span><span class="preco">R$ 40</span></li>
-            <li data-servico="Tesoura"><span class="nome">Tesoura</span><span class="tempo">40 min</span><span class="preco">R$ 40</span></li>
-            <li data-servico="Navalhado"><span class="nome">Navalhado</span><span class="tempo">40 min</span><span class="preco">R$ 45</span></li>
-            <li data-servico="Máquina (1 pente)"><span class="nome">Máquina <em>1 pente</em></span><span class="tempo">30 min</span><span class="preco">R$ 25</span></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Degradê." href="#visite"><span class="nome">Degradê</span><span class="tempo">40 min</span><span class="preco">R$ 40</span></a></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Tesoura." href="#visite"><span class="nome">Tesoura</span><span class="tempo">40 min</span><span class="preco">R$ 40</span></a></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Navalhado." href="#visite"><span class="nome">Navalhado</span><span class="tempo">40 min</span><span class="preco">R$ 45</span></a></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Máquina (1 pente)." href="#visite"><span class="nome">Máquina <em>1 pente</em></span><span class="tempo">30 min</span><span class="preco">R$ 25</span></a></li>
           </ul>
         </div>
         <div class="cardapio-grupo">
           <h3>Barba</h3>
           <ul>
-            <li data-servico="Barba"><span class="nome">Barba</span><span class="tempo">30 min</span><span class="preco"><small>a partir de</small> R$ 35</span></li>
-            <li data-servico="Toalha quente"><span class="nome">Toalha quente</span><span class="tempo">40 min</span><span class="preco">R$ 45</span></li>
-            <li data-servico="Vapor de ozônio"><span class="nome">Vapor de ozônio</span><span class="tempo">45 min</span><span class="preco">R$ 60</span></li>
-            <li data-servico="Barba terapia"><span class="nome">Barba terapia</span><span class="tempo">60 min</span><span class="preco">R$ 95</span></li>
-            <li data-servico="Pezinho"><span class="nome">Pezinho</span><span class="tempo">15 min</span><span class="preco">R$ 10</span></li>
-            <li data-servico="Sobrancelha"><span class="nome">Sobrancelha</span><span class="tempo">15 min</span><span class="preco">R$ 15</span></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Barba." href="#visite"><span class="nome">Barba</span><span class="tempo">30 min</span><span class="preco"><small>a partir de</small> R$ 35</span></a></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Toalha quente." href="#visite"><span class="nome">Toalha quente</span><span class="tempo">40 min</span><span class="preco">R$ 45</span></a></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Vapor de ozônio." href="#visite"><span class="nome">Vapor de ozônio</span><span class="tempo">45 min</span><span class="preco">R$ 60</span></a></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Barba terapia." href="#visite"><span class="nome">Barba terapia</span><span class="tempo">60 min</span><span class="preco">R$ 95</span></a></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Pezinho." href="#visite"><span class="nome">Pezinho</span><span class="tempo">15 min</span><span class="preco">R$ 10</span></a></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Sobrancelha." href="#visite"><span class="nome">Sobrancelha</span><span class="tempo">15 min</span><span class="preco">R$ 15</span></a></li>
           </ul>
         </div>
         <div class="cardapio-grupo">
           <h3>Cor e química</h3>
           <ul>
-            <li data-servico="Luzes simples"><span class="nome">Luzes simples</span><span class="tempo">1 h</span><span class="preco">R$ 80</span></li>
-            <li data-servico="Luzes platinadas"><span class="nome">Luzes platinadas</span><span class="tempo">1 h 30</span><span class="preco"><small>a partir de</small> R$ 100</span></li>
-            <li data-servico="Platinado"><span class="nome">Platinado</span><span class="tempo">2 h</span><span class="preco">R$ 150</span></li>
-            <li data-servico="Relaxamento"><span class="nome">Relaxamento</span><span class="tempo">40 min</span><span class="preco">R$ 35</span></li>
-            <li data-servico="Lavagem de cabelo"><span class="nome">Lavagem de cabelo</span><span class="tempo">15 min</span><span class="preco"><small>a partir de</small> R$ 15</span></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Luzes simples." href="#visite"><span class="nome">Luzes simples</span><span class="tempo">1 h</span><span class="preco">R$ 80</span></a></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Luzes platinadas." href="#visite"><span class="nome">Luzes platinadas</span><span class="tempo">1 h 30</span><span class="preco"><small>a partir de</small> R$ 100</span></a></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Platinado." href="#visite"><span class="nome">Platinado</span><span class="tempo">2 h</span><span class="preco">R$ 150</span></a></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Relaxamento." href="#visite"><span class="nome">Relaxamento</span><span class="tempo">40 min</span><span class="preco">R$ 35</span></a></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Lavagem de cabelo." href="#visite"><span class="nome">Lavagem de cabelo</span><span class="tempo">15 min</span><span class="preco"><small>a partir de</small> R$ 15</span></a></li>
           </ul>
         </div>
         <div class="cardapio-grupo">
           <h3>Depilação</h3>
           <ul>
-            <li data-servico="Depilação nasal"><span class="nome">Nasal</span><span class="tempo">15 min</span><span class="preco">R$ 20</span></li>
-            <li data-servico="Depilação de orelha"><span class="nome">Orelha</span><span class="tempo">15 min</span><span class="preco">R$ 20</span></li>
-            <li data-servico="Depilação orelha + nasal"><span class="nome">Combo orelha + nasal</span><span class="tempo">20 min</span><span class="preco">R$ 30</span></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Depilação nasal." href="#visite"><span class="nome">Nasal</span><span class="tempo">15 min</span><span class="preco">R$ 20</span></a></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Depilação de orelha." href="#visite"><span class="nome">Orelha</span><span class="tempo">15 min</span><span class="preco">R$ 20</span></a></li>
+            <li><a class="servico" data-whats="Olá! Quero agendar: Depilação orelha + nasal." href="#visite"><span class="nome">Combo orelha + nasal</span><span class="tempo">20 min</span><span class="preco">R$ 30</span></a></li>
           </ul>
         </div>
       </div>
@@ -175,19 +183,19 @@
       <ul class="equipe-lista">
         <li>
           <img src="./img/barbeiro-3.webp" alt="Gustavo Martins" width="480" height="640" loading="lazy" />
-          <div><h3>Gustavo Martins</h3><a data-whats="Olá! Quero agendar com o Gustavo." href="#visite">Agendar com ele →</a></div>
+          <div><h3>Gustavo Martins</h3><a data-whats="Olá! Quero agendar com o Gustavo." href="#visite">Agendar com o Gustavo →</a></div>
         </li>
         <li>
           <img src="./img/barbeiro-4.webp" alt="Bruno Carvalho" width="480" height="640" loading="lazy" />
-          <div><h3>Bruno Carvalho</h3><a data-whats="Olá! Quero agendar com o Bruno." href="#visite">Agendar com ele →</a></div>
+          <div><h3>Bruno Carvalho</h3><a data-whats="Olá! Quero agendar com o Bruno." href="#visite">Agendar com o Bruno →</a></div>
         </li>
         <li>
           <img src="./img/barbeiro-5.webp" alt="Breno Santos" width="480" height="640" loading="lazy" />
-          <div><h3>Breno Santos</h3><a data-whats="Olá! Quero agendar com o Breno." href="#visite">Agendar com ele →</a></div>
+          <div><h3>Breno Santos</h3><a data-whats="Olá! Quero agendar com o Breno." href="#visite">Agendar com o Breno →</a></div>
         </li>
         <li>
           <img src="./img/barbeiro-6.webp" alt="Vitor Ferreira" width="480" height="640" loading="lazy" />
-          <div><h3>Vitor Ferreira</h3><a data-whats="Olá! Quero agendar com o Vitor." href="#visite">Agendar com ele →</a></div>
+          <div><h3>Vitor Ferreira</h3><a data-whats="Olá! Quero agendar com o Vitor." href="#visite">Agendar com o Vitor →</a></div>
         </li>
       </ul>
     </section>
@@ -214,6 +222,9 @@
         <div class="noivo-midia">
           <img class="noivo-foto" src="./img/noivo.webp" alt="Noivo e padrinho sendo atendidos pelos barbeiros da Nova Era num deck de madeira" width="720" height="960" loading="lazy" />
           <video class="noivo-video" src="./img/noivo.mp4" poster="./img/noivo-capa.webp" muted loop playsinline preload="none" aria-label="Vídeo curto de um barbeiro da Nova Era cortando o cabelo de um noivo"></video>
+          <button class="video-botao" id="video-botao" type="button" aria-label="Tocar vídeo">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pausa" d="M8 5v14M16 5v14"/><path class="i-toca" d="M7 5l12 7-12 7z"/></svg>
+          </button>
         </div>
         <div class="noivo-texto">
           <p class="assinatura">Serviço exclusivo</p>
@@ -252,23 +263,23 @@
       <div class="avaliacoes-lista">
         <blockquote class="av-grande">
           <p>Conforme frequentamos, percebemos uma coisa muito importante: os clientes sempre voltam. Esse fato fala por si mesmo. Os barbeiros são bastante profissionais e competentes, o clima de amizade entre eles deixa o ambiente descontraído e os horários são pontuais.</p>
-          <footer><span class="estrelas" aria-label="5 estrelas">★★★★★</span> Paulo Keno Zhërus</footer>
+          <footer><span class="estrelas" role="img" aria-label="5 de 5 estrelas">★★★★★</span> Paulo Keno Zhërus</footer>
         </blockquote>
         <blockquote>
           <p>Melhor barbearia do litoral norte, sem contar o custo-benefício!</p>
-          <footer><span class="estrelas" aria-label="5 estrelas">★★★★★</span> Leandro Carpinetti</footer>
+          <footer><span class="estrelas" role="img" aria-label="5 de 5 estrelas">★★★★★</span> Leandro Carpinetti</footer>
         </blockquote>
         <blockquote>
           <p>Ótimo espaço, atendimento de primeira e preço justo. Vale a pena conhecer.</p>
-          <footer><span class="estrelas" aria-label="5 estrelas">★★★★★</span> Tiago Nogueira</footer>
+          <footer><span class="estrelas" role="img" aria-label="5 de 5 estrelas">★★★★★</span> Tiago Nogueira</footer>
         </blockquote>
         <blockquote>
           <p>Meu filho só corta o cabelo com o Tio João.</p>
-          <footer><span class="estrelas" aria-label="5 estrelas">★★★★★</span> Prof. Bruna Lemes</footer>
+          <footer><span class="estrelas" role="img" aria-label="5 de 5 estrelas">★★★★★</span> Prof. Bruna Lemes</footer>
         </blockquote>
         <blockquote>
           <p>Ficou do jeito que eu queria.</p>
-          <footer><span class="estrelas" aria-label="5 estrelas">★★★★★</span> Evandro Amaral</footer>
+          <footer><span class="estrelas" role="img" aria-label="5 de 5 estrelas">★★★★★</span> Evandro Amaral</footer>
         </blockquote>
       </div>
     </section>
@@ -285,7 +296,7 @@
           <h2>Visite a barbearia</h2>
           <address>
             Av. Frei Pacífico Wagner, 1035 - Sala 3 - Centro<br />
-            Caraguatatuba - SP, 11660-280
+            Caraguatatuba/SP, 11660-280
           </address>
           <div class="acoes">
             <a class="botao" data-whats="Olá! Quero agendar um horário na Nova Era." href="https://wa.me/5512982878997" target="_blank" rel="noopener">WhatsApp (12) 98287-8997</a>
@@ -314,7 +325,7 @@
 
   <footer class="rodape">
     <img src="./img/logo.webp" alt="Logo Nova Era Barbershop" width="96" height="96" loading="lazy" />
-    <p>Nova Era Barbershop · Caraguatatuba - SP</p>
+    <p>Nova Era Barbershop · Caraguatatuba/SP</p>
     <p><a href="https://www.instagram.com/novaera.barbershop/" target="_blank" rel="noopener">Instagram</a> · <a href="https://wa.me/5512982878997" target="_blank" rel="noopener">WhatsApp</a></p>
     <!-- Faixa de direitos no fim da pagina (Claude, 14/12; credito provisorio pedido pelo dono) -->
     <div class="copy">

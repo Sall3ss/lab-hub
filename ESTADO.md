@@ -62,7 +62,7 @@
   barbearia, landing page). Originais MIT sem mudança + bloco "Adaptação Lab Hub" em cada uma;
   lista, origem e uso em `.claude/skills/LEIA-ME.md`. PROJETO.md e o modelo de projeto novo
   mandam passar pela base. Playwright próprio do Lab Hub em `_treino-lab-hub/ferramentas/` (fora do Git).
-  Pendente: revisar os projetos existentes, cada um na conversa dele (começar pela Nova Era).
+  Pendente: revisar os projetos existentes, cada um na conversa dele (Nova Era feita em 21/12).
   Os zips trazidos pelo dono ficam em `Skills/`, fora do Git (`.gitignore`).
 
 ## O que falta
@@ -180,7 +180,8 @@
    hub com esquema próprio (poste de barbeiro, tesoura e pente; `ESQUEMAS` no hub.js). 14/12: primeira versão do site
    no ar (American barbershop, creme/preto com acento do poste; agendar pelo WhatsApp). Ideia e objetivo provisórios, escritos por Claude a partir de "site de uma
    barbearia"; o dono ajusta. Títulos com palavra de 10+ letras ganharam fonte menor no
-   cartão (`titulo-longo`). Estado e próximos passos em `projetos/nova-era-barbershop/PROJETO.md`.
+   cartão (`titulo-longo`). 21/12: revisão com as skills de interface (8 correções de
+   acessibilidade e celular, visual igual). Estado e próximos passos em `projetos/nova-era-barbershop/PROJETO.md`.
 
 ## ClipStudio: arquivado em 15/10/2026
 

@@ -18,18 +18,15 @@
     a.rel = 'noopener';
   });
 
-  // Tabela de precos: tocar num servico abre o WhatsApp pedindo aquele servico.
-  document.querySelectorAll('.cardapio li[data-servico]').forEach(function (li) {
-    li.tabIndex = 0;
-    li.setAttribute('role', 'link');
-    var abrir = function () {
-      window.open(linkWhats('Olá! Quero agendar: ' + li.getAttribute('data-servico') + '.'), '_blank', 'noopener');
-    };
-    li.addEventListener('click', abrir);
-    li.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(); }
-    });
+  // Link que abre em outra aba avisa isso a quem usa leitor de tela (texto so para ele).
+  document.querySelectorAll('a[target="_blank"]').forEach(function (a) {
+    var aviso = document.createElement('span');
+    aviso.className = 'so-leitor';
+    aviso.textContent = ' (abre em outra aba)';
+    a.appendChild(aviso);
   });
+
+  // Tabela de precos: cada servico e um link de verdade (<a data-whats>), tratado acima.
 
   // Avisos com data (ex.: fim de ano por ordem de chegada): so aparecem entre data-de e data-ate.
   var d = new Date();
@@ -46,20 +43,33 @@
   var trilho = document.querySelector('.faixa-trilho');
   if (trilho) trilho.innerHTML += trilho.innerHTML;
 
-  // Menu do celular (abre, fecha no X, num link ou no Esc).
+  // Menu do celular (abre, fecha no X, num link ou no Esc). Aberto, o Tab fica dentro dele;
+  // fechado pelo teclado, o foco volta ao botao (Claude, 21/12).
   var botaoMenu = document.getElementById('abre-menu');
-  function menu(aberto) {
+  var linksMenu = Array.prototype.slice.call(document.querySelectorAll('#menu a'));
+  function menuAberto() { return document.body.classList.contains('menu-aberto'); }
+  function menu(aberto, peloTeclado) {
     document.body.classList.toggle('menu-aberto', aberto);
     botaoMenu.setAttribute('aria-expanded', String(aberto));
     botaoMenu.setAttribute('aria-label', aberto ? 'Fechar menu' : 'Abrir menu');
+    // foco no 1o link so quando aberto pelo teclado (no toque, o contorno ficaria a toa)
+    if (aberto && peloTeclado && linksMenu[0]) requestAnimationFrame(function () { linksMenu[0].focus(); });
+    else if (!aberto && peloTeclado) botaoMenu.focus();
   }
-  botaoMenu.addEventListener('click', function () {
-    menu(!document.body.classList.contains('menu-aberto'));
-  });
-  document.querySelectorAll('#menu a').forEach(function (a) {
+  botaoMenu.addEventListener('click', function (e) { menu(!menuAberto(), e.detail === 0); });
+  linksMenu.forEach(function (a) {
     a.addEventListener('click', function () { menu(false); });
   });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') menu(false); });
+  document.addEventListener('keydown', function (e) {
+    if (!menuAberto()) return;
+    if (e.key === 'Escape') { menu(false, true); return; }
+    if (e.key !== 'Tab') return;
+    var giro = [botaoMenu].concat(linksMenu);
+    var i = giro.indexOf(document.activeElement);
+    var prox = e.shiftKey ? (i <= 0 ? giro.length - 1 : i - 1) : (i === giro.length - 1 ? 0 : i + 1);
+    e.preventDefault();
+    giro[prox].focus();
+  });
 
   // Topo ganha linha ao rolar; botao fixo de agendar aparece depois da abertura.
   var topo = document.getElementById('topo');
@@ -77,16 +87,62 @@
   window.addEventListener('scroll', aoRolar, { passive: true });
   aoRolar();
 
-  // Video do Dia do Noivo: so baixa e toca quando aparece na tela (e pausa ao sair).
-  var video = document.querySelector('.noivo-video');
+  // Movimento: botao que pausa as animacoes decorativas (faixa, anel, selo, poste) e guarda a
+  // escolha no aparelho; e o que esta fora da tela fica parado sozinho (Claude, 21/12).
   var semMovimento = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (video && !semMovimento && 'IntersectionObserver' in window) {
-    new IntersectionObserver(function (itens) {
-      itens.forEach(function (it) {
-        if (it.isIntersecting) { var p = video.play(); if (p && p.catch) p.catch(function () {}); }
-        else video.pause();
-      });
-    }, { threshold: 0.25 }).observe(video);
+  var botaoPausa = document.getElementById('pausa-movimento');
+  var parado = false;
+  try { parado = localStorage.getItem('novaera-parado') === '1'; } catch (e) {}
+  function aplicaParado() {
+    document.body.classList.toggle('parado', parado);
+    if (botaoPausa) {
+      botaoPausa.setAttribute('aria-pressed', String(parado));
+      botaoPausa.setAttribute('aria-label', parado ? 'Retomar animações' : 'Pausar animações');
+    }
+  }
+  aplicaParado();
+  if (botaoPausa) botaoPausa.addEventListener('click', function () {
+    parado = !parado;
+    try { localStorage.setItem('novaera-parado', parado ? '1' : '0'); } catch (e) {}
+    aplicaParado();
+    if (parado && video) { videoPausadoPelaPessoa = true; video.pause(); }
+  });
+  if ('IntersectionObserver' in window) {
+    var foraDaTela = new IntersectionObserver(function (itens) {
+      itens.forEach(function (it) { it.target.classList.toggle('fora', !it.isIntersecting); });
+    });
+    document.querySelectorAll('.anel, .faixa, .selo').forEach(function (el) { foraDaTela.observe(el); });
+  }
+
+  // Video do Dia do Noivo: so baixa e toca quando aparece na tela (e pausa ao sair). O botao
+  // em cima dele pausa e retoma; pausado pela pessoa, nao volta a tocar sozinho.
+  var video = document.querySelector('.noivo-video');
+  var botaoVideo = document.getElementById('video-botao');
+  var videoNaTela = false;
+  var videoPausadoPelaPessoa = semMovimento || parado;
+  function tocaVideo() { var p = video.play(); if (p && p.catch) p.catch(function () {}); }
+  function marcaVideo() {
+    var tocando = !video.paused;
+    botaoVideo.classList.toggle('tocando', tocando);
+    botaoVideo.setAttribute('aria-label', tocando ? 'Pausar vídeo' : 'Tocar vídeo');
+  }
+  if (video && botaoVideo) {
+    video.addEventListener('play', marcaVideo);
+    video.addEventListener('pause', marcaVideo);
+    botaoVideo.addEventListener('click', function () {
+      if (video.paused) { videoPausadoPelaPessoa = false; tocaVideo(); }
+      else { videoPausadoPelaPessoa = true; video.pause(); }
+    });
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (itens) {
+        itens.forEach(function (it) {
+          videoNaTela = it.isIntersecting;
+          if (videoNaTela && !videoPausadoPelaPessoa) tocaVideo();
+          else if (!videoNaTela) video.pause();
+        });
+      }, { threshold: 0.25 }).observe(video);
+    }
+    marcaVideo();
   }
 
   // Blocos aparecem suavemente ao entrar na tela.

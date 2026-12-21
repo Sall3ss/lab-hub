@@ -63,6 +63,25 @@ Beta.
   faixa vermelha no topo e linha no horário. Aparece e some sozinho pelas datas
   (`data-de`/`data-ate` no HTML, conferido no `app.js`); para outro ano, trocar as datas.
 - Conferido em print no PC (1280) e no celular (390).
+- 21/12: **revisão com as skills de interface** (pedido do dono, que aprovou os 8 itens).
+  Visual igual; mudou o que estava errado por baixo:
+  1. Menu do celular fechado não recebe mais o foco do teclado; aberto pelo teclado, o Tab
+     fica dentro dele e o Esc devolve o foco ao botão.
+  2. Botão de pausar as animações (na faixa; a escolha fica guardada no aparelho) e botão de
+     pausar/tocar no vídeo do Dia do Noivo. Animações fora da tela ficam paradas.
+  3. Imagem de compartilhamento com endereço completo (`og:image`/`og:url` apontam para o
+     lab-hub-9uh; **trocar ao migrar para domínio próprio**).
+  4. Contraste: "Tabela de preços" e estrelas da avaliação grande em vermelho claro; domingo
+     menos apagado. Estrelas anunciadas como "5 de 5 estrelas".
+  5. Serviços da tabela viraram links de verdade (`<a data-whats>`, sem JS caem em #visite).
+  6. Efeitos de mouse só onde há mouse: no celular as fotos da equipe ficam coloridas.
+  7. Links pequenos com área de toque de pelo menos 24 px.
+  8. "Agendar com o Gustavo/Bruno/Breno/Vitor" no lugar de "Agendar com ele".
+  Mais Cidade/UF ("Caraguatatuba/SP"). Medido depois: contraste e alvos sem falha, layout shift
+  0,015 (PC) e 0,042 (celular), sem erro na página.
+  Também (opcional aprovado): todo link que abre em outra aba avisa isso ao leitor de tela
+  (texto escondido `.so-leitor`, posto pelo `app.js`). A dúvida "cinco
+  barbeiros" no texto x 4 na equipe é decisão do dono (só 4 têm foto).
 
 ## Para pensar depois (anotado a pedido do dono, 14/12)
 
