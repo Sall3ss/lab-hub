@@ -33,6 +33,14 @@ Copia `scripts/modelo-projeto/` para as pastas do projeto, registra na vitrine
 (`public/projetos/projetos.json`) e na API (`projetos/registro.js`, gerado). Não crie à mão:
 o script é o que garante o isolamento.
 
+## Qualidade de tela: skills de interface (21/12/2026)
+
+`.claude/skills/` traz as skills de interface escolhidas pelo dono (lista, origem e uso em
+`.claude/skills/LEIA-ME.md`). Toda tela, nova ou mexida, passa pelas da **base**
+(acessibilidade, layout, tipografia, cores, acabamento, textos, movimento, celular, conteúdo
+que pula, desempenho, visual genérico) antes de ser dada como pronta. As de revisão pesada
+rodam só quando o dono pede pelo nome. As regras deste repositório ganham das skills.
+
 ## Fases
 
 `beta` → `pronto` (pronto para migrar) → `migrado` (o card passa a apontar para o

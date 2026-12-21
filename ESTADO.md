@@ -55,6 +55,15 @@
 - 24/11: cabeçalhos de segurança em todas as páginas (`public/_headers`): não abre dentro de
   outro site, nosniff, HSTS, Referrer-Policy, câmera/localização desligadas e microfone só no
   próprio site (voz da Jean). Conferido no PC (1280) e celular (390) sem erro.
+- 21/12: **skills de interface** em `.claude/skills/` (escolha do dono após avaliar 5 coleções
+  públicas, ≈350 skills): 11 de base (acessibilidade, layout, tipografia, cores, acabamento,
+  textos em pt-BR, movimento, celular, conteúdo que pula, desempenho, visual genérico), 10 só
+  por pedido (revisões, varredura de larguras, testes de estado) e 2 da Nova Era (site de
+  barbearia, landing page). Originais MIT sem mudança + bloco "Adaptação Lab Hub" em cada uma;
+  lista, origem e uso em `.claude/skills/LEIA-ME.md`. PROJETO.md e o modelo de projeto novo
+  mandam passar pela base. Playwright próprio do Lab Hub em `_treino-lab-hub/ferramentas/` (fora do Git).
+  Pendente: revisar os projetos existentes, cada um na conversa dele (começar pela Nova Era).
+  Os zips trazidos pelo dono ficam em `Skills/`, fora do Git (`.gitignore`).
 
 ## O que falta
 

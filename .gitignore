@@ -27,3 +27,6 @@ public/projetos/jean/versao.json
 
 # gerado no deploy (ouvido da Jean, scripts/jean-escuta-modelo.mjs)
 public/projetos/jean/escuta/modelo/
+
+# zips das skills que o dono trouxe (21/12/2026); o que vale esta em .claude/skills/
+/Skills/

@@ -26,5 +26,7 @@ Beta.
 ## Estado
 
 - Criado. Página em branco.
+- Toda tela deste projeto passa pelas skills de interface da base antes de ficar pronta
+  (`.claude/skills/LEIA-ME.md`); conferir no PC (1280) e no celular (390).
 
 ## Decisões
