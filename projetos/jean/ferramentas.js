@@ -10,14 +10,16 @@
 import { db } from '../../lib/db.js';
 import { auditar } from '../../lib/audit.js';
 import { projetoPorSlug, todosOsProjetos, dadosDoPainel } from './contexto.js';
-import { agendaParaJean, podeMarcar, criarEvento, ErroAgenda } from './agenda.js';
+import { agendaParaJean, podeMarcar, criarEvento, lerEvento, mudarEvento, desmarcarEvento, ErroAgenda } from './agenda.js';
 import { criarMissao, aoDecidirAcaoDaMissao } from './missoes.js';
-import { calcularQuando, quandoEmTexto, criarLembrete, listarLembretes, cancelarLembrete } from './lembretes.js';
+import { calcularQuando, quandoEmTexto, criarLembrete, listarLembretes, cancelarLembrete, criarTimer, cronometro, faltaEmTexto } from './lembretes.js';
 import { criarRotina, listarRotinas, excluirRotina, rotinaEmTexto } from './rotinas.js';
 import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, ErroCasa } from './casa.js';
 import { DECLARACOES as DECL_PROJETOS, CONSULTAS_PROJETOS, PROPOSTAS_PROJETOS, consultarProjeto, validarPropostaDeProjeto, executarPropostaDeProjeto, resumoDeProjeto } from './comandos.js';
 import { resumoDoDia } from './quadro.js';
-import { motivoDoNome, avisoVisitante, propostaDoVisitante } from './telegram.js';
+import { resumoDaSemana } from './semana.js';
+import { motivoDoNome, avisoVisitante, propostaDoVisitante, listaNoTelegram } from './telegram.js';
+import { nomeDaLista, todasAsListas, itensDaLista, adicionar, marcar, remover, limparMarcados, apagarLista, juntar } from './listas.js';
 import { ligarVisitante, FERRAMENTAS_DO_VISITANTE } from './visitante.js';
 
 const FASES = ['beta', 'pronto', 'migrado'];
@@ -43,7 +45,24 @@ export function declaracoes({ emMissao } = {}) {
       parameters: { type: 'object', properties: { dias: { type: 'integer', description: 'Quantos dias à frente (1 = hoje até amanhã neste horário; máximo 14). Padrão 1.' } } } },
     { name: 'criar_lembrete', description: 'Cria NA HORA um lembrete simples, de uma vez só (estilo Alexa): "me lembre de pedir marmita às 11h", "daqui a 20 minutos me avisa de tirar o bolo". Não passa por cartão: o dono pediu. Na hora marcada, a página da Jean fala o lembrete e deixa um aviso na tela. Use horario (HH:MM, horário de Brasília; sem data = hoje, ou amanhã se já passou) OU em_minutos. Não use para compromissos da Agenda Google.',
       parameters: { type: 'object', properties: { texto: txt('O que lembrar, curto e no infinitivo, como o dono falou (ex.: "pedir marmita")'), horario: txt('HH:MM, horário de Brasília'), data: txt('AAAA-MM-DD, só se não for hoje/amanhã automático'), em_minutos: { type: 'integer', description: 'Daqui a quantos minutos (no lugar de horario)' } }, required: ['texto'] } },
-    { name: 'listar_lembretes', description: 'Lista os lembretes simples da Jean (ativos e os das últimas 24 h). Use para "quais lembretes eu tenho?" ou antes de cancelar.',
+    { name: 'criar_timer', description: 'Cria NA HORA um TIMER (contagem regressiva com alarme): "timer de 15 minutos", "põe 10 minutos para o macarrão". Sem cartão. Na hora, o tablet toca o alarme até o OK e avisa no Telegram. Para "quanto falta?", use listar_lembretes (campo falta); para cancelar, cancelar_lembrete.',
+      parameters: { type: 'object', properties: { minutos: { type: 'number', description: 'Duração em minutos (pode ter fração: 2.5 = 2 min e 30 s)' }, segundos: { type: 'integer', description: 'Segundos a mais (ou só segundos)' }, nome: txt('Para quê, se o dono disse, já com "do/da/de" ("do macarrão")') } } },
+    { name: 'cronometro', description: 'CRONÔMETRO (contagem para cima, um só): iniciar, ver quanto deu, pausar, continuar ou parar (parar zera e diz o tempo). Na hora, sem cartão.',
+      parameters: { type: 'object', properties: { acao: { type: 'string', enum: ['iniciar', 'ver', 'pausar', 'continuar', 'parar'] } }, required: ['acao'] } },
+    // 21/12: listas (listas.js)
+    { name: 'lista_adicionar', description: 'Põe itens NA HORA numa lista do dono ("põe café e leite na lista de compras", "anota Duna 2 na lista de filmes"). Sem cartão. Lista sem nome = "compras".',
+      parameters: { type: 'object', properties: { lista: txt('Nome da lista: "compras", "filmes", "ideias"...'), itens: { type: 'array', items: { type: 'string' }, description: 'Itens, um por posição, curtos' } }, required: ['itens'] } },
+    { name: 'lista_ver', description: 'Mostra uma lista (itens pendentes e marcados) ou, sem lista, quais listas existem. Use para "o que tem na lista de compras?".',
+      parameters: { type: 'object', properties: { lista: txt('Nome da lista (omitir = todas)') } } },
+    { name: 'lista_marcar', description: 'Marca NA HORA itens como comprados/feitos (ou desmarca). "Já comprei o café", "risca o leite".',
+      parameters: { type: 'object', properties: { lista: txt('Nome da lista'), itens: { type: 'array', items: { type: 'string' } }, desmarcar: { type: 'boolean', description: 'true = volta para pendente' } }, required: ['itens'] } },
+    { name: 'lista_remover', description: 'Tira NA HORA itens de uma lista (pedido do dono: "tira o pão da lista"). Para limpar os já marcados use limpar_marcados=true sem itens.',
+      parameters: { type: 'object', properties: { lista: txt('Nome da lista'), itens: { type: 'array', items: { type: 'string' } }, limpar_marcados: { type: 'boolean', description: 'true = apaga todos os itens já marcados' } } } },
+    { name: 'lista_no_telegram', description: 'Manda a lista para o Telegram do dono, com um botão por item para ele marcar no mercado. Use para "me manda a lista".',
+      parameters: { type: 'object', properties: { lista: txt('Nome da lista') } } },
+    { name: 'apagar_lista', description: 'PROPÕE apagar uma lista inteira (vira cartão; só apaga se o dono confirmar).',
+      parameters: { type: 'object', properties: { lista: txt('Nome da lista') }, required: ['lista'] } },
+    { name: 'listar_lembretes', description: 'Lista os lembretes simples e os TIMERS da Jean (ativos e os das últimas 24 h), com quanto falta. Use para "quais lembretes eu tenho?", "quanto falta no timer?" ou antes de cancelar.',
       parameters: { type: 'object', properties: {} } },
     { name: 'cancelar_lembrete', description: 'Cancela NA HORA um lembrete simples ativo (pelo número que listar_lembretes ou criar_lembrete devolveu). Use quando o dono pedir para cancelar/esquecer um lembrete.',
       parameters: { type: 'object', properties: { lembrete_id: { type: 'integer', description: 'Número do lembrete' } }, required: ['lembrete_id'] } },
@@ -77,6 +96,9 @@ export function declaracoes({ emMissao } = {}) {
     // 20/12: "bom dia" no setup (quadro.js)
     { name: 'resumo_do_dia', description: 'Junta o resumo do dia do dono: clima de Caraguatatuba (onde ele mora), compromissos de hoje, lembretes das próximas 24 h, como está o Cortex e tarefas abertas. Use quando o DONO der bom dia (chegou no setup e quer ouvir o dia) ou pedir "como está o meu dia?". Também serve para "vai chover?", "como está o tempo?".',
       parameters: { type: 'object', properties: {} } },
+    // 21/12: resumo da semana (semana.js) - SÓ quando o dono pedir
+    { name: 'resumo_da_semana', description: 'Junta o resumo da semana do dono: o que o Cortex produziu, missões, tarefas concluídas e abertas, notas, lembretes, listas pendentes e a agenda dos próximos 7 dias. Use SOMENTE quando o dono pedir um resumo da semana ("como foi a semana?", "resumo da semana", "o que rolou nos últimos dias?"). Nunca por conta própria.',
+      parameters: { type: 'object', properties: { dias: { type: 'integer', description: 'Quantos dias para trás (padrão 7, máximo 31)' } } } },
     // 20/12: marcar na Agenda Google (cartão; agenda.js)
     { name: 'criar_evento', description: 'PROPÕE marcar um compromisso na Agenda Google do dono (vira cartão; só é criado quando ele confirmar). Use para "marca dentista sexta às 15h", "põe na agenda reunião amanhã das 9 às 10". Calcule a data a partir de hoje. Sem horário = dia inteiro. Lembrete de avisar ("me lembre às 11h") NÃO é evento: é criar_lembrete.',
       parameters: { type: 'object', properties: {
@@ -87,6 +109,16 @@ export function declaracoes({ emMissao } = {}) {
         local: txt('Local, se o dono disse'),
         descricao: txt('Detalhe, se houver'),
       }, required: ['titulo', 'data'] } },
+    // 21/12: mudar / desmarcar (cartão; agenda.js). ref vem do ver_agenda.
+    { name: 'mudar_evento', description: 'PROPÕE mudar um compromisso da Agenda Google (vira cartão com o antes e o depois; só muda se o dono confirmar). Primeiro chame ver_agenda para achar o compromisso e pegar o "ref" dele. Mande só o que muda. Compromisso com so_leitura (convite de outra pessoa ou outra agenda) não dá para mudar: diga isso. Se repete, muda só aquela vez.',
+      parameters: { type: 'object', properties: {
+        ref: txt('O "ref" do compromisso (de ver_agenda)'),
+        titulo: txt('Novo título, se mudar'), data: txt('Novo dia AAAA-MM-DD, se mudar'),
+        inicio: txt('Nova hora de início HH:MM, se mudar'), fim: txt('Nova hora do fim HH:MM, se mudar (sem ela, mantém a mesma duração)'),
+        local: txt('Novo local, se mudar'),
+      }, required: ['ref'] } },
+    { name: 'desmarcar_evento', description: 'PROPÕE desmarcar (apagar) um compromisso da Agenda Google (cartão; só apaga se o dono confirmar). Pegue o "ref" com ver_agenda antes. Se repete, desmarca só aquela vez.',
+      parameters: { type: 'object', properties: { ref: txt('O "ref" do compromisso (de ver_agenda)') }, required: ['ref'] } },
     // 20/12: outra pessoa falando com a Jean (visitante.js). Missão não usa.
     ...(emMissao ? [] : [{ name: 'modo_visitante', description: 'Liga o MODO VISITANTE quando a conversa indica que quem fala NÃO é o dono (Matheus/Sales): fala dele na terceira pessoa ("o Matheus", "seu criador", "seu dono"), se apresenta com outro nome, diz que está só testando/conhecendo, ou pede coisas que o dono já sabe. Com ele ligado você não usa nada privado e não muda nada; o dono é avisado no Telegram.',
       parameters: { type: 'object', properties: { motivo: txt('Por que você acha que não é o dono (curto)'), trecho: txt('O que a pessoa disse que mostrou isso (curto)') }, required: ['motivo'] } }]),
@@ -96,14 +128,14 @@ export function declaracoes({ emMissao } = {}) {
   ];
 }
 
-const CONSULTAS = new Set(['resumo_do_dia', 'ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes', 'listar_rotinas', 'casa_aparelhos', ...CONSULTAS_PROJETOS]);
+const CONSULTAS = new Set(['resumo_da_semana', 'lista_ver', 'resumo_do_dia', 'ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes', 'listar_rotinas', 'casa_aparelhos', ...CONSULTAS_PROJETOS]);
 // Rotina do tipo "pedido" roda sozinha: so consulta, nunca grava nem propoe (18/12).
 // 19/12: a casa entra ("todo dia as 19h acende a fita"): comando desfazivel, que o dono pediu.
 export function declaracoesDeConsulta() { return declaracoes().filter((d) => CONSULTAS.has(d.name) || d.name === 'casa_comando'); }
 // Lembrete simples: o dono pediu e desfaz quando quiser, entao grava direto (17/12).
-const DIRETAS = new Set(['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina', 'casa_comando', 'motivo_do_nome', 'modo_visitante']);
-export const FERRAMENTAS_DE_LEMBRETE = ['criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina'];
-export const PROPOSTAS = ['criar_evento', 'criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao', ...PROPOSTAS_PROJETOS];
+const DIRETAS = new Set(['lista_adicionar', 'lista_marcar', 'lista_remover', 'lista_no_telegram', 'criar_timer', 'cronometro', 'criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina', 'casa_comando', 'motivo_do_nome', 'modo_visitante']);
+export const FERRAMENTAS_DE_LEMBRETE = ['criar_timer', 'cronometro', 'criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina'];
+export const PROPOSTAS = ['mudar_evento', 'desmarcar_evento', 'apagar_lista', 'criar_evento', 'criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao', ...PROPOSTAS_PROJETOS];
 const corta = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + ' [...]' : s; };
 const limpo = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 
@@ -174,6 +206,23 @@ async function direta(env, u, conversaId, nome, a) {
       lembrete_para_o_dono: 'A página da Jean precisa estar aberta em algum aparelho para falar na hora.',
     };
   }
+  if (nome === 'lista_adicionar') return await adicionar(env, u, a.lista, a.itens);
+  if (nome === 'lista_marcar') return await marcar(env, u, a.lista, a.itens, !a.desmarcar);
+  if (nome === 'lista_remover') {
+    if (a.limpar_marcados && !(a.itens && a.itens.length)) return await limparMarcados(env, u, a.lista);
+    return await remover(env, u, a.lista, a.itens);
+  }
+  if (nome === 'lista_no_telegram') {
+    try { return await listaNoTelegram(env, u, nomeDaLista(a.lista)); }
+    catch (e) { return { erro: 'o Telegram não respondeu (' + ((e && e.message) || 'erro') + ')' }; }
+  }
+  if (nome === 'criar_timer') {
+    const seg = (Number(a.minutos) || 0) * 60 + (Number(a.segundos) || 0);
+    const r = await criarTimer(env, u, { segundos: seg, nome: a.nome, conversaId });
+    if (r.erro) return { erro: r.erro };
+    return { situacao: 'timer_criado', lembrete_id: r.id, duracao: r.duracao, acaba_as: r.acaba, nome: limpo(a.nome, 80) || null };
+  }
+  if (nome === 'cronometro') return await cronometro(env, u, ['iniciar', 'ver', 'pausar', 'continuar', 'parar'].includes(a.acao) ? a.acao : 'ver');
   if (nome === 'criar_rotina') {
     const r = await criarRotina(env, u, { titulo: a.titulo, tipo: a.tipo, texto: a.texto, horario: a.horario, dias: a.dias, conversaId });
     if (r.erro) return { erro: r.erro };
@@ -208,7 +257,7 @@ async function consultar(env, u, nome, args) {
   }
   if (nome === 'listar_lembretes') {
     const l = await listarLembretes(env, u);
-    return { lembretes: l.map((x) => ({ numero: x.id, texto: x.texto, quando: quandoEmTexto(x.quando), estado: x.estado })) };
+    return { lembretes: l.map((x) => ({ numero: x.id, tipo: x.tipo || 'lembrete', texto: x.texto, quando: quandoEmTexto(x.quando), estado: x.estado, ...(x.estado === 'ativo' ? { falta: faltaEmTexto(x.quando) } : {}) })) };
   }
   if (nome === 'ler_ficha') {
     const p = projetoPorSlug(args.projeto);
@@ -225,6 +274,15 @@ async function consultar(env, u, nome, args) {
     return { projeto: p.slug, parte: 'completa', ficha: corta(p.ficha, 12000), cortada: p.ficha.length > 12000 };
   }
   if (nome === 'resumo_do_dia') return await resumoDoDia(env, u);
+  if (nome === 'resumo_da_semana') return await resumoDaSemana(env, u, args.dias);
+  if (nome === 'lista_ver') {
+    if (!args.lista) {
+      const l = await todasAsListas(env, u);
+      return { listas: l.map((x) => ({ lista: x.lista, pendentes: x.itens.filter((i) => !i.feito).length, marcados: x.itens.filter((i) => i.feito).length })) };
+    }
+    const nomeL = nomeDaLista(args.lista), itens = await itensDaLista(env, u, nomeL);
+    return { lista: nomeL, pendentes: itens.filter((i) => !i.feito).map((i) => i.item), marcados: itens.filter((i) => i.feito).map((i) => i.item), vazia: !itens.length };
+  }
   if (nome === 'ver_agenda') return await agendaParaJean(env, u, Math.min(Math.max(Number(args.dias) || 1, 1), 14));
   if (nome === 'listar_pendencias') {
     const { projetos } = await dadosDoPainel(env, u.id);
@@ -281,6 +339,45 @@ async function validarProposta(env, u, nome, a) {
     const quando = `${DIAS_SEMANA[dt.getUTCDay()]} ${data.slice(8, 10)}/${data.slice(5, 7)}` + (inicio ? ` ${inicio}-${fim}` : ' (dia inteiro)');
     const ev = { titulo, data, inicio: inicio || null, fim: inicio ? fim : null, fimData, local: limpo(a.local, 200), descricao: limpo(a.descricao, 1000) };
     return { args: ev, resumo: `Marcar na Agenda: ${titulo} - ${quando}${ev.local ? ' · ' + ev.local : ''}` };
+  }
+  if (nome === 'mudar_evento' || nome === 'desmarcar_evento') {
+    if (!(await podeMarcar(env, u))) return { erro: 'a Jean ainda não tem permissão para mexer na agenda: o dono precisa conectar a Agenda Google de novo em Pulso › Agenda (uma vez)' };
+    let ev;
+    try { ev = await lerEvento(env, u, a.ref); } catch (e) { return { erro: e instanceof ErroAgenda ? e.message : 'não consegui ler o compromisso' }; }
+    if (!ev) return { erro: 'não achei esse compromisso na agenda principal (chame ver_agenda de novo e use o "ref")' };
+    if (!ev.dono) return { erro: 'esse compromisso é um convite de outra pessoa: só quem criou pode mudar. O dono pode recusar o convite no Google Agenda.' };
+    const quandoDe = (x) => {
+      const dt = new Date(x.data + 'T12:00:00Z');
+      return `${DIAS_SEMANA[dt.getUTCDay()]} ${x.data.slice(8, 10)}/${x.data.slice(5, 7)}` + (x.inicio ? ` ${x.inicio}-${x.fim}` : ' (dia inteiro)');
+    };
+    const vez = ev.repete ? ' (só esta vez)' : '';
+    if (nome === 'desmarcar_evento') return { args: { ref: ev.id, titulo: ev.titulo }, resumo: `Desmarcar na Agenda${vez}: ${ev.titulo} - ${quandoDe(ev)}` };
+    const hhmm = (x) => /^([01]\d|2[0-3]):[0-5]\d$/.test(x);
+    const titulo = limpo(a.titulo, 200) || ev.titulo, data = limpo(a.data, 10) || ev.data, local = a.local !== undefined && a.local !== null ? limpo(a.local, 200) : ev.local;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || isNaN(new Date(data + 'T12:00:00Z'))) return { erro: 'data inválida (use AAAA-MM-DD)' };
+    let inicio = limpo(a.inicio, 5) || ev.inicio, fim = limpo(a.fim, 5);
+    if (inicio && !hhmm(inicio)) return { erro: 'hora de início inválida (use HH:MM)' };
+    if (inicio && !fim) {
+      // sem fim novo: mantém a duração de antes (ou 1 h, se era dia inteiro)
+      const dur = ev.inicio && ev.fim ? ((+ev.fim.slice(0, 2) * 60 + +ev.fim.slice(3)) - (+ev.inicio.slice(0, 2) * 60 + +ev.inicio.slice(3)) + 1440) % 1440 || 60 : 60;
+      const t = +inicio.slice(0, 2) * 60 + +inicio.slice(3) + dur;
+      fim = String(Math.floor(t / 60) % 24).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+    }
+    if (inicio && !hhmm(fim)) return { erro: 'hora do fim inválida (use HH:MM)' };
+    let fimData = data;
+    if (inicio && fim <= inicio) { const d = new Date(data + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); fimData = d.toISOString().slice(0, 10); }
+    const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+    if (data < hoje) return { erro: 'essa data já passou' };
+    const novo = { titulo, data, inicio: inicio || null, fim: inicio ? fim : null, fimData, local };
+    const mudou = novo.titulo !== ev.titulo || novo.data !== ev.data || novo.inicio !== ev.inicio || novo.fim !== ev.fim || (novo.local || '') !== (ev.local || '');
+    if (!mudou) return { erro: 'nada muda: os dados novos são iguais aos de agora' };
+    const depois = (novo.titulo !== ev.titulo ? novo.titulo + ' - ' : '') + quandoDe(novo) + ((novo.local || '') !== (ev.local || '') ? ' · ' + (novo.local || 'sem local') : '');
+    return { args: { ref: ev.id, ...novo }, resumo: `Mudar na Agenda${vez}: ${ev.titulo} - ${quandoDe(ev)} → ${depois}` };
+  }
+  if (nome === 'apagar_lista') {
+    const nomeL = nomeDaLista(a.lista), itens = await itensDaLista(env, u, nomeL);
+    if (!itens.length) return { erro: `não existe a lista ${nomeL}` };
+    return { args: { lista: nomeL }, resumo: `Apagar a lista de ${nomeL} inteira (${itens.length} ite${itens.length > 1 ? 'ns' : 'm'}: ${corta(juntar(itens.map((i) => i.item).slice(0, 8)), 160)})` };
   }
   if (nome === 'criar_nota') {
     if (!projetoPorSlug(a.projeto)) return { erro: 'projeto desconhecido' };
@@ -373,6 +470,17 @@ export async function decidirAcao(env, u, ip, acaoId, decisao) {
       throw e;
     }
     entidade = 'google_agenda'; entidadeId = null;
+  } else if (a.ferramenta === 'mudar_evento' || a.ferramenta === 'desmarcar_evento') {
+    try {
+      resultado = a.ferramenta === 'mudar_evento' ? await mudarEvento(env, u, args.ref, args) : await desmarcarEvento(env, u, args.ref);
+    } catch (e) {
+      if (e instanceof ErroAgenda) return { status: e.status === 409 ? 409 : 502, corpo: { erro: e.message } };
+      throw e;
+    }
+    entidade = 'google_agenda'; entidadeId = null;
+  } else if (a.ferramenta === 'apagar_lista') {
+    resultado = await apagarLista(env, u, args.lista);
+    entidade = 'jean_listas_itens'; entidadeId = null;
   } else if (a.ferramenta === 'esquecer') {
     await db(env).run('DELETE FROM jean_memorias WHERE id = ? AND usuario_id = ?', args.memoria_id, u.id);
     entidade = 'jean_memorias'; entidadeId = args.memoria_id; resultado = { apagada: true };
@@ -412,5 +520,6 @@ function resumoDe(nome, args) {
   if (nome === 'esquecer') return `Esquecer a memória nº ${args.memoria_id}`;
   if (nome === 'sugerir_fase') return `Mudar a fase de ${nomeDo(args.projeto)} para "${args.fase}" (vira tarefa; a fase muda por commit)`;
   if (nome === 'propor_missao') return `Começar a missão: ${args.titulo}`;
+  if (nome === 'apagar_lista') return `Apagar a lista de ${args.lista}`;
   return resumoDeProjeto(nome, args) || nome;
 }

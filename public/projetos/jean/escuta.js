@@ -613,6 +613,8 @@ var EscutaJean = (function () {
     aoMudar: function (f) { ouvintes.push(f); },
     // para teste: finge que ouviu o nome
     _simularNome: function () { ouviuONome(); },
+    // teste: finge que a pessoa falou na captura em andamento (continuação depois da resposta)
+    _simularFala: function () { if (chamada) { chamada.vozDepois = 1000; chamada.ultimaVoz = Date.now(); } },
     // a tela conta o que o servidor respondeu na ultima chamada (vai no diagnostico)
     anotarChamada: function (info) { st.resultadoChamada = Object.assign({ em: new Date().toLocaleTimeString('pt-BR') }, info); mudar(st.estado); },
     ultimaCapturaUrl: function () { return ultimaCapturaUrl; },

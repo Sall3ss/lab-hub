@@ -85,6 +85,15 @@ var LembretesJean = (function () {
         if (!r.ok) return buscarMeus();
         var atrasado = agora - t > 3 * 60000;
         var nome = op.nomeDono ? op.nomeDono() : '';
+        if (l.tipo === 'timer') {
+          // 21/12 (ideia B): timer toca alarme até o OK (no máximo 3 min) e fala uma vez.
+          var titulo = 'Acabou o ' + l.texto;
+          aviso({ tipo: 'timer', rotulo: 'Timer', titulo: titulo, alarme: !atrasado,
+            detalhe: (atrasado ? 'Acabou às ' : 'Acabou agora, ') + hora(l.quando) + (atrasado ? ' (a página estava fechada)' : ''),
+            fala: (nome ? nome + ', ' : '') + 'acabou o ' + l.texto.replace(/\s*\([^)]*\)\s*$/, '') + '.' });
+          if (op.aoMudar) op.aoMudar();
+          return;
+        }
         aviso({
           tipo: 'lembrete', rotulo: 'Lembrete', titulo: l.texto,
           detalhe: (atrasado ? 'Era para as ' : 'Marcado para as ') + hora(l.quando) + (atrasado ? ' (a página estava fechada)' : ''),
@@ -168,7 +177,37 @@ var LembretesJean = (function () {
     missao: '<svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
     lembrete: '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg>',
     rotina: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4"/></svg>',
+    timer: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>',
   };
+
+  // Alarme do timer (21/12): bipes duplos a cada 2,5 s até o OK, no máximo 3 min. Pausa
+  // enquanto a Jean fala (para ouvir o aviso).
+  var alarmes = {};
+  function bipes() {
+    try {
+      var C = window.AudioContext || window.webkitAudioContext, c = new C();
+      [0, 0.28, 0.56].forEach(function (t0) {
+        var o = c.createOscillator(), g = c.createGain();
+        o.frequency.value = 1046;
+        g.gain.setValueAtTime(0.0001, c.currentTime + t0);
+        g.gain.exponentialRampToValueAtTime(0.35, c.currentTime + t0 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + t0 + 0.2);
+        o.connect(g); g.connect(c.destination); o.start(c.currentTime + t0); o.stop(c.currentTime + t0 + 0.22);
+      });
+      setTimeout(function () { c.close(); }, 1200);
+    } catch (e) { /* sem som */ }
+  }
+  function tocarAlarme(id) {
+    if (alarmes[id]) return;
+    var fim = Date.now() + 3 * 60000;
+    bipes();
+    alarmes[id] = setInterval(function () {
+      if (Date.now() > fim) return pararAlarme(id);
+      if (window.VozJean && VozJean.falando()) return;
+      bipes();
+    }, 2500);
+  }
+  function pararAlarme(id) { clearInterval(alarmes[id]); delete alarmes[id]; }
   function avisosGuardados() { try { return JSON.parse(ler(CHAVE_AVISOS, '[]')) || []; } catch (e) { return []; } }
   function guardarAvisos(l) { gravar(CHAVE_AVISOS, JSON.stringify(l.slice(0, MAX_AVISOS))); }
   function atualizarAviso(id, mudar) {
@@ -185,6 +224,7 @@ var LembretesJean = (function () {
     av = Object.assign({ id: 'a' + Date.now() + Math.random().toString(36).slice(2, 6), criado: Date.now(), falado: null, situacao: '' }, av);
     if (!av.teste) { var l = avisosGuardados(); l.unshift(av); guardarAvisos(l); }
     desenharAviso(av);
+    if (av.alarme && podeTocarSom()) tocarAlarme(av.id);
     if (vozLigada() || av.teste) pedirFala(av);
     else marcar(av, 'Voz dos avisos desligada (Pulso › Agenda).');
   }
@@ -225,6 +265,7 @@ var LembretesJean = (function () {
     el.querySelector('.lembrete-quando').textContent = av.detalhe || '';
     el.querySelector('.lembrete-situacao').textContent = av.falado ? 'Falei às ' + horaCurta(av.falado) + '.' : (av.situacao || '');
     el.querySelector('[data-ok]').addEventListener('click', function () {
+      pararAlarme(av.id);
       el.remove();
       guardarAvisos(avisosGuardados().filter(function (x) { return x.id !== av.id; }));
       fila = fila.filter(function (x) { return x.id !== av.id; });
@@ -319,6 +360,11 @@ var LembretesJean = (function () {
     setInterval(buscarMeus, LEMBRETES_MS);
     setInterval(function () { buscar(false); }, 60 * 1000);
     setInterval(function () { conferir(); atualizarHud(); }, CONFERE_MS);
+    // 21/12: timer na hora certa (a conferência geral é a cada 15 s): olha a lista a cada 1 s.
+    setInterval(function () {
+      var agora = Date.now();
+      if (meus.some(function (l) { return l.estado === 'ativo' && !tentados[l.id] && new Date(l.quando).getTime() <= agora; })) conferirMeus();
+    }, 1000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { buscar(false); buscarMeus(); conferir(); pedirTelaAcesa(); } });
     window.addEventListener('online', function () { buscar(true); buscarMeus(); });
     pedirTelaAcesa();

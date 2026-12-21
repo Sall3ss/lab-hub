@@ -54,23 +54,23 @@ export function calcularQuando({ em_minutos, horario, data }) {
   return { iso: new Date(ms).toISOString(), ficou_para_amanha: amanha };
 }
 
-export async function criarLembrete(env, u, { texto, quando, conversaId }) {
+export async function criarLembrete(env, u, { texto, quando, conversaId, tipo = 'lembrete' }) {
   const t = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, 300);
   if (!t) return { erro: 'lembrete sem texto' };
   const n = await db(env).first("SELECT COUNT(*) AS n FROM jean_lembretes WHERE usuario_id = ? AND estado = 'ativo'", u.id);
   if (n.n >= MAX_ATIVOS) return { erro: `já há ${MAX_ATIVOS} lembretes ativos; cancele alguns antes` };
   const r = await db(env).run(
-    "INSERT INTO jean_lembretes (usuario_id, texto, quando, estado, conversa_id, criado_em) VALUES (?, ?, ?, 'ativo', ?, ?)",
-    u.id, t, quando, conversaId || null, new Date().toISOString(),
+    "INSERT INTO jean_lembretes (usuario_id, texto, quando, estado, conversa_id, criado_em, tipo) VALUES (?, ?, ?, 'ativo', ?, ?, ?)",
+    u.id, t, quando, conversaId || null, new Date().toISOString(), tipo === 'timer' ? 'timer' : 'lembrete',
   );
-  return { id: r.meta.last_row_id, texto: t, quando };
+  return { id: r.meta.last_row_id, texto: t, quando, tipo };
 }
 
 /** Ativos + os avisados/cancelados das últimas 24 h (para a lista do Pulso). */
 export async function listarLembretes(env, u) {
   const desde = new Date(Date.now() - 864e5).toISOString();
   const l = await db(env).all(
-    `SELECT id, texto, quando, estado, criado_em, avisado_em FROM jean_lembretes
+    `SELECT id, texto, quando, estado, criado_em, avisado_em, tipo FROM jean_lembretes
       WHERE usuario_id = ? AND (estado = 'ativo' OR quando >= ?) ORDER BY quando LIMIT 80`, u.id, desde,
   );
   return l;
@@ -152,4 +152,128 @@ export function entenderPedidoDeLembrete(original) {
   if (tarefa.length < 2) return null;
   pedido.texto = tarefa.charAt(0).toLowerCase() + tarefa.slice(1);
   return pedido;
+}
+
+// ------------------------------------------------------------------ timer e cronômetro (21/12)
+// Dono (ideia B): "Jean, timer de 15 minutos", "quanto falta?", "inicia o cronômetro".
+// Timer = lembrete com tipo 'timer' (mesma fila, tela e Telegram). Cronômetro = um só, guardado
+// em jean_config (começou em / pausado). Como os lembretes, vale na hora, sem cartão.
+
+/** "15 minutos", "1 hora e 10 minutos", "45 segundos". */
+export function duracaoEmTexto(seg) {
+  seg = Math.max(0, Math.round(seg));
+  const h = Math.floor(seg / 3600), m = Math.floor((seg % 3600) / 60), s = seg % 60;
+  const p = [];
+  if (h) p.push(h === 1 ? '1 hora' : `${h} horas`);
+  if (m) p.push(m === 1 ? '1 minuto' : `${m} minutos`);
+  if (s && h === 0 && m < 10) p.push(s === 1 ? '1 segundo' : `${s} segundos`); // segundos só em timer curto
+  return p.length ? p.join(' e ') : (seg ? `${seg} segundos` : '0 segundos');
+}
+export function faltaEmTexto(iso) { return duracaoEmTexto((new Date(iso).getTime() - Date.now()) / 1000); }
+
+export async function criarTimer(env, u, { segundos, nome, conversaId }) {
+  const seg = Math.round(Number(segundos));
+  if (!(seg >= 5 && seg <= 24 * 3600)) return { erro: 'o timer vai de 5 segundos a 24 horas' };
+  const n = String(nome || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const texto = n ? `timer ${/^(d[oa]s?|de)\s/i.test(n) ? n : 'de ' + n} (${duracaoEmTexto(seg)})` : `timer de ${duracaoEmTexto(seg)}`;
+  const r = await criarLembrete(env, u, { texto, quando: new Date(Date.now() + seg * 1000).toISOString(), conversaId, tipo: 'timer' });
+  if (r.erro) return r;
+  return { ...r, duracao: duracaoEmTexto(seg), acaba: horaBR(r.quando) };
+}
+
+export async function timersAtivos(env, u) {
+  return db(env).all("SELECT id, texto, quando FROM jean_lembretes WHERE usuario_id = ? AND estado = 'ativo' AND tipo = 'timer' ORDER BY quando", u.id);
+}
+
+const CHAVE_CRONO = (u) => 'cronometro:' + u.id;
+async function lerCrono(env, u) {
+  const r = await db(env).first('SELECT valor FROM jean_config WHERE chave = ?', CHAVE_CRONO(u));
+  try { return r ? JSON.parse(r.valor) : null; } catch { return null; }
+}
+async function gravarCrono(env, u, v) {
+  if (!v) { await db(env).run('DELETE FROM jean_config WHERE chave = ?', CHAVE_CRONO(u)); return; }
+  await db(env).run('INSERT INTO jean_config (chave, valor, atualizada_em) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizada_em = excluded.atualizada_em',
+    CHAVE_CRONO(u), JSON.stringify(v), new Date().toISOString());
+}
+const decorrido = (c) => (c.acumulado || 0) + (c.desde ? (Date.now() - new Date(c.desde).getTime()) / 1000 : 0);
+
+/** acao: iniciar | ver | pausar | continuar | parar (zera). */
+export async function cronometro(env, u, acao) {
+  const c = await lerCrono(env, u);
+  if (acao === 'iniciar') {
+    await gravarCrono(env, u, { desde: new Date().toISOString(), acumulado: 0 });
+    return { situacao: c ? 'recomecou_do_zero' : 'iniciado', frase: c ? 'Cronômetro zerado e começando de novo.' : 'Cronômetro iniciado.' };
+  }
+  if (!c) return { situacao: 'sem_cronometro', frase: 'Não tem cronômetro rodando. Quer que eu inicie um?' };
+  const t = duracaoEmTexto(decorrido(c));
+  if (acao === 'pausar') {
+    if (!c.desde) return { situacao: 'ja_pausado', tempo: t, frase: `O cronômetro já está pausado em ${t}.` };
+    await gravarCrono(env, u, { desde: null, acumulado: decorrido(c) });
+    return { situacao: 'pausado', tempo: t, frase: `Pausei em ${t}.` };
+  }
+  if (acao === 'continuar') {
+    if (c.desde) return { situacao: 'ja_rodando', tempo: t, frase: `Ele já está rodando: ${t}.` };
+    await gravarCrono(env, u, { desde: new Date().toISOString(), acumulado: c.acumulado || 0 });
+    return { situacao: 'continuando', tempo: t, frase: `Continuando de ${t}.` };
+  }
+  if (acao === 'parar') {
+    await gravarCrono(env, u, null);
+    return { situacao: 'parado', tempo: t, frase: `Parei o cronômetro: deu ${t}.` };
+  }
+  return { situacao: c.desde ? 'rodando' : 'pausado', tempo: t, frase: c.desde ? `Até agora, ${t}.` : `Está pausado em ${t}.` };
+}
+
+// Pedido direto (sem o Gemini), como os lembretes: só os formatos claros.
+const UNI = '(horas?|h|minutos?|min|segundos?|seg|s)';
+const DUR = new RegExp('(meia hora|' + PALAVRA_NUM + '\\s*' + UNI + '(?:\\s+e\\s+(meia|meio|' + PALAVRA_NUM + ')(?:\\s*' + UNI + ')?)?)(?![\\p{L}])', 'iu');
+// Grupos do DUR: 1 tudo | 2 número | 3 unidade | 4 "e ..." | 5 número dentro do 4 | 6 unidade do 4
+function segundosDe(m) {
+  if (/^meia hora$/i.test(m[1])) return 1800;
+  const mult = (u) => (/^h/i.test(u) ? 3600 : /^m/i.test(u) ? 60 : 1);
+  const a = num(m[2].toLowerCase()), ua = mult(m[3]);
+  if (a === undefined) return null;
+  let s = a * ua;
+  if (m[4]) {
+    if (/^mei[ao]$/i.test(m[4])) s += ua / 2;
+    else {
+      const b = num(m[4].toLowerCase());
+      if (b === undefined) return null;
+      s += b * (m[6] ? mult(m[6]) : ua === 3600 ? 60 : 1); // "1 hora e 10" = 10 minutos
+    }
+  }
+  return s;
+}
+function semNome(t) { return t.replace(/^(ei,?\s+|ok,?\s+)?(jean|djin|gin|jin|tim|sexta[- ]?feira|trinity)\b[,.!]?\s*/i, '').replace(/\s*(,?\s*por favor)\s*[.!?]*\s*$/i, '').replace(/[.!?]+$/, '').trim(); }
+
+/** "timer de 15 minutos (para o macarrão)" -> { segundos, nome } ou null. */
+export function entenderPedidoDeTimer(original) {
+  const t = semNome(semRepeticao(String(original || '').replace(/\s+/g, ' ').trim()));
+  const m = t.match(/^(?:(?:p[õo]e|coloca|bota|liga|inicia|come[çc]a|marca|faz|cria|programa)\s+(?:um\s+|o\s+)?)?(?:timer|temporizador)\s+(?:de\s+|para\s+|pra\s+|com\s+)?(.+)$/i);
+  if (!m) return null;
+  const d = m[1].match(DUR);
+  if (!d || d.index !== 0) return null;
+  const segundos = segundosDe(d);
+  if (!segundos) return null;
+  // "para o macarrão" / "pro bolo" -> "do macarrão" / "do bolo"; "pra pizza" -> "da pizza"
+  let nome = m[1].slice(d[0].length).replace(/^\s*,?\s*/, '').trim();
+  const prep = nome.match(/^(para\s+(o|a|os|as)|pr[oa]s?|para|pra|d[oa]s?|de)\s+/i);
+  if (prep) {
+    const art = (prep[2] || (/^pr([oa]s?)$/i.test(prep[1]) ? prep[1].slice(2) : /^d[oa]s?$/i.test(prep[1]) ? prep[1].slice(1) : '')).toLowerCase();
+    nome = (art ? 'd' + art : 'de') + ' ' + nome.slice(prep[0].length).trim();
+  } else if (nome) return null; // sobrou algo que não é "para ...": deixa com a Jean
+  if (nome && nome.split(' ').length > 6) return null;
+  return { segundos, nome };
+}
+
+/** "inicia o cronômetro", "quanto deu no cronômetro?" -> acao ou null. */
+export function entenderPedidoDeCronometro(original) {
+  const t = semNome(String(original || '').replace(/\s+/g, ' ').trim()).toLowerCase();
+  if (!/cron[ôo]metro/.test(t)) return null;
+  if (t.split(' ').length > 8) return null;
+  if (/^(inicia|inicie|come[çc]a|comece|liga|ligue|dispara|solta|zera e (inicia|come[çc]a)|marca|cronometra)/.test(t)) return 'iniciar';
+  if (/^(pausa|pause)/.test(t)) return 'pausar';
+  if (/^(continua|continue|retoma|retome|volta)/.test(t)) return 'continuar';
+  if (/^(para|pare|desliga|desligue|encerra|encerre|zera|zere|termina|finaliza)/.test(t)) return 'parar';
+  if (/^(quanto|qual|como|t[aá]|est[aá]|e o)/.test(t)) return 'ver';
+  return null;
 }

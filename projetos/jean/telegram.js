@@ -21,6 +21,7 @@
 
 import { db } from '../../lib/db.js';
 import { desligarVisitante } from './visitante.js';
+import { itensDaLista, itemPorId, mudarItem, limparMarcados } from './listas.js';
 
 // JEAN_TELEGRAM_API: so para teste local (um Telegram de mentira); em producao fica vazio.
 const apiTg = (env) => env.JEAN_TELEGRAM_API || 'https://api.telegram.org/';
@@ -197,9 +198,40 @@ export async function propostaDoVisitante(env, usuarioId, acao) {
   return true;
 }
 
+// ------------------------------------------------------------------ listas (21/12, ideia D)
+// "Me manda a lista de compras": uma mensagem com um botão por item; tocar marca/desmarca
+// (✅). "Limpar marcados" tira os comprados. Vai sempre (o dono pediu agora).
+function tecladoDaLista(lista, itens) {
+  const linhas = itens.slice(0, 60).map((x) => [{ text: (x.feito ? '✅ ' : '⬜ ') + x.item.slice(0, 60), callback_data: 'l:' + x.id }]);
+  if (itens.some((x) => x.feito)) linhas.push([{ text: '🧹 Limpar marcados', callback_data: 'lc:' + itens[0].id }]);
+  return { inline_keyboard: linhas };
+}
+function textoDaLista(lista, itens) {
+  const pend = itens.filter((x) => !x.feito).length;
+  return `🛒 Lista de ${lista}: ${pend ? pend + ' pendente' + (pend > 1 ? 's' : '') : 'tudo marcado'}` + (itens.length ? '\nToque num item para marcar.' : '\n(vazia)');
+}
+export async function listaNoTelegram(env, u, lista) {
+  if (!telegramConfigurado(env)) return { erro: 'o Telegram não está configurado' };
+  const chat = await ler(env, 'telegram_chat');
+  if (!chat || chat.usuario_id !== u.id) return { erro: 'o Telegram ainda não está ligado (Pulso › Agenda › Telegram)' };
+  const itens = await itensDaLista(env, u, lista);
+  await tg(env, 'sendMessage', { chat_id: chat.chat_id, text: textoDaLista(lista, itens), ...(itens.length ? { reply_markup: tecladoDaLista(lista, itens) } : {}) });
+  return { enviada: true, itens: itens.length };
+}
+async function botaoLista(env, cb, u, chatId, tipo, id) {
+  const x = await itemPorId(env, u, id);
+  if (!x) return tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Esse item não está mais na lista.' });
+  if (tipo === 'l') await mudarItem(env, u, x.id, !x.feito);
+  else await limparMarcados(env, u, x.lista);
+  const itens = await itensDaLista(env, u, x.lista);
+  await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: tipo === 'l' ? (x.feito ? 'Desmarcado' : 'Marcado') : 'Marcados removidos' });
+  await tg(env, 'editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: textoDaLista(x.lista, itens), ...(itens.length ? { reply_markup: tecladoDaLista(x.lista, itens) } : {}) }).catch(() => {});
+}
+
 // Uma tela da Jean deu o aviso do lembrete: vai tambem para o Telegram do dono.
-export async function lembreteNoTelegram(env, usuarioId, texto, id) {
-  return avisoNoTelegram(env, usuarioId, id ? 'lembrete:' + id : null, '⏰ **Lembrete:** ' + texto);
+export async function lembreteNoTelegram(env, usuarioId, texto, id, tipo) {
+  const msg = tipo === 'timer' ? '⏲️ **Acabou o ' + texto + '**' : '⏰ **Lembrete:** ' + texto;
+  return avisoNoTelegram(env, usuarioId, id ? 'lembrete:' + id : null, msg);
 }
 
 // Para quem chama de dentro de outro trabalho (missao, rotina): nunca derruba quem chamou.
@@ -356,6 +388,8 @@ async function botao(env, cb, fala) {
     await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Modo visitante desligado' });
     return tg(env, 'editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: (cb.message.text || '') + '\n\n✅ Modo visitante desligado.' }).catch(() => {});
   }
+  const li = String(cb.data || '').match(/^(l|lc):(\d+)$/);
+  if (u && li) return botaoLista(env, cb, u, chatId, li[1], Number(li[2]));
   const m = String(cb.data || '').match(/^a:(\d+):([cr])$/);
   if (!u || !m) return tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Não reconheci este botão.' });
   const decisao = m[2] === 'c' ? 'confirmar' : 'recusar';

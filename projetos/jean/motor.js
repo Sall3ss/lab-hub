@@ -279,6 +279,14 @@ async function* simulado(historico, executar) {
     const f = await executar('modo_visitante', { motivo: 'falou do dono na terceira pessoa', trecho: ultima.slice(0, 120) });
     consulta += '\n\n```json\n' + JSON.stringify(f.resposta) + '\n```\n';
   }
+  // 21/12: listas, timer e resumo da semana (teste local)
+  for (const [re, nome, args] of [[/manda a lista/i, 'lista_no_telegram', { lista: 'compras' }], [/resumo da semana/i, 'resumo_da_semana', {}], [/quanto falta/i, 'listar_lembretes', {}], [/apaga a lista/i, 'apagar_lista', { lista: 'compras' }]]) {
+    if (!executar || !re.test(ultima)) continue;
+    usadas.push(nome);
+    const f = await executar(nome, args);
+    if (f.acao) yield { acao: f.acao };
+    consulta += '\n\n```json\n' + JSON.stringify(f.resposta).slice(0, 1500) + '\n```\n';
+  }
   if (executar && /por que .*jean/i.test(ultima)) { // 20/12: motivo do nome (teste local)
     usadas.push('motivo_do_nome');
     const f = await executar('motivo_do_nome', {});

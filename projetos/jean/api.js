@@ -31,7 +31,9 @@
 //   POST   /lembretes              { texto, horario?, data?, em_minutos? } (Pulso)
 //   POST   /lembretes/:id/avisar   a tela pega o lembrete para falar (so o primeiro aparelho)
 //   DELETE /lembretes/:id          cancela
-//   POST   /chamada?seguinte       Modo escuta (17/12): confere se o nome foi dito e devolve o pedido
+//   POST   /chamada?seguinte&continuacao  Modo escuta (17/12): confere se o nome foi dito e devolve o pedido
+//   GET    /listas                 listas (21/12, listas.js); POST { lista, item }; POST /listas/limpar { lista }
+//   PATCH  /listas/:id             { feito } | DELETE /listas/:id  (um item)
 //   GET    /rotinas                rotinas (18/12, rotinas.js)
 //   POST   /rotinas                { titulo?, tipo, texto, horario, dias } (Pulso)
 //   PATCH  /rotinas/:id            { ativa } pausar / retomar
@@ -62,7 +64,8 @@ import { declaracoes, executar, decidirAcao, publica, PROPOSTAS } from './ferram
 import { dadosDoMonitor, salvarConfig } from './monitor.js';
 import { somarUso, registrarEvento } from './missoes.js';
 import { criarMissao, listarMissoes, avancarDoUsuario, cancelarMissao, retomarMissao, excluirMissao, missoesParaContexto } from './missoes.js';
-import { calcularQuando, criarLembrete, listarLembretes, cancelarLembrete, pegarParaAvisar, entenderPedidoDeLembrete, quandoEmTexto } from './lembretes.js';
+import { entenderPedidoDeLista, adicionar as adicionarNaLista, todasAsListas, mudarItem, apagarItem, limparMarcados, juntar } from './listas.js';
+import { calcularQuando, criarLembrete, listarLembretes, cancelarLembrete, pegarParaAvisar, entenderPedidoDeLembrete, quandoEmTexto, entenderPedidoDeTimer, entenderPedidoDeCronometro, criarTimer, cronometro } from './lembretes.js';
 import * as Telegram from './telegram.js';
 import { dadosDoQuadro } from './quadro.js';
 import { visitanteAtivo, renovarVisitante, rotaLiberadaParaVisitante, FERRAMENTAS_DO_VISITANTE, INSTRUCAO_VISITANTE } from './visitante.js';
@@ -194,6 +197,25 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
     return json({ ok: true, ...r });
   }
 
+  // 21/12: listas (listas.js) - Pulso › Agenda
+  if (rota === 'listas') {
+    if (!id && metodo === 'GET') return json({ listas: await todasAsListas(env, u) });
+    if (!id && metodo === 'POST') {
+      const corpo = await request.json().catch(() => ({}));
+      const r = await adicionarNaLista(env, u, corpo.lista, [corpo.item]);
+      if (r.erro) return json({ erro: r.erro }, 400);
+      return json(r, 201);
+    }
+    if (id === 'limpar' && metodo === 'POST') {
+      const corpo = await request.json().catch(() => ({}));
+      return json(await limparMarcados(env, u, corpo.lista));
+    }
+    if (id && metodo === 'PATCH') {
+      const corpo = await request.json().catch(() => ({}));
+      return (await mudarItem(env, u, id, !!corpo.feito)) ? json({ ok: true }) : json({ erro: 'item não encontrado' }, 404);
+    }
+    if (id && metodo === 'DELETE') return (await apagarItem(env, u, id)) ? json({ ok: true }) : json({ erro: 'item não encontrado' }, 404);
+  }
   if (rota === 'rotinas') return await rotasRotinas({ request, env, data, u, id, sub, metodo, json });
   if (rota === 'telegram') return await rotasTelegram({ request, env, data, u, id, metodo, json });
   if (rota === 'casa') return await rotasCasa({ request, env, data, u, metodo, json });
@@ -374,6 +396,11 @@ async function chamadaPeloNome({ request, env, json }) {
   if (!seguinte && !CHAMADA_NA_FALA.test(texto)) {
     await contar(env, 'escuta_descartada');
     return json({ ignorado: true, texto: texto.slice(0, 200) });
+  }
+  // 21/12: continuação (a Jean ficou ouvindo depois de responder). Barulho que o Gemini
+  // transcreve como "[música]" ou nada: volta a esperar o nome, sem responder.
+  if (url.searchParams.get('continuacao') === '1' && !texto.replace(/\[[^\]]*\]|\([^)]*\)/g, '').replace(/[\p{P}\s]/gu, '')) {
+    return json({ ignorado: true, continuacao: true, texto: texto.slice(0, 200) });
   }
   await contar(env, 'escuta_chamadas');
   const pedido = texto.replace(CHAMADA_NO_COMECO, '').trim();
@@ -561,7 +588,7 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
       visitante = pelaTela && !!(await visitanteAtivo(env));
       if (visitante) await renovarVisitante(env);
       // (com o modo visitante ligado, nada de comando direto: casa e lembrete são do dono)
-      const direto = visitante ? null : (await casaDireta(env, u, textoDono)) || await lembreteDireto(env, u, conversa.id, textoDono);
+      const direto = visitante ? null : (await casaDireta(env, u, textoDono)) || await lembreteDireto(env, u, conversa.id, textoDono) || await timerDireto(env, u, conversa.id, textoDono) || await listaDireta(env, u, textoDono);
       if (direto) {
         resposta = direto.resposta;
         fim = { motor: 'comando direto', ferramentas: [direto.ferramenta || 'criar_lembrete'] };
@@ -694,6 +721,31 @@ async function lembreteDireto(env, u, conversaId, texto) {
   };
 }
 
+// 21/12 (ideia B): "timer de 15 minutos", "inicia o cronômetro" também sem o Gemini.
+async function timerDireto(env, u, conversaId, texto) {
+  const t = entenderPedidoDeTimer(texto);
+  if (t) {
+    const r = await criarTimer(env, u, { segundos: t.segundos, nome: t.nome, conversaId });
+    if (r.erro) return { resposta: `Não consegui criar o timer: ${r.erro}.`, ferramenta: 'criar_timer' };
+    return { resposta: `Timer${t.nome ? ' ' + t.nome : ''} de ${r.duracao} começando agora. Acaba às ${r.acaba}.`, ferramenta: 'criar_timer' };
+  }
+  const acao = entenderPedidoDeCronometro(texto);
+  if (acao) return { resposta: (await cronometro(env, u, acao)).frase, ferramenta: 'cronometro' };
+  return null;
+}
+
+// 21/12 (ideia D): "põe café e leite na lista de compras" sem o Gemini.
+async function listaDireta(env, u, texto) {
+  const p = entenderPedidoDeLista(texto);
+  if (!p) return null;
+  const r = await adicionarNaLista(env, u, p.lista, p.itens);
+  if (r.erro) return { resposta: `Não consegui pôr na lista: ${r.erro}.`, ferramenta: 'lista_adicionar' };
+  const partes = [];
+  if (r.adicionados.length) partes.push(`Coloquei ${juntar(r.adicionados)} na lista de ${r.lista}.`);
+  if (r.ja_estavam.length) partes.push(`${juntar(r.ja_estavam)} já ${r.ja_estavam.length > 1 ? 'estavam' : 'estava'} lá.`);
+  return { resposta: partes.join(' ') + ` Agora são ${r.total_pendentes} ite${r.total_pendentes === 1 ? 'm' : 'ns'}.`, ferramenta: 'lista_adicionar' };
+}
+
 function respostaDeReserva(feitas) {
   const criado = feitas.find((f) => f.nome === 'criar_lembrete' && f.resposta && f.resposta.situacao === 'lembrete_criado');
   if (criado) return `Combinado: ${criado.resposta.quando} eu te lembro de ${criado.resposta.texto}.`;
@@ -783,8 +835,8 @@ async function rotasLembretes({ request, env, data, u, id, sub, metodo, json, wa
     const ok = await pegarParaAvisar(env, u, id);
     // 17/12: o aviso tambem vai para o Telegram do dono (se ligado), para quem saiu de perto.
     if (ok && Telegram.telegramConfigurado(env)) {
-      const l = await db(env).first('SELECT texto FROM jean_lembretes WHERE id = ?', Number(id));
-      const envio = Telegram.lembreteNoTelegram(env, u.id, l ? l.texto : 'lembrete', Number(id)).catch((e) => anotarErro(env, 'telegram', 'Lembrete no Telegram: ' + e.message, e));
+      const l = await db(env).first('SELECT texto, tipo FROM jean_lembretes WHERE id = ?', Number(id));
+      const envio = Telegram.lembreteNoTelegram(env, u.id, l ? l.texto : 'lembrete', Number(id), l && l.tipo).catch((e) => anotarErro(env, 'telegram', 'Lembrete no Telegram: ' + e.message, e));
       if (waitUntil) waitUntil(envio); else await envio;
     }
     return json({ ok });

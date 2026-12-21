@@ -908,6 +908,39 @@ Telegram → palavra de chamada "Jean" no tablet.
     Gemini cada, uma vez só por aparelho), intercalando as duas listas; o repertório completa
     em umas 4 aberturas. Testado: 10 chamadas seguidas, nenhuma frase repetida.
 
+- **21/12: seis pedidos do dono (A, B, C, D, E e F).**
+  - **A - continuar a conversa:** depois de responder a uma chamada, ela fica ~6 s ouvindo sem
+    precisar do nome ("E no sábado?"). Silêncio volta a esperar o nome; "obrigado", "valeu",
+    "só isso" recebem uma frase curta ("Por nada.", guardada como as outras) e encerram. No
+    máximo 5 seguidas (barulho de TV não prende). Barulho que o Gemini transcreve vazio ou como
+    "[música]" é ignorado sem resposta (servidor, `continuacao=1`). Chave "Depois de responder,
+    continuar ouvindo" em Pulso › Agenda › Chamar pelo nome.
+  - **B - timer e cronômetro:** "timer de 15 minutos (para o macarrão)" = lembrete com tipo
+    `timer` (migration 0051): alarme de bipes até o OK (no máximo 3 min), fala "acabou o
+    timer...", vai ao Telegram (tela ou despertador), conferido a cada 1 s na tela. "Quanto
+    falta?" pelo listar_lembretes (campo falta). Cronômetro (um só, `jean_config`
+    cronometro:<id>): iniciar, ver, pausar, continuar, parar. Os dois também sem o Gemini
+    (`entenderPedidoDeTimer` / `entenderPedidoDeCronometro` em lembretes.js).
+  - **C - parar a fala:** botão "Parar de falar" enquanto ela fala, toque na esfera ou Esc. Pela
+    voz não (a escuta fica surda enquanto ela fala, para não se ouvir); parada no meio não abre
+    a continuação.
+  - **D - listas:** `listas.js`, tabela `jean_listas_itens` (migration 0052). "Põe café e
+    leite na lista de compras" (também sem o Gemini), ver, marcar, tirar, limpar marcados; apagar
+    a lista inteira só com cartão. "Me manda a lista": Telegram com um botão por item (✅ marca,
+    "Limpar marcados"). Seção Listas em Pulso › Agenda. Visitante não alcança (rota fora da lista).
+  - **E - resumo da semana:** `semana.js`, ferramenta `resumo_da_semana`, SÓ quando o dono
+    pede (regra dele). Cortex pela rota do quadro (`cortexDaSemana` em comandos.js: vídeos novos,
+    cortes, enviados ao YouTube, triagem), missões, tarefas, notas, lembretes, listas e agenda
+    dos próximos 7 dias.
+  - **F - mudar/desmarcar compromissos:** `mudar_evento` e `desmarcar_evento`, sempre com cartão
+    (antes → depois). Só agenda principal e evento criado pelo dono (convite e agenda
+    compartilhada ficam só leitura); evento que se repete muda só aquela vez; sem avisar
+    convidados (`sendUpdates=none`); sem fim novo mantém a duração. `ver_agenda` passa o `ref`.
+  - Testes: servidor (timer, cronômetro, listas, Telegram com botões, cartão de apagar lista,
+    resumo da semana), Google simulado (8 casos de mudar/desmarcar) e navegador 962x601/390
+    (alarme, parar, continuação, "obrigado", silêncio, listas).
+  - Itens 9 (tarefas no repositório) e Gmail: ver resposta ao dono em 21/12 (não feitos).
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

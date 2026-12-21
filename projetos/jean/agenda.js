@@ -217,7 +217,7 @@ export async function eventosDaAgenda(env, u, { dias = 2 } = {}) {
   const cals = (lista.items || []).filter((c) => c.selected || c.primary).slice(0, MAX_CALENDARIOS);
   const de = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const ate = new Date(Date.now() + dias * 24 * 60 * 60 * 1000).toISOString();
-  const campos = encodeURIComponent('items(id,status,summary,location,start,end,reminders,hangoutLink,eventType,attendees(self,responseStatus))');
+  const campos = encodeURIComponent('items(id,status,summary,location,start,end,reminders,hangoutLink,eventType,attendees(self,responseStatus),organizer(self),recurringEventId)');
   const porCal = await Promise.all(cals.map(async (c) => {
     try {
       const d = await google(env, u, `/calendars/${encodeURIComponent(c.id)}/events?singleEvents=true&orderBy=startTime&maxResults=100` +
@@ -250,6 +250,9 @@ function normalizar(e, cal) {
     lembretes,
     calendario: cal.summaryOverride || cal.summary || '',
     cor: cal.backgroundColor || null,
+    // 21/12: a Jean só muda/desmarca o que é da agenda principal e criado pelo dono
+    editavel: !!cal.primary && !!(e.organizer && e.organizer.self),
+    repete: !!e.recurringEventId,
   };
 }
 
@@ -280,6 +283,47 @@ export async function criarEvento(env, u, ev) {
   return { evento_id: d.id, link: d.htmlLink || null };
 }
 
+// ------------------------------------------------------------------ mudar / desmarcar (21/12)
+// Ideia F do dono. Sempre com cartão (ferramentas.js). Só agenda principal e evento que o
+// próprio dono criou: convite de outra pessoa e agenda compartilhada continuam só leitura.
+// Evento que se repete: muda/desmarca SÓ aquela vez (o id é o da ocorrência).
+const BR_MS = 3 * 3600e3;
+function partesBR(x) {
+  if (!x) return {};
+  if (x.date) return { data: x.date, dia_inteiro: true };
+  const t = new Date(new Date(x.dateTime).getTime() - BR_MS).toISOString();
+  return { data: t.slice(0, 10), hora: t.slice(11, 16) };
+}
+export async function lerEvento(env, u, id) {
+  if (!/^[A-Za-z0-9_-]{5,1024}$/.test(String(id || ''))) return null;
+  try {
+    const e = await google(env, u, '/calendars/primary/events/' + encodeURIComponent(id) + '?fields=' + encodeURIComponent('id,status,summary,location,start,end,organizer(self),recurringEventId'));
+    if (!e || e.status === 'cancelled') return null;
+    const ini = partesBR(e.start), fim = partesBR(e.end);
+    return { id: e.id, titulo: e.summary || '(sem título)', local: e.location || '', data: ini.data, inicio: ini.hora || null, fim: fim.hora || null,
+      fimData: fim.data, dia_inteiro: !!ini.dia_inteiro, dono: !!(e.organizer && e.organizer.self), repete: !!e.recurringEventId };
+  } catch (e) {
+    if (e instanceof ErroAgenda && e.codigo === 'google') return null; // não achou
+    throw e;
+  }
+}
+export async function mudarEvento(env, u, id, ev) {
+  const corpo = { summary: ev.titulo, location: ev.local || '' };
+  if (!ev.inicio) {
+    const dia = new Date(ev.data + 'T12:00:00Z'); dia.setUTCDate(dia.getUTCDate() + 1);
+    corpo.start = { date: ev.data, dateTime: null }; corpo.end = { date: dia.toISOString().slice(0, 10), dateTime: null };
+  } else {
+    corpo.start = { dateTime: `${ev.data}T${ev.inicio}:00`, timeZone: 'America/Sao_Paulo', date: null };
+    corpo.end = { dateTime: `${ev.fimData || ev.data}T${ev.fim}:00`, timeZone: 'America/Sao_Paulo', date: null };
+  }
+  const d = await google(env, u, '/calendars/primary/events/' + encodeURIComponent(id) + '?sendUpdates=none&fields=' + encodeURIComponent('id,htmlLink'), { metodo: 'PATCH', corpo });
+  return { evento_id: d.id, link: d.htmlLink || null };
+}
+export async function desmarcarEvento(env, u, id) {
+  await google(env, u, '/calendars/primary/events/' + encodeURIComponent(id) + '?sendUpdates=none', { metodo: 'DELETE' });
+  return { desmarcado: true };
+}
+
 export async function agendaParaJean(env, u, dias) {
   if (!agendaConfigurada(env)) return { erro: 'A agenda Google ainda não foi configurada (falta o dono criar o acesso no Google Cloud).' };
   try {
@@ -296,6 +340,8 @@ export async function agendaParaJean(env, u, dias) {
         local: e.local || undefined,
         agenda: e.calendario,
         lembrete_minutos_antes: e.lembretes.length ? e.lembretes : undefined,
+        ...(e.editavel ? { ref: e.id } : { so_leitura: true }),
+        repete: e.repete || undefined,
       })),
       dica: eventos.length ? undefined : 'Nenhum compromisso no período.',
     };

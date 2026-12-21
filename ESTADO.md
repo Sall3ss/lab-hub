@@ -142,6 +142,7 @@
    20/12: chama o dono de Matheus ou Sales; modo visitante - outra pessoa no tablet só conversa (nada privado, nada alterado, sugestões só com aprovação do dono pelo Telegram).
    20/12: modo painel no tablet (tela ligada, quadro parado com hora/clima/agenda/lembretes/Cortex, instalável); "bom dia" com o resumo do dia e clima de Caraguatatuba; Jean marca na Agenda (com cartão; falta o dono reconectar); projeto com "jean": false fica fora da Jean (Nova Era).
    20/12: chamada pelo nome com resposta falada ("Oi?" quando é só o nome, "Certo, já vejo" com o pedido), frases guardadas no aparelho para tocar na hora.
+   21/12: continuar a conversa sem o nome, timer e cronômetro, parar a fala, listas (Telegram com botões), resumo da semana só quando pedido, mudar/desmarcar compromissos com cartão (migrations 0051-0052).
    Estado e decisões em `projetos/jean/PROJETO.md`.
 
 10. 🟡 **Cortex (14/11): central de cortes, em `/cortex`.** Sucessor da ideia do ClipStudio, refeito:

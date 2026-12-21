@@ -435,7 +435,8 @@
           } else if (ev.tipo === 'fim') {
             terminou = true;
             tempos = ev.tempos || null;
-            if (tempos && (tempos.ferramentas || []).some(function (n) { return /lembrete/.test(n); })) LembretesJean.atualizarMeus();
+            if (tempos && (tempos.ferramentas || []).some(function (n) { return /lembrete|timer/.test(n); })) LembretesJean.atualizarMeus();
+            if (tempos && (tempos.ferramentas || []).some(function (n) { return /lista/.test(n); })) { listas.dados = null; if (!painel.hidden && abaAtual === 'agenda') carregarListas(); }
             if (ev.rapida === true || ev.rapida === false) carregarLista(); // rapida: sai (ou volta) da lista lateral
             if (estado.atual && ev.nao_salva !== undefined) estado.atual.nao_salva = !!ev.nao_salva;
             if (ev.visitante !== undefined) marcarVisitante(!!ev.visitante);
@@ -1028,7 +1029,7 @@
       painel.querySelectorAll('[data-aba]').forEach(function (x) {
         x.classList.toggle('ativa', x === b); x.setAttribute('aria-selected', x === b ? 'true' : 'false');
       });
-      if (abaAtual === 'agenda') { LembretesJean.atualizar(); carregarTelegram(); carregarCasa(); }
+      if (abaAtual === 'agenda') { LembretesJean.atualizar(); carregarTelegram(); carregarCasa(); carregarListas(); }
       if (abaAtual === 'monitor') return carregarMonitor();
       desenharPainel();
     });
@@ -1498,7 +1499,7 @@
         (x.estado === 'ativo' ? '<button type="button" class="icone pequeno" data-cancelar-lembrete="' + x.id + '" aria-label="Cancelar lembrete">' + lixeira + '</button>' : '') + '</div>';
     };
     return '<section class="projeto"><div class="projeto-topo"><h3>Lembretes da Jean</h3><span class="fase">' + ativos.length + ' ativo' + (ativos.length === 1 ? '' : 's') + '</span></div>' +
-      '<p class="painel-dica">Peça na conversa ou por voz: "Jean, me lembre de pedir marmita às 11h". Na hora, ela fala e deixa o aviso na tela (com esta página aberta em algum aparelho).</p>' +
+      '<p class="painel-dica">Peça na conversa ou por voz: "Jean, me lembre de pedir marmita às 11h" ou "Jean, timer de 15 minutos" (o timer toca alarme até o OK). Na hora, ela fala e deixa o aviso na tela (com esta página aberta em algum aparelho).</p>' +
       (LembretesJean.erroMeus() ? '<p class="erro">' + esc(LembretesJean.erroMeus()) + '</p>' : '') +
       (ativos.length ? ativos.map(linha).join('') : '<p class="painel-vazio">Nenhum lembrete marcado.</p>') +
       '<p class="ag-detalhe lem-saude">' + (LembretesJean.conferidoEm() ? 'Esta tela conferiu os lembretes às ' + LembretesJean.hora(new Date(LembretesJean.conferidoEm()).toISOString()) : 'Esta tela ainda não conferiu os lembretes') +
@@ -1540,7 +1541,7 @@
 
   // 18/12: a aba se redesenha sozinha (lembretes novos, Telegram, escuta) e apagava o que a
   // pessoa estava digitando nos formularios. Guarda e devolve os campos e o foco.
-  var CAMPOS_AGENDA = ['lem-texto', 'lem-hora', 'rot-texto', 'rot-hora', 'rot-pedido'];
+  var CAMPOS_AGENDA = ['lis-item', 'lis-nome', 'lem-texto', 'lem-hora', 'rot-texto', 'rot-hora', 'rot-pedido'];
   function desenharAgenda() {
     var guardados = {}, foco = document.activeElement && document.activeElement.id;
     CAMPOS_AGENDA.forEach(function (id) { var el = $(id); if (el) guardados[id] = el.type === 'checkbox' ? el.checked : el.value; });
@@ -1550,9 +1551,10 @@
   }
   function desenharAgendaDeFato() {
     var st = LembretesJean.estado(), erroAg = LembretesJean.erro();
-    var topo = secaoPainel() + secaoEscuta() + secaoLembretes() + secaoRotinas() + secaoTelegram() + secaoCasa();
+    var topo = secaoPainel() + secaoEscuta() + secaoLembretes() + secaoListas() + secaoRotinas() + secaoTelegram() + secaoCasa();
     if (!tg.dados && !tg.carregando && !tg.erro) carregarTelegram();
     if (!casa.dados && !casa.carregando && !casa.erro) carregarCasa();
+    if (!listas.dados && !listas.carregando && !listas.erro) carregarListas();
     if (!st) { corpoPainel.innerHTML = topo + (erroAg ? '<p class="erro">' + esc(erroAg) + '</p>' : '<p class="vazio-lateral">Carregando a agenda...</p>'); return; }
     if (!st.configurada) {
       corpoPainel.innerHTML = topo + '<p class="painel-dica">A Jean pode ler a sua Agenda Google e avisar por voz dos compromissos enquanto esta página estiver aberta.</p>' +
@@ -1597,6 +1599,7 @@
   }
   corpoPainel.addEventListener('change', function (ev) {
     if (ev.target.id === 'esc-ligada') { if (ev.target.checked) { VozJean.destravar(); EscutaJean.ligar(); prepararFalasDaChamada(3000); } else EscutaJean.desligar(); desenharAgenda(); }
+    if (ev.target.id === 'esc-continuar') { try { localStorage.setItem('jean.continuarOuvindo', ev.target.checked ? '1' : '0'); } catch (e) { /* nada */ } }
     if (ev.target.id === 'esc-responder') { try { localStorage.setItem('jean.responderChamada', ev.target.checked ? '1' : '0'); } catch (e) { /* nada */ } if (ev.target.checked) prepararFalasDaChamada(0); }
     if (ev.target.id === 'ag-voz') LembretesJean.ligarVoz(ev.target.checked);
     if (ev.target.id === 'ag-tela') LembretesJean.telaAcesa(ev.target.checked);
@@ -1743,6 +1746,72 @@
     catch (e) { ev.target.checked = !ev.target.checked; alertaPainel(erroDeRede(e)); }
   });
 
+  // ---------------------------------------------------------------- Listas (21/12, ideia D)
+  // "Jean, põe café na lista de compras" (servidor: projetos/jean/listas.js). Aqui: ver,
+  // marcar, tirar item, limpar os marcados e acrescentar à mão.
+  var listas = { dados: null, carregando: false, erro: '' };
+  async function carregarListas() {
+    if (listas.carregando || embutido) return;
+    listas.carregando = true;
+    var antes = JSON.stringify([listas.dados, listas.erro]);
+    try { listas.dados = (await api('/listas')).listas || []; listas.erro = ''; }
+    catch (e) { listas.erro = erroDeRede(e); }
+    finally { listas.carregando = false; }
+    if (!painel.hidden && abaAtual === 'agenda' && JSON.stringify([listas.dados, listas.erro]) !== antes) desenharAgenda();
+  }
+  function secaoListas() {
+    if (embutido) return '';
+    var l = listas.dados || [];
+    var pend = 0; l.forEach(function (x) { x.itens.forEach(function (i) { if (!i.feito) pend++; }); });
+    return '<section class="projeto" id="sec-listas"><div class="projeto-topo"><h3>Listas</h3><span class="fase">' + (l.length ? pend + ' pendente' + (pend === 1 ? '' : 's') : 'Nenhuma') + '</span></div>' +
+      '<p class="painel-dica">Peça falando: "Jean, põe café e leite na lista de compras", "o que tem na lista?", "me manda a lista no Telegram" (lá, cada item vira um botão para marcar no mercado).</p>' +
+      (listas.erro ? '<p class="erro">' + esc(listas.erro) + '</p>' : '') +
+      (!listas.dados && !listas.erro ? '<p class="vazio-lateral">Carregando...</p>' : '') +
+      l.map(function (x) {
+        var marcados = x.itens.filter(function (i) { return i.feito; }).length;
+        return '<div class="lista-bloco"><div class="lista-topo"><strong>' + esc(x.lista.charAt(0).toUpperCase() + x.lista.slice(1)) + '</strong>' +
+          (marcados ? '<button type="button" class="mini" data-lista-limpar="' + esc(x.lista) + '">Limpar marcados (' + marcados + ')</button>' : '') + '</div>' +
+          x.itens.map(function (i) {
+            return '<div class="linha lista-item' + (i.feito ? ' feito' : '') + '"><label class="lista-marca"><input type="checkbox" data-lista-item="' + i.id + '"' + (i.feito ? ' checked' : '') + '> <span>' + esc(i.item) + '</span></label>' +
+              '<button type="button" class="icone pequeno" data-lista-apagar="' + i.id + '" aria-label="Tirar ' + esc(i.item) + ' da lista">' + lixeira + '</button></div>';
+          }).join('') + '</div>';
+      }).join('') +
+      '<form class="lembrete-novo" id="lista-nova"><input type="text" id="lis-item" maxlength="120" placeholder="Item" aria-label="Item">' +
+      '<input type="text" id="lis-nome" maxlength="40" placeholder="Lista" aria-label="Nome da lista" list="lis-nomes" style="flex:0 1 9rem">' +
+      '<datalist id="lis-nomes">' + l.map(function (x) { return '<option value="' + esc(x.lista) + '">'; }).join('') + '</datalist>' +
+      '<button type="submit" class="mini">Pôr</button></form><p class="erro" id="lis-erro" hidden></p>' +
+      '</section>';
+  }
+  corpoPainel.addEventListener('submit', async function (ev) {
+    if (ev.target.id !== 'lista-nova') return;
+    ev.preventDefault();
+    var item = $('lis-item').value.trim(), nome = $('lis-nome').value.trim(), er = $('lis-erro');
+    er.hidden = true;
+    if (!item) { er.textContent = 'Escreva o item.'; er.hidden = false; return; }
+    try {
+      await api('/listas', { method: 'POST', body: JSON.stringify({ lista: nome, item: item }) });
+      $('lis-item').value = '';
+      await carregarListas();
+      if ($('lis-item')) $('lis-item').focus();
+    } catch (e) { er.textContent = erroDeRede(e); er.hidden = false; }
+  });
+  corpoPainel.addEventListener('change', async function (ev) {
+    var id = ev.target.dataset && ev.target.dataset.listaItem;
+    if (!id) return;
+    try { await api('/listas/' + id, { method: 'PATCH', body: JSON.stringify({ feito: ev.target.checked }) }); }
+    catch (e) { alertaPainel(erroDeRede(e)); }
+    carregarListas();
+  });
+  corpoPainel.addEventListener('click', async function (ev) {
+    var b = ev.target.closest('[data-lista-apagar]'), c = ev.target.closest('[data-lista-limpar]');
+    if (!b && !c) return;
+    try {
+      if (b) await api('/listas/' + b.dataset.listaApagar, { method: 'DELETE' });
+      else await api('/listas/limpar', { method: 'POST', body: JSON.stringify({ lista: c.dataset.listaLimpar }) });
+    } catch (e) { alertaPainel(erroDeRede(e)); }
+    carregarListas();
+  });
+
   // ---------------------------------------------------------------- Casa (19/12)
   // Aparelhos Smart Life/Tuya (servidor: projetos/jean/casa.js). Liga/desliga aqui; cor e
   // brilho pela conversa ("deixa a fita em azul").
@@ -1839,6 +1908,7 @@
       '<p class="ag-detalhe">"Djin" não existe em português e o ouvido do aparelho confunde com "gim", "tim" e "din". Por isso ela também atende por Sexta-Feira (do Homem de Ferro) e Trinity (de Matrix), só para chamar: continua sendo a Jean.</p>' +
       (x.ligada ? '<p class="ag-detalhe" id="esc-estado">' + esc(textoEscuta(x)) + '</p>' +
         '<label class="chave"><input type="checkbox" id="esc-responder"' + (responderChamada() ? ' checked' : '') + '> <span>Responder quando eu chamar ("Oi?", "Já vejo"). Desligado, fica só o bipe.</span></label>' +
+        '<label class="chave"><input type="checkbox" id="esc-continuar"' + (continuarOuvindo() ? ' checked' : '') + '> <span>Depois de responder, continuar ouvindo uns segundos (dá para perguntar de novo sem dizer o nome; "obrigado" encerra)</span></label>' +
         '<label class="esc-mic"><span class="ag-detalhe">Microfone</span><select id="esc-mic"><option value="">Padrão do sistema</option></select></label>' +
         '<div class="esc-niveis"><span class="ag-detalhe">Sensibilidade</span>' + niveis + '</div>' +
         '<p class="painel-dica">Se ela não atende quando você chama, suba para Alta. Se atende sem ninguém chamar, desça para Baixa.</p>' +
@@ -2003,7 +2073,21 @@
   var FALAS_ENTENDI = ['Entendi, só um instante.', 'Certo, já vejo.', 'Deixa comigo.', 'Já te respondo.', 'Só um segundo.',
     'Beleza, um momento.', 'Ok, vou ver aqui.', 'Hum, deixa eu ver.', 'Pode deixar.', 'Já vou ver isso.', 'Certo, um instante.',
     'Entendido.', 'Tá, deixa eu conferir.', 'Um momentinho.', 'Anotado, já volto com isso.', 'Boa, deixa eu olhar.'];
+  // Fim da conversa contínua ("obrigado", "valeu"): resposta curta, sem gastar o Gemini.
+  var FALAS_TCHAU = ['De nada!', 'Por nada.', 'Disponha.', 'Imagina!', 'Tamo junto.', 'Qualquer coisa, me chama.'];
+  var FIM_DE_PAPO = /^(obrigad[oa]|brigad[oa]|valeu|vlw|beleza|blz|show|ok|okay|t[aá] bom|t[aá] certo|t[aá] [oó]timo|perfeito|[oó]timo|entendi|s[oó] isso|era s[oó] isso|nada|nada n[aã]o|n[aã]o,? obrigad[oa]|tchau|falou|at[eé] mais|pode parar|chega|para|pare)( jean| sexta[- ]feira| trinity)?[.!,]*( obrigad[oa]| valeu)?[.!]*$/i;
   var EVITAR_ULTIMAS = 6;
+  // 21/12 (dono, ideia A): depois de responder, ela fica uns 6 s ouvindo a continuação, sem
+  // precisar do nome ("E no sábado?"). Silêncio ou "obrigado" encerram. No máximo 5 seguidas,
+  // para um barulho de TV não prender a Jean num laço.
+  var MAX_CONTINUACOES = 5, continuacoes = 0, esperandoContinuacao = false;
+  function continuarOuvindo() { try { return localStorage.getItem('jean.continuarOuvindo') !== '0'; } catch (e) { return true; } }
+  function abrirContinuacao() {
+    if (!continuarOuvindo() || conversaVoz.ativa || continuacoes >= MAX_CONTINUACOES) { continuacoes = 0; return; }
+    continuacoes++;
+    esperandoContinuacao = true;
+    if (!EscutaJean.ouvirPedido()) esperandoContinuacao = false;
+  }
   function responderChamada() { try { return localStorage.getItem('jean.responderChamada') !== '0'; } catch (e) { return true; } }
   function prepararFalasDaChamada(espera) {
     if (!responderChamada()) return;
@@ -2013,7 +2097,7 @@
       if (FALAS_CHAMADO[i]) todas.push(FALAS_CHAMADO[i]);
       if (FALAS_ENTENDI[i]) todas.push(FALAS_ENTENDI[i]);
     }
-    setTimeout(function () { VozJean.prepararFalas(todas, 8); }, espera);
+    setTimeout(function () { VozJean.prepararFalas(todas.concat(FALAS_TCHAU), 8); }, espera);
   }
   function falasRecentes() { try { return JSON.parse(localStorage.getItem('jean.falasRecentes') || '[]'); } catch (e) { return []; } }
   async function escolherFala(lista) {
@@ -2043,15 +2127,22 @@
   async function atenderChamada(wav, segundos, info) {
     if (chamadaEmCurso) return;
     chamadaEmCurso = true;
+    var continuacao = !info.comNome && esperandoContinuacao;
+    esperandoContinuacao = false;
+    if (info.comNome) continuacoes = 0;
+    var abrirDepois = false;
     Esfera.modo('pensando');
     try {
       var q = new URLSearchParams({ segundos: String(segundos) });
       if (!info.comNome) q.set('seguinte', '1');
+      if (continuacao) q.set('continuacao', '1');
       if (window.__simularChamada) q.set('simular', window.__simularChamada);
       var r = await fetch(API + '/chamada?' + q.toString(), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'audio/wav' }, body: wav });
       if (r.status === 401) { irParaEntrar(); return; }
       var d = await r.json().catch(function () { return {}; });
       if (!r.ok) { ultimaEscuta = 'a última chamada falhou: ' + (d.erro || 'erro ' + r.status); EscutaJean.anotarChamada({ erro: d.erro || r.status }); avisoEscuta(ultimaEscuta); return; }
+      // Continuação sem fala que preste (barulho, TV): volta a esperar o nome, sem aviso.
+      if (d.ignorado && continuacao) { continuacoes = 0; return; }
       // 19/12: antes era silencioso; o dono chamava e "não tinha retorno nenhum".
       if (d.ignorado) { ultimaEscuta = 'ouvi o nome, mas a conferência não achou o nome' + (d.texto ? ' em: "' + d.texto.slice(0, 80) + '"' : ' (não entendeu a fala)'); EscutaJean.anotarChamada({ descartada: true, texto: d.texto || '' }); avisoEscuta(ultimaEscuta); return; }
       EscutaJean.anotarChamada({ texto: d.texto || '', so_nome: !!d.so_nome });
@@ -2064,6 +2155,11 @@
         return;
       }
       if (estado.gerando) return; // ja ha uma resposta saindo: nao atropela
+      if (FIM_DE_PAPO.test(String(d.pedido || d.texto || '').trim())) {
+        continuacoes = 0;
+        if (responderChamada()) await falarConfirmacao(FALAS_TCHAU);
+        return;
+      }
       // Nome + pedido de uma vez: confirma que entendeu enquanto a resposta é preparada.
       // Depois do "Oi?" (info.comNome falso) não repete: ela já tinha respondido.
       var confirmando = info.comNome && responderChamada() ? falarConfirmacao(FALAS_ENTENDI) : Promise.resolve();
@@ -2072,13 +2168,21 @@
       descer();
       var resp = await gerar({ texto: d.pedido || d.texto, conversa_id: estado.atual && estado.atual.id, de: projetoDe, pagina: pagina, chamada: true });
       await confirmando; // a resposta não corta o "Já vejo" no meio
-      if (resp && !resp.falha && resp.bruto && !vozAutomatica) await new Promise(function (ok) { falarMensagem(resp.el, ok); });
+      var interrompida = false;
+      if (resp && !resp.falha && resp.bruto && !vozAutomatica) await new Promise(function (ok) { falarMensagem(resp.el, function (i) { interrompida = !!(i && i.interrompida); ok(); }); });
+      else while (VozJean.falando()) await new Promise(function (ok) { setTimeout(ok, 200); }); // voz automática lendo
+      // Respondeu (e não foi mandada parar): abre a continuação. Com cartão para confirmar
+      // ou a pergunta de salvar na tela, também: o dono pode responder falando.
+      abrirDepois = !!(resp && !resp.falha && !resp.parou && resp.bruto && !interrompida && !paradaPeloDono);
     } catch (e) {
       ultimaEscuta = 'a última chamada falhou: ' + erroDeRede(e);
     } finally {
       chamadaEmCurso = false;
+      paradaPeloDono = false;
       if (!VozJean.falando() && !estado.gerando && !conversaVoz.ativa) Esfera.modo('repouso');
       desenharPilulaEscuta(EscutaJean.situacao());
+      // 0,4 s depois: o fim da voz dela pela caixa de som não entra como pedido.
+      if (abrirDepois) setTimeout(abrirContinuacao, 400); else if (!esperandoContinuacao) continuacoes = 0;
     }
   }
 
@@ -2112,6 +2216,31 @@
     desenharPilulaEscuta(EscutaJean.situacao());
     if (EscutaJean.situacao().ligada) prepararFalasDaChamada(20000);
   }
+
+  // 21/12 (dono, ideia C): parar a Jean no meio da fala. Enquanto ela fala aparece o botão
+  // "Parar de falar"; tocar na esfera ou apertar Esc também para. (Pela voz não: a escuta fica
+  // surda enquanto ela fala, para não se ouvir pela caixa de som.)
+  var paradaPeloDono = false;
+  function pararDeFalar() {
+    if (!VozJean.falando()) return false;
+    paradaPeloDono = chamadaEmCurso;
+    VozJean.parar();
+    continuacoes = 0;
+    return true;
+  }
+  (function () {
+    var b = document.createElement('button');
+    b.type = 'button'; b.id = 'parar-fala'; b.className = 'parar-fala'; b.hidden = true;
+    b.innerHTML = '<span class="parar-fala-icone" aria-hidden="true"></span>Parar de falar';
+    b.addEventListener('click', pararDeFalar);
+    document.body.appendChild(b);
+    var esf = $('esfera');
+    if (esf) esf.addEventListener('click', pararDeFalar);
+    setInterval(function () {
+      var mostrar = VozJean.falando() && !conversaVoz.ativa;
+      if (b.hidden === mostrar) b.hidden = !mostrar;
+    }, 250);
+  })();
 
   // A Jean fala o lembrete: a esfera pulsa junto (Esfera "falando").
   function falarLembrete(texto, aoFim) {
@@ -2189,6 +2318,7 @@
       return;
     }
     if (e.key !== 'Escape') return;
+    if (!conversaVoz.ativa && pararDeFalar()) return;
     if (conversaVoz.ativa) { encerrarConversaVoz(); return; }
     if (gravacao) { $('gravar-cancelar').click(); return; }
     var algoAberto = app.classList.contains('lateral-aberta') || !menu.hidden || !painel.hidden || document.querySelector('dialog[open]');

@@ -57,7 +57,7 @@ export async function acordar(env) {
   // 1. Lembretes que venceram com a pagina fechada
   try {
     const vencidos = await db(env).all(
-      `SELECT id, usuario_id, texto FROM jean_lembretes WHERE estado = 'ativo' AND telegram_em IS NULL
+      `SELECT id, usuario_id, texto, tipo FROM jean_lembretes WHERE estado = 'ativo' AND telegram_em IS NULL
          AND quando <= ? AND quando >= ? ORDER BY quando LIMIT 10`,
       new Date(agora.getTime() + FOLGA_MS).toISOString(), new Date(agora.getTime() - JANELA_LEMBRETE_MS).toISOString(),
     );
@@ -67,7 +67,7 @@ export async function acordar(env) {
       if (!pegou.meta.changes) continue;
       // Mesma chave da tela ('lembrete:<id>'): se a tela ja mandou, nao vai de novo.
       try {
-        if (await lembreteNoTelegram(env, l.usuario_id, l.texto, l.id)) n++;
+        if (await lembreteNoTelegram(env, l.usuario_id, l.texto, l.id, l.tipo)) n++;
       } catch (e) {
         // Telegram fora do ar: devolve para a fila e tenta na proxima batida. A chave
         // 'lembrete:<id>' ja gravada impediria o reenvio; sai junto.

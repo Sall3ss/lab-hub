@@ -98,6 +98,28 @@ export async function consultarProjeto(env, u, nome, a) {
   };
 }
 
+// 21/12 (resumo da semana, ideia E): o que o Cortex produziu nos últimos N dias, pela mesma
+// rota do quadro (a Jean continua sem ler as tabelas dele). Só o que está no quadro (vídeos
+// concluídos/arquivados saem dele).
+export async function cortexDaSemana(env, u, dias = 7) {
+  const q = await cortex(env, u, null, 'GET', ['quadro']);
+  if (!q.ok) return { erro: 'o Cortex não respondeu (' + q.status + ')' };
+  const desde = new Date(Date.now() - dias * 864e5).toISOString();
+  const { videos = [], cortes = [] } = q.dados;
+  const novos = videos.filter((v) => String(v.criado_em || '') >= desde);
+  const idsNovos = new Set(novos.map((v) => v.id));
+  const enviados = cortes.filter((c) => c.youtube_id && String(c.atualizado_em || '') >= desde);
+  return {
+    aviso: AVISO_DADO,
+    videos_novos: novos.length,
+    videos_novos_titulos: novos.slice(0, 8).map((v) => corta(v.titulo || '(sem título)', 80)),
+    cortes_dos_videos_novos: cortes.filter((c) => idsNovos.has(c.video_id)).length,
+    cortes_enviados_ao_youtube: enviados.length,
+    cortes_esperando_triagem_agora: cortes.filter((c) => c.estado === 'triagem').length,
+    videos_com_erro_agora: videos.filter((v) => v.erro).length,
+  };
+}
+
 // ------------------------------------------------------------------ propostas (antes do cartão)
 const min = (x) => (x === undefined || x === null || x === '' ? null : Number(x));
 export async function validarPropostaDeProjeto(env, u, nome, a) {
