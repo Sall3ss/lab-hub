@@ -939,7 +939,11 @@ Telegram → palavra de chamada "Jean" no tablet.
   - Testes: servidor (timer, cronômetro, listas, Telegram com botões, cartão de apagar lista,
     resumo da semana), Google simulado (8 casos de mudar/desmarcar) e navegador 962x601/390
     (alarme, parar, continuação, "obrigado", silêncio, listas).
-  - Itens 9 (tarefas no repositório) e Gmail: ver resposta ao dono em 21/12 (não feitos).
+  - Itens 9 (tarefas direto no repositório) e Gmail: NÃO feitos, decisão do dono em 21/12
+    ("quem sabe um dia possa valer a pena"). Motivos: a chave de escrita no GitHub deixaria um
+    uso indevido da Jean chegar ao código (alternativa segura guardada: chave que só abre
+    issues); o Gmail mandaria o conteúdo dos e-mails ao Gemini grátis e o Google trata o acesso
+    como restrito. Retomar só se o dono pedir.
 
 ## Próximo passo
 
