@@ -6,7 +6,7 @@
   <title>Jean</title>
   <!-- Projeto "jean" do Lab Hub. Tudo que e deste projeto fica nesta pasta: para
        migrar, ela sai inteira, sem depender de nada do hub. -->
-  <meta name="theme-color" content="#06090c" />
+  <meta name="theme-color" content="#0b0a0e" />
   <!-- Logo da Jean (escudo com a esfera de fogo e a fenix), enviada pelo dono em 14/11/2026. -->
   <link rel="icon" type="image/png" sizes="32x32" href="./icone-32.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icone-192.png" />
@@ -19,50 +19,10 @@
   <link rel="stylesheet" href="./estilo.css" />
 </head>
 <body>
-  <div class="fundo-codigo" aria-hidden="true">
-    <pre class="fc-esq">SYS.BOOT  jean.core ........ ok
-  mem.alloc    0x7F3A  128k
-  voz.tts      kore     pronta
-  escuta.stt   gemini   pronta
-  ctx.hub      fichas   sinc
-
-[cfg]
-  pensamento   LOW
-  reserva      flash-lite
-  modo         beta
-
-[diag]
-  latencia     0.42 s
-  sinal        estavel
-  fenix        ativo
-
-04:12:07  canal aberto
-04:12:08  handshake ok
-04:12:09  contexto carregado
-04:12:11  aguardando fala</pre>
-    <pre class="fc-dir">NODE  LAB-HUB/JEAN
-  build   14.11
-  orbita  2 aneis
-  nucleo  fenix
-
-[fluxo]
-  entrada  >> transcricao
-  modelo   >> resposta
-  saida    >> voz
-
-[seg]
-  login    obrigatorio
-  acoes    com confirmacao
-  segredo  nunca aqui
-
-checksum  9F-2C-77-01
-integridade  100%
-uplink    ok</pre>
-  </div>
   <div class="app" id="app" hidden>
     <aside class="lateral" id="lateral" aria-label="Conversas">
       <div class="lateral-topo">
-        <a class="voltar" href="/" title="Voltar ao Hub">←<span> Hub</span></a>
+        <a class="voltar" href="/" title="Voltar ao Hub" aria-label="Voltar ao Hub">←<span> Hub</span></a>
         <!-- 20/12 (dono): recolher a lateral no PC/tablet, ficando só os ícones -->
         <button type="button" class="icone so-pc recolher" id="recolher-lateral" aria-label="Recolher a lista de conversas" title="Recolher a lista" aria-expanded="true">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
@@ -116,20 +76,22 @@ uplink    ok</pre>
         </button>
       </header>
 
-      <!-- Palco: a Jean em pessoa (esfera). Grande na tela inicial e na conversa por voz;
-           pequena no alto quando há mensagens. 14/11, pedido do dono. -->
+      <!-- Palco: a Jean em pessoa (esfera). 22/12 (dono, visual B "Centro de comando" com as cores
+           da C): grande no meio sem conversa; com conversa ela sobe para o topo da coluna Agora
+           (PC e tablet) ou vira uma faixa (celular); na conversa por voz cresce na coluna Agora.
+           Quem muda o lugar é o app.js (posicionarPecas). -->
       <section class="palco" id="palco">
         <!-- 20/12 (dono): sem saudação nem explicação na tela inicial. O elemento fica (vazio)
              porque marca "sem conversa" (enquadramento da esfera). -->
         <div class="boas-vindas" id="boas-vindas"></div>
         <div class="esfera-area">
           <canvas class="esfera" id="esfera" aria-hidden="true"></canvas>
-          <div class="hud hud-1" aria-hidden="true"><i class="hud-anel"></i><span>NÚCLEO<br><b>FÊNIX</b></span></div>
-          <div class="hud hud-2" aria-hidden="true"><span>SINAL DE VOZ<br><b data-hud="sinal">000</b></span><i class="hud-anel hud-anel-b"></i></div>
-          <div class="hud hud-3" aria-hidden="true"><i class="hud-anel hud-anel-c"></i><span>MOTOR<br><b>GEMINI</b></span></div>
-          <div class="hud hud-4" aria-hidden="true"><span><span id="hud-agenda-rotulo">CONTEXTO</span><br><b id="hud-agenda">LAB HUB</b></span></div>
-          <div class="esfera-estado" role="status"><span class="esfera-luz" aria-hidden="true"></span>JEAN <b data-hud="modo">Em repouso</b></div>
+          <div class="esfera-estado" role="status"><span class="esfera-luz" aria-hidden="true"></span>Jean <b data-hud="modo">Em repouso</b></div>
         </div>
+        <button type="button" class="agora-botao" id="abrir-agora" aria-controls="agora" aria-expanded="false" aria-label="Agora: timer, hoje, lembretes e Cortex">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>
+          <span>Agora</span>
+        </button>
       </section>
 
       <!-- Lembretes da Agenda Google (16/11): aparecem aqui, por cima, e a Jean fala -->
@@ -168,7 +130,7 @@ uplink    ok</pre>
       </div>
 
       <form class="entrada" id="entrada">
-        <textarea id="texto" rows="1" placeholder="Pergunte à Jean..." aria-label="Mensagem para a Jean" enterkeyhint="send"></textarea>
+        <textarea id="texto" rows="1" placeholder="Pergunte à Jean…" aria-label="Mensagem para a Jean" enterkeyhint="send"></textarea>
         <button type="button" class="icone entrada-botao" id="ditado" aria-label="Ditar (falar e o texto aparece)" title="Ditar: fale e o texto aparece" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
         </button>
@@ -199,6 +161,19 @@ uplink    ok</pre>
       </div>
     </main>
 
+    <!-- 22/12 (dono): coluna "Agora" - só dados reais: timer, hoje, lembretes, Cortex e clima.
+         No PC e no tablet fica ao lado da conversa; no celular abre por cima (botão Agora). -->
+    <aside class="agora" id="agora" aria-label="Agora">
+      <div class="agora-topo">
+        <h2>Agora</h2>
+        <button type="button" class="icone" id="fechar-agora" aria-label="Fechar o Agora">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="agora-presenca" id="agora-presenca"></div>
+      <div class="agora-blocos" id="agora-blocos"></div>
+    </aside>
+    <div class="veu-agora" id="veu-agora" hidden></div>
   </div>
 
   <p class="carregando" id="carregando">Abrindo a Jean...</p>
@@ -218,6 +193,7 @@ uplink    ok</pre>
       <button type="button" role="tab" class="aba" data-aba="memorias" aria-selected="false">Memórias</button>
       <button type="button" role="tab" class="aba" data-aba="agenda" aria-selected="false">Agenda</button>
       <button type="button" role="tab" class="aba" data-aba="monitor" aria-selected="false">Monitor</button>
+      <button type="button" role="tab" class="aba" data-aba="ajustes" aria-selected="false">Ajustes</button>
     </div>
     <div class="painel-corpo" id="painel-corpo"></div>
   </aside>

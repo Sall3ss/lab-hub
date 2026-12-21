@@ -1,4 +1,5 @@
-// esfera.js - a Jean em pessoa: núcleo de fogo (Fênix) com anéis ciano, no centro da tela.
+// esfera.js - a Jean em pessoa: núcleo de fogo (Fênix) com anéis, no centro da tela.
+// 22/12 (visual novo, cores da C): anéis e órbitas dourados; ciano só quando ela está ouvindo.
 // Desenhada por código num <canvas> (sem imagem: leve e nítida em qualquer tamanho).
 // Modos: repouso, ouvindo, pensando, falando, parado. Falando, ela pulsa com o VOLUME
 // real da voz (VozJean.nivel()); com a voz do navegador (sem acesso ao som) usa um pulso
@@ -62,6 +63,9 @@ var Esfera = (function () {
     if (hud.sinal) hud.sinal.textContent = String(Math.round(nivel * 100)).padStart(3, '0');
   }
 
+  // cor dos anéis: dourado (a Jean) ou ciano (ouvindo, o sistema)
+  function anel() { return modo === 'ouvindo' ? '79,216,232' : '255,196,107'; }
+
   function desenhar() {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, largura, altura);
@@ -76,17 +80,18 @@ var Esfera = (function () {
     g.translate(cx, cy);
     g.rotate(-giro * 0.15);
     var rh = base * 1.72;
-    g.strokeStyle = 'rgba(0,240,255,.22)'; g.lineWidth = 1;
+    var cor = anel();
+    g.strokeStyle = 'rgba(' + cor + ',.2)'; g.lineWidth = 1;
     g.beginPath(); g.arc(0, 0, rh, 0, Math.PI * 2); g.stroke();
     for (var k = 0; k < 72; k++) {
       var ang = k / 72 * Math.PI * 2, longo = k % 6 === 0;
-      g.strokeStyle = longo ? 'rgba(0,240,255,.45)' : 'rgba(0,240,255,.18)';
+      g.strokeStyle = longo ? 'rgba(' + cor + ',.42)' : 'rgba(' + cor + ',.16)';
       g.beginPath();
       g.moveTo(Math.cos(ang) * rh, Math.sin(ang) * rh);
       g.lineTo(Math.cos(ang) * (rh - (longo ? 9 : 4)), Math.sin(ang) * (rh - (longo ? 9 : 4)));
       g.stroke();
     }
-    g.strokeStyle = 'rgba(0,240,255,' + (modo === 'ouvindo' ? 0.75 : 0.4) + ')';
+    g.strokeStyle = 'rgba(' + cor + ',' + (modo === 'ouvindo' ? 0.75 : 0.4) + ')';
     g.lineWidth = 2;
     for (var s = 0; s < 3; s++) { g.beginPath(); g.arc(0, 0, rh * 0.9, s * 2.1 + giro * 0.6, s * 2.1 + giro * 0.6 + 0.9); g.stroke(); }
     g.restore();
@@ -161,7 +166,7 @@ var Esfera = (function () {
   function orbitas(cx, cy, rx, ry, de, ate, forca) {
     var vivo = modo === 'ouvindo' ? 1 : modo === 'pensando' ? 0.85 : 0.6;
     [[-0.22, 1], [0.3, 0.86]].forEach(function (o, n) {
-      g.strokeStyle = 'rgba(0,240,255,' + (forca * vivo * (n ? 0.6 : 1)) + ')';
+      g.strokeStyle = 'rgba(' + anel() + ',' + (forca * vivo * (n ? 0.6 : 1)) + ')';
       g.lineWidth = n ? 1 : 1.6;
       g.beginPath(); g.ellipse(cx, cy, rx * o[1], ry * o[1], o[0], de, ate); g.stroke();
       // ponto de luz correndo na órbita
@@ -170,7 +175,7 @@ var Esfera = (function () {
       if (ang >= de && ang <= ate) {
         var ex = rx * o[1] * Math.cos(ang), ey = ry * o[1] * Math.sin(ang);
         var x = cx + ex * Math.cos(o[0]) - ey * Math.sin(o[0]), y = cy + ex * Math.sin(o[0]) + ey * Math.cos(o[0]);
-        g.fillStyle = 'rgba(160,250,255,' + forca + ')';
+        g.fillStyle = modo === 'ouvindo' ? 'rgba(170,245,255,' + forca + ')' : 'rgba(255,232,190,' + forca + ')';
         g.beginPath(); g.arc(x, y, 2.5, 0, Math.PI * 2); g.fill();
       }
     });

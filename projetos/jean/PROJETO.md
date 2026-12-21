@@ -976,6 +976,37 @@ Telegram → palavra de chamada "Jean" no tablet.
     etapa no banco local) e navegador 962x601/390 (avisos e ✕, selo, lembrete calado, caderno,
     quadro às 23h e às 7h).
 
+- **21/12 - revisão do visual (pedido do dono: "não me agrada tanto", organizar leitura).** Revisão
+  completa (better-interface) e varredura de 320 a 1920 (viewport-audit), sem mudar nada. Achados
+  principais: a 320 a etiqueta "JEAN Em repouso" vaza 39 px e o título da conversa vira 7 px;
+  abas do Pulso cortam "Monitor" sem sinal de rolagem; Pulso › Agenda com 7 blocos (2.530 px)
+  misturando ajustes e conteúdo; no tablet a conversa usa 394 de 601 px; textos de "painel"
+  inventados (SYS.BOOT, checksum) em volta; CSS com regras repetidas em camadas. Teclado, foco,
+  menos movimento e 761 a 1920 sem rolagem lateral passaram. Três direções propostas (A Conversa
+  limpa, B Centro de comando, C Presença Fênix), maquetes só no scratchpad da sessão. Esperando a
+  escolha do dono; os achados serão corrigidos dentro do visual novo.
+
+- **21/12 - visual novo "B com toque da C" (escolha do dono: "Faz a B que recomendou, puxe um pouco
+  de inspiração da C").** Conversa no meio, coluna **Agora** ao lado só com dados reais (clima,
+  timers contando, Hoje da agenda, próximos lembretes, Cortex e os avisos dele) e cores da C:
+  fundo grafite #0b0a0e, ouro #ffc46b e fogo #ff7a45 para a Jean e as ações, carmim só no brilho,
+  ciano só quando está ouvindo e no anel de foco, vermelho só no que apaga. A esfera (anéis em
+  ouro, ciano ouvindo) é a presença: sem conversa fica no centro; com conversa sobe para o topo
+  do Agora (`posicionarPecas()` em app.js move o `#palco`); na conversa por voz cresce na coluna.
+  - Larguras: acima de 1100 lateral + conversa + Agora; 761-1100 (tablet 962) lateral vira trilho e
+    abre por cima, sem empurrar as colunas; até 760 uma coluna, esfera pequena numa faixa com o
+    botão "Agora" (gaveta da direita, Esc fecha); até 360 o botão fica só com o ícone.
+  - Saíram os textos de painel inventados (SYS.BOOT, checksum, rótulos HUD). Pulso ganhou a aba
+    **Ajustes** (Modo painel, Chamar pelo nome, Telegram, Casa); a Agenda ficou com Lembretes,
+    Listas, Rotinas e a Agenda Google. Abas quebram linha em vez de cortar.
+  - Lista de conversas agrupada em Fixadas, Hoje, Ontem, Esta semana e Antes, com hora/dia.
+  - CSS reescrito inteiro (sem camadas repetidas); funciona no Chrome 95 (sem :has, color-mix,
+    container queries; dvh com reserva em vh). As maquetes A/B/C eram só ilustração.
+  - Testes (navegador local): 13 larguras de 320 a 1920 com e sem conversa sem rolagem lateral
+    (título da conversa 96 px a 320, antes 7 px); tablet 962x601 com a conversa usando 485 px
+    (antes 394); lista aberta no tablet sem deslocar colunas; aviso de lembrete; conversa por voz;
+    quadro do modo painel com as cores novas; sem erro na página.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

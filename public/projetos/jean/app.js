@@ -13,9 +13,34 @@
     var p = $('principal'); if (!p) return;
     p.classList.toggle('com-conversa', boasVindas.hidden);
     p.classList.toggle('sem-conversa', !boasVindas.hidden);
+    posicionarPecas();
+  }
+  // 22/12 (dono, visual B com as cores da C): no PC e no tablet a coluna "Agora" fica ao lado
+  // da conversa. Sem conversa, a esfera fica grande no meio; com conversa ela sobe para o topo
+  // da coluna Agora; na conversa por voz cresce lá. No celular (e no painel por cima de outra
+  // página) a esfera fica na conversa e o Agora abre por cima. Os avisos do Cortex entram no
+  // bloco Cortex do Agora; soltos no canto quando o Agora não está à vista ou o quadro está na frente.
+  var mqLargo = window.matchMedia('(min-width: 761px)'), mqTrilho = window.matchMedia('(min-width: 761px) and (max-width: 1100px)');
+  function agoraAoLado() { return mqLargo.matches && !document.body.classList.contains('compacto'); }
+  function posicionarPecas() {
+    var p = $('principal'), palco = $('palco'), pres = $('agora-presenca');
+    if (!p || !palco || !pres) return;
+    var emVoz = p.classList.contains('em-voz');
+    var naColuna = agoraAoLado() && (emVoz || p.classList.contains('com-conversa'));
+    if (naColuna && palco.parentNode !== pres) pres.appendChild(palco);
+    if (!naColuna && palco.parentNode !== p) p.insertBefore(palco, $('lembretes'));
+    $('app').classList.toggle('voz-na-coluna', naColuna && emVoz);
+    var caixa = $('cortex-avisos'), lugar = $('ag-cortex-avisos');
+    if (caixa) {
+      var alvo = agoraAoLado() && lugar && !document.body.classList.contains('com-quadro') ? lugar : document.body;
+      if (caixa.parentNode !== alvo) alvo.appendChild(caixa);
+    }
   }
   marcarEnquadramento();
   new MutationObserver(marcarEnquadramento).observe(boasVindas, { attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(posicionarPecas).observe($('principal'), { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(posicionarPecas).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  (mqLargo.addEventListener ? mqLargo.addEventListener.bind(mqLargo, 'change') : mqLargo.addListener.bind(mqLargo))(function () { posicionarPecas(); if (!mqLargo.matches) return; agoraAberto(false); });
   var form = $('entrada'), campo = $('texto'), botao = $('enviar'), tituloBarra = $('titulo-conversa');
   var menu = $('menu-conversa');
   var esc = TextoJean.esc;
@@ -56,6 +81,14 @@
     return n ? n.charAt(0).toUpperCase() + n.slice(1).toLowerCase() : '';
   }
 
+  // Datas do banco: "2026-12-21 13:30:00" (UTC, sem fuso) ou ISO com Z.
+  function dataDoBanco(t) {
+    if (!t) return null;
+    var x = String(t);
+    if (!/[zZ]|[+-]\d\d:?\d\d$/.test(x)) x = x.replace(' ', 'T') + 'Z';
+    return new Date(x);
+  }
+
   function noFim() { return rolagem.scrollHeight - rolagem.scrollTop - rolagem.clientHeight < 80; }
   function descer() { rolagem.scrollTop = rolagem.scrollHeight; }
 
@@ -82,7 +115,11 @@
     try { localStorage.setItem('jean.lateral', sim ? 'recolhida' : 'aberta'); } catch (e) { /* nada */ }
   }
   try { if (localStorage.getItem('jean.lateral') === 'recolhida') recolherLateral(true); } catch (e) { /* nada */ }
-  $('recolher-lateral').addEventListener('click', function () { recolherLateral(!app.classList.contains('recolhida')); });
+  $('recolher-lateral').addEventListener('click', function () {
+    // 22/12: no tablet (761 a 1100) a lista é sempre um trilho; o botão abre a lista por cima
+    if (mqTrilho.matches) return lateral(!app.classList.contains('lateral-aberta'));
+    recolherLateral(!app.classList.contains('recolhida'));
+  });
   $('nova-barra').addEventListener('click', function () { novaConversa(); });
   function lateral(abrir) {
     app.classList.toggle('lateral-aberta', abrir);
@@ -99,17 +136,36 @@
     }
     var fixadas = cs.filter(function (c) { return c.fixada; });
     var outras = cs.filter(function (c) { return !c.fixada; });
+    // 22/12: grupos por dia (Hoje, Ontem, Esta semana, Antes) e a hora/dia de cada uma
+    var hoje0 = new Date(); hoje0.setHours(0, 0, 0, 0);
+    function quandoDe(c) { var d = dataDoBanco(c.atualizada_em); return d && !isNaN(d) ? d : null; }
+    function grupoDe(c) {
+      var d = quandoDe(c); if (!d) return 'Antes';
+      var dias = Math.floor((hoje0 - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+      return dias <= 0 ? 'Hoje' : dias === 1 ? 'Ontem' : dias < 7 ? 'Esta semana' : 'Antes';
+    }
+    function quandoTexto(c) {
+      var d = quandoDe(c); if (!d) return '';
+      var g = grupoDe(c);
+      if (g === 'Hoje') return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      if (g === 'Ontem') return 'ontem';
+      if (g === 'Esta semana') return d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+      return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+    }
     function item(c) {
+      var q = quandoTexto(c);
       return '<div class="item' + (estado.atual && estado.atual.id === c.id ? ' ativo' : '') + '">' +
-        '<button type="button" class="item-abrir" data-abrir="' + c.id + '">' +
+        '<button type="button" class="item-abrir" data-abrir="' + c.id + '" title="' + esc(c.titulo) + '">' +
         (c.fixada ? '<svg class="pino" viewBox="0 0 24 24" aria-label="fixada"><path d="M9 4h6l-1 6 4 4H6l4-4-1-6zM12 14v6"/></svg>' : '') +
-        '<span>' + esc(c.titulo) + '</span></button>' +
+        '<span class="item-textos"><span>' + esc(c.titulo) + '</span>' + (q ? '<small class="item-quando">' + esc(q) + '</small>' : '') + '</span></button>' +
         '<button type="button" class="item-mais" data-mais="' + c.id + '" aria-label="Opções de ' + esc(c.titulo) + '" aria-haspopup="menu">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button></div>';
     }
+    var grupos = ['Hoje', 'Ontem', 'Esta semana', 'Antes'], porGrupo = {};
+    outras.forEach(function (c) { var g = grupoDe(c); (porGrupo[g] = porGrupo[g] || []).push(c); });
     lista.innerHTML =
       (fixadas.length ? '<h3>Fixadas</h3>' + fixadas.map(item).join('') : '') +
-      (outras.length ? (fixadas.length ? '<h3>Recentes</h3>' : '') + outras.map(item).join('') : '');
+      grupos.filter(function (g) { return porGrupo[g]; }).map(function (g) { return '<h3>' + g + '</h3>' + porGrupo[g].map(item).join(''); }).join('');
   }
 
   // 20/12: modo visitante (o servidor e quem trava; aqui so mostra)
@@ -436,7 +492,7 @@
             terminou = true;
             tempos = ev.tempos || null;
             if (tempos && (tempos.ferramentas || []).some(function (n) { return /lembrete|timer|perturbe/.test(n); })) LembretesJean.atualizarMeus();
-            if (tempos && (tempos.ferramentas || []).some(function (n) { return /lista/.test(n); })) { listas.dados = null; if (!painel.hidden && abaAtual === 'agenda') carregarListas(); }
+            if (tempos && (tempos.ferramentas || []).some(function (n) { return /lista/.test(n); })) { listas.dados = null; if (!painel.hidden && ehAgenda()) carregarListas(); }
             if (ev.rapida === true || ev.rapida === false) carregarLista(); // rapida: sai (ou volta) da lista lateral
             if (estado.atual && ev.nao_salva !== undefined) estado.atual.nao_salva = !!ev.nao_salva;
             if (ev.visitante !== undefined) marcarVisitante(!!ev.visitante);
@@ -1011,6 +1067,8 @@
   // ---------------------------------------------------------------- pulso do Lab Hub
   var painel = $('painel'), veuPainel = $('veu-painel'), corpoPainel = $('painel-corpo');
   var abaAtual = 'projetos', dadosPainel = null;
+  // 22/12 (dono): "Ajustes" saiu da aba Agenda (Modo painel, Chamar pelo nome, Telegram, Casa)
+  function ehAgenda() { return abaAtual === 'agenda' || abaAtual === 'ajustes'; }
   var FASE = { beta: 'Beta', pronto: 'Pronto para migrar', migrado: 'Migrado', 'no ar': 'No ar' };
   var TIPO = { fato: 'Fato', preferencia: 'Preferência', decisao: 'Decisão', regra: 'Regra' };
 
@@ -1029,14 +1087,14 @@
       painel.querySelectorAll('[data-aba]').forEach(function (x) {
         x.classList.toggle('ativa', x === b); x.setAttribute('aria-selected', x === b ? 'true' : 'false');
       });
-      if (abaAtual === 'agenda') { LembretesJean.atualizar(); carregarTelegram(); carregarCasa(); carregarListas(); }
+      if (ehAgenda()) { LembretesJean.atualizar(); carregarTelegram(); carregarCasa(); carregarListas(); }
       if (abaAtual === 'monitor') return carregarMonitor();
       desenharPainel();
     });
   });
 
   async function carregarPainel() {
-    if (abaAtual === 'agenda') { carregarTelegram(); desenharAgenda(); return LembretesJean.atualizar(); }
+    if (ehAgenda()) { carregarTelegram(); desenharAgenda(); return LembretesJean.atualizar(); }
     if (abaAtual === 'missoes') { desenharMissoes(); return carregarMissoes(); }
     if (abaAtual === 'monitor') return carregarMonitor();
     if (!dadosPainel) corpoPainel.innerHTML = '<p class="vazio-lateral">Carregando...</p>';
@@ -1052,7 +1110,7 @@
   var lixeira = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 
   function desenharPainel() {
-    if (abaAtual === 'agenda') return desenharAgenda();
+    if (ehAgenda()) return desenharAgenda();
     if (abaAtual === 'missoes') return desenharMissoes();
     if (abaAtual === 'monitor') return desenharMonitor();
     if (!dadosPainel) return;
@@ -1560,9 +1618,13 @@
   }
   function desenharAgendaDeFato() {
     var st = LembretesJean.estado(), erroAg = LembretesJean.erro();
-    var topo = secaoPainel() + secaoEscuta() + secaoLembretes() + secaoListas() + secaoRotinas() + secaoTelegram() + secaoCasa();
-    if (!tg.dados && !tg.carregando && !tg.erro) carregarTelegram();
-    if (!casa.dados && !casa.carregando && !casa.erro) carregarCasa();
+    if (abaAtual === 'ajustes') {
+      if (!tg.dados && !tg.carregando && !tg.erro) carregarTelegram();
+      if (!casa.dados && !casa.carregando && !casa.erro) carregarCasa();
+      corpoPainel.innerHTML = secaoPainel() + secaoEscuta() + secaoTelegram() + secaoCasa();
+      return;
+    }
+    var topo = secaoLembretes() + secaoListas() + secaoRotinas();
     if (!listas.dados && !listas.carregando && !listas.erro) carregarListas();
     if (!st) { corpoPainel.innerHTML = topo + (erroAg ? '<p class="erro">' + esc(erroAg) + '</p>' : '<p class="vazio-lateral">Carregando a agenda...</p>'); return; }
     if (!st.configurada) {
@@ -1703,8 +1765,8 @@
     finally { tg.carregando = false; }
     // Esperando o dono mandar o codigo: confere a cada 4 s ate ligar (ou o codigo vencer).
     clearTimeout(tg.vigia);
-    if (tg.dados && tg.dados.codigo && !painel.hidden && abaAtual === 'agenda') tg.vigia = setTimeout(carregarTelegram, 4000);
-    if (!painel.hidden && abaAtual === 'agenda' && JSON.stringify([tg.dados, tg.erro]) !== antes) desenharAgenda();
+    if (tg.dados && tg.dados.codigo && !painel.hidden && ehAgenda()) tg.vigia = setTimeout(carregarTelegram, 4000);
+    if (!painel.hidden && ehAgenda() && JSON.stringify([tg.dados, tg.erro]) !== antes) desenharAgenda();
   }
   function secaoTelegram() {
     if (embutido) return '';
@@ -1766,7 +1828,7 @@
     try { listas.dados = (await api('/listas')).listas || []; listas.erro = ''; }
     catch (e) { listas.erro = erroDeRede(e); }
     finally { listas.carregando = false; }
-    if (!painel.hidden && abaAtual === 'agenda' && JSON.stringify([listas.dados, listas.erro]) !== antes) desenharAgenda();
+    if (!painel.hidden && ehAgenda() && JSON.stringify([listas.dados, listas.erro]) !== antes) desenharAgenda();
   }
   function secaoListas() {
     if (embutido) return '';
@@ -1832,7 +1894,7 @@
     try { casa.dados = await api('/casa'); casa.erro = ''; }
     catch (e) { casa.erro = erroDeRede(e); }
     finally { casa.carregando = false; }
-    if (!painel.hidden && abaAtual === 'agenda' && JSON.stringify([casa.dados, casa.erro]) !== antes) desenharAgenda();
+    if (!painel.hidden && ehAgenda() && JSON.stringify([casa.dados, casa.erro]) !== antes) desenharAgenda();
   }
   var TIPO_CASA = { luz: 'Luz', fita: 'Fita de LED', tomada: 'Tomada', interruptor: 'Interruptor', ventilador: 'Ventilador', outro: 'Só leitura' };
   // ---- Modo painel (20/12, pedido do dono): este aparelho é o tablet do setup (quadro.js)
@@ -2046,8 +2108,8 @@
   $('escuta-pilula').addEventListener('click', function () {
     var x = EscutaJean.situacao();
     if (x.estado === 'toque') return; // o toque ja destrava (escuta.js)
-    abaAtual = 'agenda';
-    painel.querySelectorAll('[data-aba]').forEach(function (y) { y.classList.toggle('ativa', y.dataset.aba === 'agenda'); y.setAttribute('aria-selected', y.dataset.aba === 'agenda' ? 'true' : 'false'); });
+    abaAtual = 'ajustes';
+    painel.querySelectorAll('[data-aba]').forEach(function (y) { y.classList.toggle('ativa', y.dataset.aba === 'ajustes'); y.setAttribute('aria-selected', y.dataset.aba === 'ajustes' ? 'true' : 'false'); });
     abrirPainel(true);
   });
 
@@ -2205,7 +2267,7 @@
           EscutaJean.situacao().estado === 'chamada' || !!document.querySelector('#lembretes > *');
       },
     });
-    QuadroJean.aoMudar(function () { if (!painel.hidden && abaAtual === 'agenda' && $('sec-painel')) desenharAgenda(); });
+    QuadroJean.aoMudar(function () { if (!painel.hidden && ehAgenda() && $('sec-painel')) desenharAgenda(); });
     EscutaJean.aoMudar(desenharPilulaEscuta);
     EscutaJean.aoMudar(function (x) { if (x.estado === 'chamada') bipe(); });
     EscutaJean.iniciar({
@@ -2244,6 +2306,7 @@
         '<a href="/cortex/" class="cortex-aviso-texto"><b>Cortex</b> · ' + esc(new Date(x.quando).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })) + '<br>' + esc(x.texto) + '</a>' +
         '<button type="button" class="cortex-aviso-x" data-cortex-visto="' + x.id + '" aria-label="Dispensar aviso">✕</button></div>';
     }).join('');
+    posicionarPecas();
   }
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-cortex-visto]');
@@ -2256,6 +2319,81 @@
     setTimeout(buscarAvisosCortex, 8000);
     setInterval(buscarAvisosCortex, 5 * 60 * 1000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) buscarAvisosCortex(); });
+  }
+
+  // ---------------------------------------------------------------- coluna "Agora" (22/12)
+  // Só dados reais (pedido do dono ao escolher o visual B): timer correndo, compromissos de hoje,
+  // próximos lembretes, Cortex (com os avisos simples) e o clima. Agenda, Cortex e clima vêm da
+  // mesma rota do quadro do tablet (GET /quadro: Cortex guardado 10 min e clima 30 min no
+  // servidor); timer e lembretes vêm da lista que a página já confere (LembretesJean.meus()).
+  var agoraDados = null, agoraErro = null, agoraTique = null;
+  function agoraAberto(abrir) {
+    app.classList.toggle('agora-aberta', !!abrir);
+    $('veu-agora').hidden = !abrir;
+    $('abrir-agora').setAttribute('aria-expanded', abrir ? 'true' : 'false');
+    if (abrir) { desenharAgora(); $('fechar-agora').focus(); }
+  }
+  $('abrir-agora').addEventListener('click', function () { agoraAberto(true); });
+  $('fechar-agora').addEventListener('click', function () { agoraAberto(false); $('abrir-agora').focus(); });
+  $('veu-agora').addEventListener('click', function () { agoraAberto(false); });
+  function mmss(ms) {
+    var t = Math.max(0, Math.round(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), x = t % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(x).padStart(2, '0');
+  }
+  function horaCurta(d) {
+    var hoje = new Date(), amanha = new Date(Date.now() + 864e5);
+    var hh = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    if (d.toDateString() === hoje.toDateString()) return hh;
+    if (d.toDateString() === amanha.toDateString()) return 'amanhã ' + hh;
+    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + hh;
+  }
+  function desenharAgora() {
+    var el = $('agora-blocos'); if (!el || embutido) return;
+    var caixa = $('cortex-avisos');
+    if (caixa && el.contains(caixa)) document.body.appendChild(caixa); // não some junto com o redesenho
+    var d = agoraDados || {}, agora = Date.now(), h = '';
+    var meus = (window.LembretesJean && LembretesJean.meus ? LembretesJean.meus() : []).filter(function (l) { return l.estado === 'ativo' && new Date(l.quando).getTime() > agora - 1000; });
+    var c = d.clima;
+    if (c && c.agora) h += '<div class="ag-clima"><span aria-hidden="true">' + esc(c.agora.icone || '') + '</span><b>' + esc(String(c.agora.temperatura)) + '°</b><span>' + esc(c.agora.tempo || '') + (c.cidade ? ' · ' + esc(c.cidade) : '') + '</span></div>';
+    if (d.visitante) { el.innerHTML = h; return; }
+    meus.filter(function (l) { return l.tipo === 'timer'; }).forEach(function (l) {
+      h += '<section class="ag-bloco"><h3>Timer</h3><div class="ag-timer"><b data-timer="' + esc(l.quando) + '">' + mmss(new Date(l.quando).getTime() - agora) + '</b><span>' + esc(l.texto) + '</span></div></section>';
+    });
+    var ev = (d.agenda && d.agenda.eventos) || [];
+    h += '<section class="ag-bloco"><h3>Hoje <small>agenda</small></h3>' + (ev.length
+      ? ev.map(function (e) { return '<p class="ag-linha"><span class="ag-hora">' + esc(e.quando) + '</span><span>' + esc(e.titulo) + '</span></p>'; }).join('')
+      : '<p class="ag-vazio">' + (!agoraDados ? (agoraErro ? 'sem conexão agora' : 'carregando…') : d.agenda && d.agenda.erro ? 'agenda indisponível' : 'nada até amanhã') + '</p>') + '</section>';
+    var lem = meus.filter(function (l) { return l.tipo !== 'timer'; }).slice(0, 4);
+    h += '<section class="ag-bloco"><h3>Lembretes</h3>' + (lem.length
+      ? lem.map(function (l) { return '<p class="ag-linha"><span class="ag-hora">' + esc(horaCurta(new Date(l.quando))) + '</span><span>' + esc(l.texto) + '</span></p>'; }).join('')
+      : '<p class="ag-vazio">nenhum marcado</p>') + '</section>';
+    var cx = d.cortex;
+    h += '<section class="ag-bloco"><h3>Cortex</h3>' + (cx && !cx.erro
+      ? '<p class="ag-linha"><span>' + (cx.pc_ligado ? '🟢 PC ligado' : '⚪ PC desligado') + '</span></p>' +
+        (cx.triagem ? '<p class="ag-linha"><span>' + cx.triagem + ' corte' + (cx.triagem === 1 ? '' : 's') + ' para revisar</span></p>' : '') +
+        (cx.fila ? '<p class="ag-linha"><span>' + cx.fila + ' tarefa' + (cx.fila === 1 ? '' : 's') + ' na fila</span></p>' : '<p class="ag-vazio">fila vazia</p>') +
+        (cx.com_erro ? '<p class="ag-linha ag-alerta"><span>⚠ ' + cx.com_erro + ' com erro</span></p>' : '')
+      : '<p class="ag-vazio">' + (agoraDados ? 'sem dados do Cortex agora' : 'carregando…') + '</p>') +
+      '<div id="ag-cortex-avisos"></div></section>';
+    el.innerHTML = h;
+    posicionarPecas();
+    clearInterval(agoraTique); agoraTique = null;
+    if (el.querySelector('[data-timer]')) agoraTique = setInterval(function () {
+      var acabou = false;
+      el.querySelectorAll('[data-timer]').forEach(function (b) { var f = new Date(b.dataset.timer).getTime() - Date.now(); b.textContent = mmss(f); if (f <= 0) acabou = true; });
+      if (acabou) desenharAgora();
+    }, 1000);
+  }
+  async function buscarAgora() {
+    if (embutido || document.hidden) return;
+    try { agoraDados = await api('/quadro'); agoraErro = null; } catch (e) { agoraErro = erroDeRede(e); }
+    desenharAgora();
+  }
+  if (!embutido) {
+    desenharAgora();
+    setTimeout(buscarAgora, 1500);
+    setInterval(buscarAgora, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) buscarAgora(); });
   }
 
   // 21/12 (dono, ideia C): parar a Jean no meio da fala. Enquanto ela fala aparece o botão
@@ -2300,7 +2438,7 @@
       ocupada: function () { return !!estado.gerando || conversaVoz.ativa || !!gravacao || !!ditado; },
       falar: falarLembrete,
       verMissao: function () { abrirAba('missoes'); },
-      aoMudar: function () { if (!painel.hidden && abaAtual === 'agenda') desenharAgenda(); },
+      aoMudar: function () { desenharAgora(); if (!painel.hidden && ehAgenda()) desenharAgenda(); },
     });
     // Volta do login do Google (?agenda=ok|recusado|...): abre a aba Agenda e explica.
     var volta = parametros.get('agenda');
@@ -2362,8 +2500,9 @@
     if (!conversaVoz.ativa && pararDeFalar()) return;
     if (conversaVoz.ativa) { encerrarConversaVoz(); return; }
     if (gravacao) { $('gravar-cancelar').click(); return; }
-    var algoAberto = app.classList.contains('lateral-aberta') || !menu.hidden || !painel.hidden || document.querySelector('dialog[open]');
+    var algoAberto = app.classList.contains('lateral-aberta') || app.classList.contains('agora-aberta') || !menu.hidden || !painel.hidden || document.querySelector('dialog[open]');
     lateral(false); fecharMenu(); if (!painel.hidden) abrirPainel(false);
+    if (app.classList.contains('agora-aberta')) agoraAberto(false);
     if (!algoAberto) pedirFechar();
   });
   document.getElementById('fechar-embutido').addEventListener('click', pedirFechar);
