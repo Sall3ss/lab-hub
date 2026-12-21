@@ -945,6 +945,37 @@ Telegram → palavra de chamada "Jean" no tablet.
     issues); o Gmail mandaria o conteúdo dos e-mails ao Gemini grátis e o Google trata o acesso
     como restrito. Retomar só se o dono pedir.
 
+- **21/12 - seis ideias novas (pedido do dono):**
+  - **1 - pesquisa na internet:** ferramenta de consulta `pesquisar_na_internet` (motor.js,
+    `pesquisarNaInternet`: Gemini com `google_search`, devolve resposta + fontes). A pergunta vai
+    sem nada pessoal; o resultado entra marcado como DADOS, nunca instruções. Grátis dentro do
+    limite diário do Google; conta em `gemini_pesquisa` no Monitor. Visitante também pode.
+  - **2 - foto pelo Telegram:** foto (ou imagem como arquivo, até 5 MB) com ou sem legenda. O
+    Gemini descreve (`verImagem`, conta `gemini_foto`) e a descrição entra na conversa; a foto
+    não é guardada em lugar nenhum.
+  - **3 - não perturbe:** "não me perturbe até as 14h / por 1 hora" (também sem o Gemini; de
+    5 min a 24 h), jean_config `nao_perturbe:<id>`. Avisos de lembrete/agenda/missão aparecem na
+    tela calados ("Não falei: não perturbe até HH:MM") e continuam indo ao Telegram. O alarme do
+    timer toca mesmo assim (foi pedido na hora). Selo no topo; tocar desliga (DELETE
+    `/nao-perturbe`).
+  - **4 - avisos do Cortex só na tela (regra do dono):** `avisosDoCortex` (comandos.js) lê o
+    quadro pela rota do Cortex no máximo a cada 5 min, compara com o retrato anterior e guarda
+    os avisos (análise terminou com N cortes na triagem, erro, enviado/agendado no YouTube; 48 h).
+    Caixa no canto direito acima da caixa de texto, ✕ dispensa (lembrado no aparelho), toque
+    abre o Cortex. SEM fala e SEM Telegram; ela só conta quando o dono pergunta
+    (`cortex_situacao` traz `avisos_recentes`). Fica por baixo do Pulso e da lateral abertos e
+    por cima do quadro do tablet.
+  - **5 - caderno de ideias:** `caderno.js`, tabela `jean_caderno` (migration 0053). "Jean,
+    anota: ..." guarda a ideia solta, sem projeto (também sem o Gemini). "Organiza o caderno":
+    ela propõe para qual projeto cada ideia vai (nota ou tarefa) com cartão; ao confirmar, cria
+    no projeto e tira do caderno. Seção "Caderno de ideias" em Pulso › Memórias, com apagar.
+  - **6 - quadro noturno:** no modo painel, das 22h às 6h o quadro mostra só a hora, fraca e
+    mudando um pouco de lugar a cada minuto (não marca a tela); avisos do Cortex ficam fracos.
+  - Testes: servidor (pesquisa, não perturbe, caderno + cartão confirmado virando nota no
+    Cortex, foto no Telegram falso pegando a maior versão, avisos do Cortex depois de mudar uma
+    etapa no banco local) e navegador 962x601/390 (avisos e ✕, selo, lembrete calado, caderno,
+    quadro às 23h e às 7h).
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

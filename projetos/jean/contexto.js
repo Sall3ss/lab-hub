@@ -23,12 +23,14 @@ export function projetoPorSlug(slug) {
 export function todosOsProjetos() { return [...PROJETOS, HUB]; }
 
 export async function dadosDoPainel(env, usuarioId) {
-  const [tarefas, notas, memorias] = await Promise.all([
+  const [tarefas, notas, memorias, caderno] = await Promise.all([
     db(env).all(
       `SELECT id, projeto_slug, titulo, detalhe, estado, criada_em, concluida_em FROM jean_tarefas
         WHERE usuario_id = ? ORDER BY estado = 'feita', id DESC LIMIT 500`, usuarioId),
     db(env).all('SELECT id, projeto_slug, texto, autor, criada_em FROM jean_notas WHERE usuario_id = ? ORDER BY id DESC LIMIT 300', usuarioId),
     db(env).all(`SELECT id, tipo, projeto_slug, texto, criada_em FROM jean_memorias WHERE usuario_id = ? ORDER BY id DESC LIMIT ${MAX_MEMORIAS}`, usuarioId),
+    // 21/12: caderno de ideias (caderno.js), mostrado em Pulso › Memórias
+    db(env).all("SELECT id, texto, criada_em FROM jean_caderno WHERE usuario_id = ? AND estado = 'aberta' ORDER BY id DESC LIMIT 100", usuarioId),
   ]);
   const projetos = todosOsProjetos().map((p) => ({
     slug: p.slug, titulo: p.titulo, fase: p.fase, endereco: p.endereco, ideia: p.ideia, objetivo: p.objetivo,
@@ -36,7 +38,7 @@ export async function dadosDoPainel(env, usuarioId) {
     tarefas: tarefas.filter((t) => t.projeto_slug === p.slug),
     notas: notas.filter((n) => n.projeto_slug === p.slug),
   }));
-  return { projetos, memorias };
+  return { projetos, memorias, caderno };
 }
 
 /** Texto que vai junto da instrucao de sistema. */

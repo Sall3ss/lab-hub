@@ -47,6 +47,16 @@ var QuadroJean = (function () {
   function desenhar() {
     if (!el || el.hidden) return;
     var agora = new Date();
+    // 21/12 (dono): das 22h às 6h, só a hora, grande e fraca (não clareia o quarto nem gasta a tela)
+    var noite = agora.getHours() >= 22 || agora.getHours() < 6;
+    el.classList.toggle('noturno', noite);
+    document.body.classList.toggle('quadro-noturno', noite);
+    if (noite) {
+      var mn = document.getElementById('quadro-miolo'), mm = agora.getMinutes();
+      mn.innerHTML = '<div class="quadro-hora">' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '</div>';
+      mn.style.transform = 'translate(' + ((mm % 7) * 14 - 42) + 'px,' + ((Math.floor(mm / 7) % 5) * 12 - 24) + 'px)';
+      return;
+    }
     var h = '<div class="quadro-hora">' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '</div>' +
       '<div class="quadro-data">' + (function (t) { return t.charAt(0).toUpperCase() + t.slice(1); })(agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })) + '</div>';
     var c = dados && dados.clima;
@@ -99,6 +109,7 @@ var QuadroJean = (function () {
     if (!el || el.hidden) return;
     el.hidden = true;
     document.body.classList.remove('com-quadro');
+    document.body.classList.remove('quadro-noturno');
     avisar();
   }
 

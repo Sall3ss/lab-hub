@@ -277,3 +277,60 @@ export function entenderPedidoDeCronometro(original) {
   if (/^(quanto|qual|como|t[aá]|est[aá]|e o)/.test(t)) return 'ver';
   return null;
 }
+
+// ------------------------------------------------------------------ não perturbe (21/12)
+// Dono: "Jean, não me perturbe até as 14h". Enquanto vale, a tela NÃO fala os avisos
+// (lembrete, agenda, rotina, missão): o cartão aparece calado e o aviso vai ao Telegram como
+// sempre. Responder quando ele chama continua (foi ele que chamou). Volta sozinho no horário.
+// Um só, para todos os aparelhos (jean_config nao_perturbe:<id>).
+const CHAVE_NP = (u) => 'nao_perturbe:' + u.id;
+export async function naoPerturbe(env, u) {
+  const r = await db(env).first('SELECT valor FROM jean_config WHERE chave = ?', CHAVE_NP(u));
+  let v = null; try { v = r ? JSON.parse(r.valor) : null; } catch { v = null; }
+  return v && v.ate && new Date(v.ate).getTime() > Date.now() ? { ate: v.ate, ate_texto: quandoEmTexto(v.ate) } : null;
+}
+export async function ligarNaoPerturbe(env, u, { minutos, horario }) {
+  let ms;
+  if (horario) {
+    const q = calcularQuando({ horario });
+    if (q.erro) return { erro: q.erro };
+    ms = new Date(q.iso).getTime();
+  } else {
+    const m = Math.round(Number(minutos) || 60);
+    if (!(m >= 5 && m <= 24 * 60)) return { erro: 'o não perturbe vai de 5 minutos a 24 horas' };
+    ms = Date.now() + m * 60000;
+  }
+  if (ms - Date.now() > 24 * 3600e3) return { erro: 'o não perturbe vai até 24 horas' };
+  const ate = new Date(ms).toISOString();
+  await db(env).run('INSERT INTO jean_config (chave, valor, atualizada_em) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizada_em = excluded.atualizada_em',
+    CHAVE_NP(u), JSON.stringify({ ate }), new Date().toISOString());
+  return { ate, ate_texto: quandoEmTexto(ate) };
+}
+export async function desligarNaoPerturbe(env, u) {
+  const r = await db(env).run('DELETE FROM jean_config WHERE chave = ?', CHAVE_NP(u));
+  return r.meta.changes > 0;
+}
+
+/** "não me perturbe até as 14h", "não perturbe por 1 hora", "pode voltar a falar". */
+export function entenderPedidoDeNaoPerturbe(original) {
+  const t = semNome(String(original || '').replace(/\s+/g, ' ').trim()).toLowerCase();
+  if (/^(desliga|desligue|desativa|desative|tira|tire|cancela|cancele|encerra|encerre)\s+(o\s+)?(modo\s+)?n[ãa]o\s+perturbe$|^pode\s+(voltar\s+a\s+)?falar(\s+de\s+novo)?$|^(pode\s+)?voltar\s+a\s+(me\s+)?avisar$/.test(t)) return { acao: 'desligar' };
+  if (!/n[ãa]o\s+(me\s+)?perturbe/.test(t) || t.split(' ').length > 12) return null;
+  if (/(est[aá]|t[aá])\s+(ligado|ativo)$|^at[eé] que horas|^quando (acaba|termina)/.test(t)) return { acao: 'ver' };
+  let m = t.match(/(?:at[eé]|até)\s+(?:as|às|a|ao)?\s*(meio[\s-]dia|meia[\s-]noite|\d{1,2})(?:\s*(?::|h)\s*(\d{2}))?\s*(?:h|hs|horas?)?(?:\s+da\s+(manh[ãa]|tarde|noite))?/);
+  if (m) {
+    let h = /meio/.test(m[1]) ? 12 : /meia/.test(m[1]) ? 0 : Number(m[1]);
+    const min = m[2] ? Number(m[2]) : 0;
+    if (m[3] && /tarde|noite/.test(m[3]) && h < 12) h += 12;
+    if (h > 23 || min > 59) return null;
+    if (!m[3] && h >= 1 && h <= 11) { // "até as 3" à tarde = 15h (como os lembretes)
+      const agoraBR = new Date(Date.now() - FUSO_MS), ja = agoraBR.getUTCHours() * 60 + agoraBR.getUTCMinutes();
+      if (h * 60 + min <= ja && (h + 12) * 60 + min > ja) h += 12;
+    }
+    return { acao: 'ligar', horario: `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}` };
+  }
+  const d = t.match(DUR);
+  if (d) { const s = segundosDe(d); if (s) return { acao: 'ligar', minutos: Math.round(s / 60) }; }
+  if (/^(ativa|ative|liga|ligue|modo|entra|entre|fica|fique|n[ãa]o)/.test(t)) return { acao: 'ligar', minutos: 60 };
+  return null;
+}

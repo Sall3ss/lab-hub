@@ -312,7 +312,10 @@ async function mensagem(env, msg, fala) {
   if (inicio) return tg(env, 'sendMessage', { chat_id: chatId, text: 'Oi! Estou aqui. Pode escrever ou mandar áudio.' });
 
   const audio = msg.voice || msg.audio;
-  if (!texto && !audio) return tg(env, 'sendMessage', { chat_id: chatId, text: 'Por enquanto eu entendo texto e áudio.' });
+  // 21/12: foto (ou imagem mandada como arquivo). O Gemini olha e a descrição entra na conversa.
+  const foto = msg.photo && msg.photo.length ? msg.photo.filter((f) => (f.file_size || 0) <= 5 * 1024 * 1024).pop() || null
+    : msg.document && /^image\/(jpeg|png|webp)$/.test(msg.document.mime_type || '') ? msg.document : null;
+  if (!texto && !audio && !foto) return tg(env, 'sendMessage', { chat_id: chatId, text: 'Por enquanto eu entendo texto, áudio e foto.' });
 
   await tg(env, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
   let falaDono = texto, ouvido = null;
@@ -329,10 +332,23 @@ async function mensagem(env, msg, fala) {
     falaDono = ouvido.transcricao;
   }
 
+  if (foto) {
+    if ((foto.file_size || 0) > 5 * 1024 * 1024) return tg(env, 'sendMessage', { chat_id: chatId, text: 'Foto grande demais (máximo de uns 5 MB). Mande como foto, não como arquivo.' });
+    const arq = await tg(env, 'getFile', { file_id: foto.file_id });
+    const r = await fetch(apiTg(env) + 'file/bot' + env.TELEGRAM_BOT_TOKEN + '/' + arq.file_path, { signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new ErroTelegram('não consegui baixar a foto do Telegram');
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    const mime = msg.document ? msg.document.mime_type : /\.png$/i.test(arq.file_path) ? 'image/png' : /\.webp$/i.test(arq.file_path) ? 'image/webp' : 'image/jpeg';
+    const visto = await fala.verImagem(env, bytes, mime, texto);
+    await fala.contar(env, 'gemini_foto');
+    // a foto não fica guardada: só a descrição entra na conversa
+    falaDono = (texto || '(mandou uma foto sem texto)') + '\n\n[Foto que o dono mandou - o que tem nela, descrito por você: ' + visto + ']';
+  }
+
   // Continua a conversa do Telegram (ate 6 h parada) ou comeca outra.
   const atual = await ler(env, 'telegram_conversa');
   const continuar = atual && atual.id && Date.now() - new Date(atual.ultima).getTime() < CONVERSA_PARADA_MS ? atual.id : null;
-  let conversa = await fala.registrarFala(env, u, continuar, null, falaDono.slice(0, 20000), audio ? 'audio' : 'texto', audio ? { segundos: audio.duration || null, telegram: true } : { telegram: true });
+  let conversa = await fala.registrarFala(env, u, continuar, null, falaDono.slice(0, 20000), audio ? 'audio' : 'texto', audio ? { segundos: audio.duration || null, telegram: true } : { telegram: true, ...(foto ? { foto: true } : {}) });
   if (!conversa) conversa = await fala.registrarFala(env, u, null, null, falaDono.slice(0, 20000), audio ? 'audio' : 'texto', { telegram: true });
   await gravar(env, 'telegram_conversa', { id: conversa.id, ultima: new Date().toISOString() });
 

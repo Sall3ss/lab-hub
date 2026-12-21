@@ -32,6 +32,7 @@
 //   POST   /lembretes/:id/avisar   a tela pega o lembrete para falar (so o primeiro aparelho)
 //   DELETE /lembretes/:id          cancela
 //   POST   /chamada?seguinte&continuacao  Modo escuta (17/12): confere se o nome foi dito e devolve o pedido
+//   DELETE /nao-perturbe           desliga o não perturbe (21/12; GET /lembretes traz o estado)
 //   GET    /listas                 listas (21/12, listas.js); POST { lista, item }; POST /listas/limpar { lista }
 //   PATCH  /listas/:id             { feito } | DELETE /listas/:id  (um item)
 //   GET    /rotinas                rotinas (18/12, rotinas.js)
@@ -57,17 +58,19 @@
 
 import { db } from '../../lib/db.js';
 import { auditar } from '../../lib/audit.js';
-import { responder, ErroMotor, transcrever, vozDoGemini } from './motor.js';
+import { responder, ErroMotor, transcrever, vozDoGemini, verImagem } from './motor.js';
 import { instrucaoDeSistema } from './personalidade.js';
 import { contextoParaJean, dadosDoPainel, projetoPorSlug, todosOsProjetos } from './contexto.js';
 import { declaracoes, executar, decidirAcao, publica, PROPOSTAS } from './ferramentas.js';
 import { dadosDoMonitor, salvarConfig } from './monitor.js';
 import { somarUso, registrarEvento } from './missoes.js';
 import { criarMissao, listarMissoes, avancarDoUsuario, cancelarMissao, retomarMissao, excluirMissao, missoesParaContexto } from './missoes.js';
+import { entenderPedidoDeCaderno, anotar as anotarNoCaderno, apagarIdeia } from './caderno.js';
 import { entenderPedidoDeLista, adicionar as adicionarNaLista, todasAsListas, mudarItem, apagarItem, limparMarcados, juntar } from './listas.js';
-import { calcularQuando, criarLembrete, listarLembretes, cancelarLembrete, pegarParaAvisar, entenderPedidoDeLembrete, quandoEmTexto, entenderPedidoDeTimer, entenderPedidoDeCronometro, criarTimer, cronometro } from './lembretes.js';
+import { calcularQuando, criarLembrete, listarLembretes, cancelarLembrete, pegarParaAvisar, entenderPedidoDeLembrete, quandoEmTexto, entenderPedidoDeTimer, entenderPedidoDeCronometro, criarTimer, cronometro, naoPerturbe, ligarNaoPerturbe, desligarNaoPerturbe, entenderPedidoDeNaoPerturbe } from './lembretes.js';
 import * as Telegram from './telegram.js';
 import { dadosDoQuadro } from './quadro.js';
+import { avisosDoCortex } from './comandos.js';
 import { visitanteAtivo, renovarVisitante, rotaLiberadaParaVisitante, FERRAMENTAS_DO_VISITANTE, INSTRUCAO_VISITANTE } from './visitante.js';
 import { rotaDespertador } from './despertador.js';
 import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, entenderPedidoDeCasa, acharAparelhos, ErroCasa } from './casa.js';
@@ -197,6 +200,19 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
     return json({ ok: true, ...r });
   }
 
+  // 21/12: avisos simples do Cortex na tela (comandos.js), sem fala
+  if (rota === 'cortex-avisos' && !id && metodo === 'GET') {
+    try { return json({ avisos: await avisosDoCortex(env, u) }); }
+    catch (e) { console.error('[jean/cortex-avisos]', e && e.message); return json({ avisos: [], erro: 'Cortex indisponível' }); }
+  }
+  // 21/12: caderno - apagar uma ideia (Pulso › Memórias, com confirmação na tela)
+  if (rota === 'caderno' && id && metodo === 'DELETE') {
+    if (!(await apagarIdeia(env, u, id))) return json({ erro: 'ideia não encontrada' }, 404);
+    await auditar(env, { quem: u.email, acao: 'caderno-apagar', entidade: 'jean_caderno', entidade_id: Number(id), ip: data.ip });
+    return json({ ok: true });
+  }
+  // 21/12: não perturbe (chip na tela: tocar desliga)
+  if (rota === 'nao-perturbe' && !id && metodo === 'DELETE') { await desligarNaoPerturbe(env, u); return json({ ok: true }); }
   // 21/12: listas (listas.js) - Pulso › Agenda
   if (rota === 'listas') {
     if (!id && metodo === 'GET') return json({ listas: await todasAsListas(env, u) });
@@ -442,6 +458,7 @@ export async function maquina({ request, env, partes, metodo, json }) {
     return Telegram.webhook({ request, env, json }, {
       registrarFala, responderEmStreaming, decidirAcao, contar, anotarErro, registrarEvento,
       transcrever: (e, bytes, mime) => transcrever(e, bytes, mime, ['Jean', 'Lab Hub', 'Pulso', ...todosOsProjetos().map((p) => p.titulo)]),
+      verImagem,
     });
   }
   if (partes[0] === 'despertador' && (metodo === 'POST' || metodo === 'GET')) return rotaDespertador({ request, env, json, metodo });
@@ -588,7 +605,7 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
       visitante = pelaTela && !!(await visitanteAtivo(env));
       if (visitante) await renovarVisitante(env);
       // (com o modo visitante ligado, nada de comando direto: casa e lembrete são do dono)
-      const direto = visitante ? null : (await casaDireta(env, u, textoDono)) || await lembreteDireto(env, u, conversa.id, textoDono) || await timerDireto(env, u, conversa.id, textoDono) || await listaDireta(env, u, textoDono);
+      const direto = visitante ? null : (await casaDireta(env, u, textoDono)) || await lembreteDireto(env, u, conversa.id, textoDono) || await timerDireto(env, u, conversa.id, textoDono) || await listaDireta(env, u, textoDono) || await cadernoDireto(env, u, textoDono);
       if (direto) {
         resposta = direto.resposta;
         fim = { motor: 'comando direto', ferramentas: [direto.ferramenta || 'criar_lembrete'] };
@@ -721,6 +738,15 @@ async function lembreteDireto(env, u, conversaId, texto) {
   };
 }
 
+// 21/12: não perturbe (lembretes.js). Mesma frase pela conversa direta e pela ferramenta.
+export async function fraseNaoPerturbe(env, u, p) {
+  if (p.acao === 'desligar') return (await desligarNaoPerturbe(env, u)) ? 'Pronto, voltei a avisar por voz.' : 'O não perturbe já estava desligado.';
+  if (p.acao === 'ver') { const v = await naoPerturbe(env, u); return v ? `Está ligado até ${v.ate_texto}.` : 'O não perturbe está desligado.'; }
+  const r = await ligarNaoPerturbe(env, u, p);
+  if (r.erro) return `Não consegui: ${r.erro}.`;
+  return `Combinado: fico quieta até ${r.ate_texto}. Os avisos aparecem na tela sem som e chegam no Telegram.`;
+}
+
 // 21/12 (ideia B): "timer de 15 minutos", "inicia o cronômetro" também sem o Gemini.
 async function timerDireto(env, u, conversaId, texto) {
   const t = entenderPedidoDeTimer(texto);
@@ -729,9 +755,20 @@ async function timerDireto(env, u, conversaId, texto) {
     if (r.erro) return { resposta: `Não consegui criar o timer: ${r.erro}.`, ferramenta: 'criar_timer' };
     return { resposta: `Timer${t.nome ? ' ' + t.nome : ''} de ${r.duracao} começando agora. Acaba às ${r.acaba}.`, ferramenta: 'criar_timer' };
   }
+  const np = entenderPedidoDeNaoPerturbe(texto);
+  if (np) return { resposta: await fraseNaoPerturbe(env, u, np), ferramenta: 'nao_perturbe' };
   const acao = entenderPedidoDeCronometro(texto);
   if (acao) return { resposta: (await cronometro(env, u, acao)).frase, ferramenta: 'cronometro' };
   return null;
+}
+
+// 21/12: "anota: ideia de..." direto no caderno (caderno.js), sem o Gemini.
+async function cadernoDireto(env, u, texto) {
+  const t = entenderPedidoDeCaderno(texto);
+  if (!t) return null;
+  const r = await anotarNoCaderno(env, u, t);
+  if (r.erro) return { resposta: `Não consegui anotar: ${r.erro}.`, ferramenta: 'caderno_anotar' };
+  return { resposta: `Anotei no caderno: "${r.texto}". ${r.abertas === 1 ? 'É a primeira ideia lá.' : `Agora são ${r.abertas} ideias.`} Quando quiser, peça para eu organizar o caderno.`, ferramenta: 'caderno_anotar' };
 }
 
 // 21/12 (ideia D): "põe café e leite na lista de compras" sem o Gemini.
@@ -821,7 +858,7 @@ async function rotasMissoes({ request, env, data, u, id, sub, metodo, json }) {
 
 // Lembretes simples (17/12/2026). Ver lembretes.js.
 async function rotasLembretes({ request, env, data, u, id, sub, metodo, json, waitUntil }) {
-  if (!id && metodo === 'GET') return json({ lembretes: await listarLembretes(env, u), agora: new Date().toISOString() });
+  if (!id && metodo === 'GET') return json({ lembretes: await listarLembretes(env, u), agora: new Date().toISOString(), nao_perturbe: await naoPerturbe(env, u) });
   if (!id && metodo === 'POST') {
     const corpo = await request.json().catch(() => ({}));
     const q = calcularQuando(corpo);

@@ -35,6 +35,27 @@ var LembretesJean = (function () {
   }
   function vozLigada() { return ler(CHAVE_VOZ, '1') === '1'; }
 
+  // 21/12: não perturbe ("Jean, não me perturbe até as 14h"). O servidor guarda; aqui os
+  // avisos aparecem calados e um selo mostra até quando (tocar desliga).
+  var naoPerturbe = null;
+  function quieta() { return !!(naoPerturbe && new Date(naoPerturbe.ate).getTime() > Date.now()); }
+  function desenharNaoPerturbe() {
+    var b = document.getElementById('nao-perturbe-chip');
+    if (!b) {
+      b = document.createElement('button');
+      b.type = 'button'; b.id = 'nao-perturbe-chip'; b.className = 'nao-perturbe-chip'; b.hidden = true;
+      b.title = 'Tocar para desligar o não perturbe';
+      b.addEventListener('click', function () {
+        b.disabled = true;
+        op.api('/nao-perturbe', { method: 'DELETE' }).then(function () { naoPerturbe = null; desenharNaoPerturbe(); }).catch(function () { /* tenta de novo no próximo toque */ }).then(function () { b.disabled = false; });
+      });
+      document.body.appendChild(b);
+    }
+    var ligado = quieta();
+    b.hidden = !ligado;
+    if (ligado) b.textContent = '🔕 Não perturbe até ' + hora(naoPerturbe.ate) + ' · tocar desliga';
+  }
+
   // ------------------------------------------------------------------ busca
   async function buscar(forcar) {
     if (buscando || (!forcar && Date.now() - ultimaBusca < BUSCA_MS - 2000)) return;
@@ -63,7 +84,7 @@ var LembretesJean = (function () {
   async function buscarMeus() {
     if (buscandoMeus || !op) return;
     buscandoMeus = true;
-    try { meus = (await op.api('/lembretes')).lembretes || []; erroMeus = null; }
+    try { var dl = await op.api('/lembretes'); meus = dl.lembretes || []; naoPerturbe = dl.nao_perturbe || null; desenharNaoPerturbe(); erroMeus = null; }
     catch (e) { erroMeus = (e && e.message) || 'Não foi possível ler os lembretes.'; }
     try { rotinas = (await op.api('/rotinas')).rotinas || []; erroRotinas = null; }
     catch (e) { erroRotinas = (e && e.message) || 'Não foi possível ler as rotinas.'; }
@@ -225,7 +246,8 @@ var LembretesJean = (function () {
     if (!av.teste) { var l = avisosGuardados(); l.unshift(av); guardarAvisos(l); }
     desenharAviso(av);
     if (av.alarme && podeTocarSom()) tocarAlarme(av.id);
-    if (vozLigada() || av.teste) pedirFala(av);
+    if (quieta() && !av.teste) marcar(av, 'Não falei: não perturbe até ' + hora(naoPerturbe.ate) + '.');
+    else if (vozLigada() || av.teste) pedirFala(av);
     else marcar(av, 'Voz dos avisos desligada (Pulso › Agenda).');
   }
 
@@ -364,6 +386,7 @@ var LembretesJean = (function () {
     setInterval(function () {
       var agora = Date.now();
       if (meus.some(function (l) { return l.estado === 'ativo' && !tentados[l.id] && new Date(l.quando).getTime() <= agora; })) conferirMeus();
+      if (naoPerturbe && !quieta()) { naoPerturbe = null; desenharNaoPerturbe(); }
     }, 1000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { buscar(false); buscarMeus(); conferir(); pedirTelaAcesa(); } });
     window.addEventListener('online', function () { buscar(true); buscarMeus(); });
@@ -404,6 +427,7 @@ var LembretesJean = (function () {
     conferidoEm: function () { return conferidoEm; },
     erroMeus: function () { return erroMeus; },
     atualizarMeus: buscarMeus,
+    quieta: quieta,
     quantoFalta: quantoFalta,
     hora: hora,
   };

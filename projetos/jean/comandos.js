@@ -94,6 +94,9 @@ export async function consultarProjeto(env, u, nome, a) {
     })),
     ...(busca && !escolhidos.length ? { busca: 'nenhum vídeo com "' + busca + '"' } : {}),
     cotas_ia: cotas,
+    // 21/12: os avisos que apareceram na tela (o dono pergunta "o que teve no Cortex?")
+    avisos_recentes: await env.DB.prepare('SELECT valor FROM jean_config WHERE chave = ?').bind('cortex_avisos:' + u.id).first()
+      .then((l) => { try { return JSON.parse(l.valor).slice(0, 8).map((x) => ({ quando: x.quando.slice(0, 16).replace('T', ' ') + ' UTC', aviso: x.texto })); } catch { return []; } }).catch(() => []),
     dica: 'Para revisar ou aprovar cortes, o dono usa a tela do Cortex (/cortex). Ações que você pode PROPOR: cortex_adicionar_video, cortex_tentar_de_novo, cortex_puxar_resto.',
   };
 }
@@ -118,6 +121,59 @@ export async function cortexDaSemana(env, u, dias = 7) {
     cortes_esperando_triagem_agora: cortes.filter((c) => c.estado === 'triagem').length,
     videos_com_erro_agora: videos.filter((v) => v.erro).length,
   };
+}
+
+// 21/12 (ideia 4 do dono): avisos SIMPLES do Cortex na tela do tablet, sem fala e sem
+// Telegram ("ela não precisa falar sempre que tiver algo no Cortex"). A tela pergunta a cada
+// 5 min; aqui se compara o quadro do Cortex (pela rota dele) com o último retrato e nascem os
+// avisos: análise terminou (cortes na triagem), erro novo, Short enviado ao YouTube. No máximo
+// uma leitura do quadro a cada 5 min (o D1 tem limite diário de leituras, visto em 20/11).
+// Retrato e avisos em jean_config. A Jean também conta os avisos quando o dono pergunta.
+const NOVIDADES_MS = 5 * 60 * 1000;
+async function lerCfg(env, chave) {
+  const l = await env.DB.prepare('SELECT valor, atualizada_em FROM jean_config WHERE chave = ?').bind(chave).first();
+  if (!l) return null;
+  try { return { valor: JSON.parse(l.valor), em: l.atualizada_em }; } catch { return null; }
+}
+async function gravarCfg(env, chave, valor) {
+  await env.DB.prepare('INSERT INTO jean_config (chave, valor, atualizada_em) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizada_em = excluded.atualizada_em')
+    .bind(chave, JSON.stringify(valor), new Date().toISOString()).run();
+}
+export async function avisosDoCortex(env, u) {
+  const cAvisos = 'cortex_avisos:' + u.id, cRetrato = 'cortex_retrato:' + u.id;
+  const guardados = await lerCfg(env, cAvisos);
+  let avisos = (guardados && guardados.valor) || [];
+  if (guardados && Date.now() - new Date(guardados.em).getTime() < NOVIDADES_MS) return avisos;
+  const q = await cortex(env, u, null, 'GET', ['quadro']);
+  if (!q.ok) return avisos;
+  const { videos = [], cortes = [] } = q.dados;
+  const antes = await lerCfg(env, cRetrato);
+  const retrato = { v: {}, e: [], y: [] };
+  videos.forEach((v) => { retrato.v[v.id] = v.etapa; if (v.erro) retrato.e.push(v.id); });
+  cortes.forEach((c) => { if (c.youtube_estado === 'enviado') retrato.y.push(c.id); });
+  const agora = new Date().toISOString(), novos = [];
+  if (antes && antes.valor) {
+    const a = antes.valor;
+    for (const v of videos) {
+      const t = corta(v.titulo || 'vídeo ' + v.id, 70);
+      if (v.etapa === 'cortado' && a.v[v.id] && a.v[v.id] !== 'cortado') {
+        const n = cortes.filter((c) => c.video_id === v.id && c.estado === 'triagem').length;
+        novos.push({ tipo: 'pronto', texto: `Análise terminou: ${t}` + (n ? ` · ${n} corte${n > 1 ? 's' : ''} na triagem` : '') });
+      }
+      if (v.erro && !(a.e || []).includes(v.id)) novos.push({ tipo: 'erro', texto: `Erro no Cortex: ${t}` });
+    }
+    for (const c of cortes) {
+      if (c.youtube_estado !== 'enviado' || (a.y || []).includes(c.id)) continue;
+      const futuro = c.youtube_publicar_em && new Date(c.youtube_publicar_em).getTime() > Date.now();
+      novos.push({ tipo: 'youtube', texto: `${futuro ? 'Agendado no YouTube' : 'Enviado ao YouTube'}: ${corta(c.titulo || c.video_titulo || 'corte', 70)}` });
+    }
+  }
+  const limite = Date.now() - 48 * 3600e3;
+  avisos = novos.slice(0, 10).map((x, i) => ({ id: Date.now() + i, quando: agora, ...x })).concat(avisos)
+    .filter((x) => new Date(x.quando).getTime() > limite).slice(0, 30);
+  await gravarCfg(env, cRetrato, retrato);
+  await gravarCfg(env, cAvisos, avisos);
+  return avisos;
 }
 
 // ------------------------------------------------------------------ propostas (antes do cartão)

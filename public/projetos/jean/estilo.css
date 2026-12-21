@@ -688,3 +688,25 @@ body.compacto .so-pc { display: none; }
 .lista-marca { display: flex; align-items: center; gap: .5rem; min-width: 0; cursor: pointer; flex: 1; }
 .lista-marca input { width: 1.1rem; height: 1.1rem; accent-color: var(--destaque); flex: none; }
 .lista-item.feito .lista-marca span { text-decoration: line-through; color: var(--suave); }
+/* 21/12: não perturbe */
+.nao-perturbe-chip { position: fixed; z-index: 45; top: calc(.7rem + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%);
+  padding: .35rem .8rem; border-radius: 999px; border: 1px solid rgb(150 160 255 / .45); background: rgb(14 16 34 / .92);
+  color: #c9cdff; font: 600 .78rem/1.2 inherit; cursor: pointer; white-space: nowrap; }
+.nao-perturbe-chip[hidden] { display: none; }
+/* 21/12: quadro noturno (22h às 6h) - só a hora, fraca */
+.quadro.noturno { background: #000; }
+.quadro.noturno .quadro-hora { color: rgb(120 140 150 / .32); text-shadow: none; font-size: clamp(3.5rem, 22vh, 10rem); }
+/* 21/12: avisos simples do Cortex (ideia 4) - por cima do quadro do tablet, sem som */
+.cortex-avisos { position: fixed; z-index: 15; right: calc(.8rem + env(safe-area-inset-right, 0px)); bottom: calc(5.4rem + env(safe-area-inset-bottom, 0px));
+  display: grid; gap: .45rem; width: min(22rem, calc(100vw - 1.6rem)); pointer-events: none; }
+.cortex-aviso { pointer-events: auto; display: flex; align-items: flex-start; gap: .55rem; padding: .55rem .6rem .55rem .7rem; border-radius: .8rem;
+  background: rgb(10 14 20 / .94); border: 1px solid rgb(0 240 255 / .28); box-shadow: 0 6px 20px rgb(0 0 0 / .4); font-size: .82rem; line-height: 1.35; }
+.cortex-aviso.cortex-erro { border-color: rgb(255 170 60 / .5); }
+.cortex-aviso-icone { font-size: 1rem; line-height: 1.3; }
+.cortex-aviso-texto { flex: 1; min-width: 0; color: var(--texto); text-decoration: none; overflow-wrap: anywhere; }
+.cortex-aviso-texto b { color: rgb(0 240 255 / .85); font: 600 .7rem/1 var(--fonte-mono); letter-spacing: .08em; text-transform: uppercase; }
+.cortex-aviso-x { background: none; border: 0; color: var(--suave); cursor: pointer; font-size: .9rem; padding: .1rem .25rem; }
+.cortex-aviso-x:hover { color: var(--texto); }
+/* abaixo do Pulso e da lateral abertos (não tapa o que o dono está lendo); por cima só do quadro do tablet */
+body.com-quadro .cortex-avisos { z-index: 70; bottom: calc(.8rem + env(safe-area-inset-bottom, 0px)); }
+body.quadro-noturno .cortex-avisos { opacity: .3; }

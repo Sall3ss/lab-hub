@@ -435,7 +435,7 @@
           } else if (ev.tipo === 'fim') {
             terminou = true;
             tempos = ev.tempos || null;
-            if (tempos && (tempos.ferramentas || []).some(function (n) { return /lembrete|timer/.test(n); })) LembretesJean.atualizarMeus();
+            if (tempos && (tempos.ferramentas || []).some(function (n) { return /lembrete|timer|perturbe/.test(n); })) LembretesJean.atualizarMeus();
             if (tempos && (tempos.ferramentas || []).some(function (n) { return /lista/.test(n); })) { listas.dados = null; if (!painel.hidden && abaAtual === 'agenda') carregarListas(); }
             if (ev.rapida === true || ev.rapida === false) carregarLista(); // rapida: sai (ou volta) da lista lateral
             if (estado.atual && ev.nao_salva !== undefined) estado.atual.nao_salva = !!ev.nao_salva;
@@ -1057,15 +1057,22 @@
     if (abaAtual === 'monitor') return desenharMonitor();
     if (!dadosPainel) return;
     if (abaAtual === 'memorias') {
-      var ms = dadosPainel.memorias;
-      corpoPainel.innerHTML = ms.length
+      var ms = dadosPainel.memorias, cad = dadosPainel.caderno || [];
+      // 21/12: caderno de ideias (ideias soltas, sem projeto, até o dono pedir para organizar)
+      var caderno = '<section class="projeto"><div class="projeto-topo"><h3>Caderno de ideias</h3><span class="fase">' + cad.length + ' ideia' + (cad.length === 1 ? '' : 's') + '</span></div>' +
+        '<p class="painel-dica">Diga "Jean, anota: ..." e a ideia cai aqui, sem projeto. Para distribuir nos projetos: "Jean, organiza o caderno" (ela propõe, você confirma).</p>' +
+        (cad.length ? cad.map(function (c) {
+          return '<div class="linha"><div class="linha-texto"><span class="etiqueta">' + esc(data(c.criada_em)) + '</span> ' + esc(c.texto) + '</div>' +
+            '<button type="button" class="icone pequeno" data-apagar="caderno" data-id="' + c.id + '" aria-label="Apagar ideia">' + lixeira + '</button></div>';
+        }).join('') : '<p class="painel-vazio">Nenhuma ideia anotada.</p>') + '</section>';
+      corpoPainel.innerHTML = caderno + (ms.length
         ? '<p class="painel-dica">O que a Jean lembra entre conversas. Para guardar algo novo, peça a ela: "Jean, lembre que...".</p>' +
           ms.map(function (m) {
             return '<div class="linha"><div class="linha-texto"><span class="etiqueta">' + esc(TIPO[m.tipo] || m.tipo) + '</span>' +
               (m.projeto_slug ? '<span class="etiqueta">' + esc(m.projeto_slug) + '</span>' : '') + ' ' + esc(m.texto) + '</div>' +
               '<button type="button" class="icone pequeno" data-apagar="memorias" data-id="' + m.id + '" aria-label="Apagar memória">' + lixeira + '</button></div>';
           }).join('')
-        : '<p class="vazio-lateral">A Jean ainda não guardou nenhuma memória. Diga, por exemplo: "Jean, lembre que eu prefiro respostas curtas".</p>';
+        : '<p class="vazio-lateral">A Jean ainda não guardou nenhuma memória. Diga, por exemplo: "Jean, lembre que eu prefiro respostas curtas".</p>');
       return;
     }
     corpoPainel.innerHTML = dadosPainel.projetos.map(function (p) {
@@ -1146,7 +1153,7 @@
   });
 
   var apagarPendente = null;
-  var NOME_APAGAR = { tarefas: 'tarefa', notas: 'nota', memorias: 'memória', lembretes: 'lembrete' };
+  var NOME_APAGAR = { tarefas: 'tarefa', notas: 'nota', memorias: 'memória', lembretes: 'lembrete', caderno: 'ideia' };
   corpoPainel.addEventListener('click', function (ev) {
     if (ev.target.closest('[data-recarregar-painel]')) return carregarPainel();
     if (ev.target.closest('[data-desconectar-agenda]')) {
@@ -1381,6 +1388,8 @@
     ['gemini_transcricao', 'Áudio gravado (transcrição)'],
     ['gemini_missoes', 'Missões'],
     ['gemini_rotinas', 'Rotinas'],
+    ['gemini_pesquisa', 'Pesquisa na internet'],
+    ['gemini_foto', 'Fotos (Telegram)'],
   ];
   var NOME_ESTADO = { planejando: 'planejando', andamento: 'em andamento', esperando: 'esperando o seu OK', erro: 'parada com erro' };
 
@@ -2215,6 +2224,38 @@
     });
     desenharPilulaEscuta(EscutaJean.situacao());
     if (EscutaJean.situacao().ligada) prepararFalasDaChamada(20000);
+  }
+
+  // 21/12 (dono, ideia 4): avisos SIMPLES do Cortex na tela (análise terminou, erro, Short
+  // enviado). Sem fala e sem Telegram: o dono lê quando passar pelo tablet e, se quiser saber
+  // mais, pergunta à Jean. Some no ✕ (lembrado neste aparelho). O servidor confere o Cortex no
+  // máximo a cada 5 min (projetos/jean/comandos.js, avisosDoCortex).
+  var ICONE_CORTEX = { pronto: '✂️', erro: '⚠️', youtube: '▶️' };
+  function cortexVistos() { try { return JSON.parse(localStorage.getItem('jean.cortexVistos') || '[]'); } catch (e) { return []; } }
+  async function buscarAvisosCortex() {
+    if (embutido || document.hidden) return;
+    var d;
+    try { d = await api('/cortex-avisos'); } catch (e) { return; } // visitante, sem rede: nada
+    var vistos = cortexVistos(), caixa = $('cortex-avisos');
+    if (!caixa) { caixa = document.createElement('div'); caixa.id = 'cortex-avisos'; caixa.className = 'cortex-avisos'; caixa.setAttribute('aria-live', 'polite'); document.body.appendChild(caixa); }
+    var novos = (d.avisos || []).filter(function (x) { return vistos.indexOf(x.id) < 0; }).slice(0, 4);
+    caixa.innerHTML = novos.map(function (x) {
+      return '<div class="cortex-aviso cortex-' + esc(x.tipo) + '"><span class="cortex-aviso-icone" aria-hidden="true">' + (ICONE_CORTEX[x.tipo] || '•') + '</span>' +
+        '<a href="/cortex/" class="cortex-aviso-texto"><b>Cortex</b> · ' + esc(new Date(x.quando).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })) + '<br>' + esc(x.texto) + '</a>' +
+        '<button type="button" class="cortex-aviso-x" data-cortex-visto="' + x.id + '" aria-label="Dispensar aviso">✕</button></div>';
+    }).join('');
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-cortex-visto]');
+    if (!b) return;
+    var l = cortexVistos(); l.push(Number(b.dataset.cortexVisto));
+    try { localStorage.setItem('jean.cortexVistos', JSON.stringify(l.slice(-60))); } catch (e) { /* nada */ }
+    b.closest('.cortex-aviso').remove();
+  });
+  if (!embutido) {
+    setTimeout(buscarAvisosCortex, 8000);
+    setInterval(buscarAvisosCortex, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) buscarAvisosCortex(); });
   }
 
   // 21/12 (dono, ideia C): parar a Jean no meio da fala. Enquanto ela fala aparece o botão

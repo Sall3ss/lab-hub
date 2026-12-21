@@ -70,7 +70,7 @@ export function rotaLiberadaParaVisitante(rota, id, sub, metodo) {
 
 // Só isto a Jean pode usar com o modo ligado. Nota e tarefa viram cartão para o dono aprovar
 // pelo Telegram (a ideia do visitante pode ser boa, mas quem decide é o dono).
-export const FERRAMENTAS_DO_VISITANTE = ['modo_visitante', 'motivo_do_nome', 'criar_nota', 'criar_tarefa'];
+export const FERRAMENTAS_DO_VISITANTE = ['modo_visitante', 'motivo_do_nome', 'criar_nota', 'criar_tarefa', 'pesquisar_na_internet']; // 21/12: pesquisa não mostra nada do dono
 
 export const INSTRUCAO_VISITANTE = `## MODO VISITANTE LIGADO (quem está falando NÃO é o dono)
 - Você está falando com outra pessoa, não com o Matheus. Seja simpática e acolhedora, mas protetora com tudo que é dele.

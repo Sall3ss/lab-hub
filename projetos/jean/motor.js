@@ -280,12 +280,17 @@ async function* simulado(historico, executar) {
     consulta += '\n\n```json\n' + JSON.stringify(f.resposta) + '\n```\n';
   }
   // 21/12: listas, timer e resumo da semana (teste local)
-  for (const [re, nome, args] of [[/manda a lista/i, 'lista_no_telegram', { lista: 'compras' }], [/resumo da semana/i, 'resumo_da_semana', {}], [/quanto falta/i, 'listar_lembretes', {}], [/apaga a lista/i, 'apagar_lista', { lista: 'compras' }]]) {
+  for (const [re, nome, args] of [[/manda a lista/i, 'lista_no_telegram', { lista: 'compras' }], [/resumo da semana/i, 'resumo_da_semana', {}], [/quanto falta/i, 'listar_lembretes', {}], [/apaga a lista/i, 'apagar_lista', { lista: 'compras' }], [/^pesquise /i, 'pesquisar_na_internet', { pergunta: ultima.slice(9, 200) }], [/organiza o caderno/i, 'caderno_ver', {}]]) {
     if (!executar || !re.test(ultima)) continue;
     usadas.push(nome);
     const f = await executar(nome, args);
     if (f.acao) yield { acao: f.acao };
     consulta += '\n\n```json\n' + JSON.stringify(f.resposta).slice(0, 1500) + '\n```\n';
+  }
+  if (executar && /organiza o caderno/i.test(ultima)) { // 21/12: mover a ideia mais nova para o Cortex (teste local)
+    const v = await executar('caderno_ver', {});
+    const ideia = v.resposta && v.resposta.ideias && v.resposta.ideias[0];
+    if (ideia) { usadas.push('mover_ideia'); const g = await executar('mover_ideia', { ideia_id: ideia.numero, projeto: 'cortex', como: 'nota' }); if (g.acao) yield { acao: g.acao }; }
   }
   if (executar && /por que .*jean/i.test(ultima)) { // 20/12: motivo do nome (teste local)
     usadas.push('motivo_do_nome');
@@ -400,6 +405,57 @@ export function semRepeticao(texto) {
 }
 
 // Base64 em pedacos (String.fromCharCode com lista grande estoura a pilha).
+// ------------------------------------------------------------------ pesquisa e foto (21/12)
+// Uma chamada separada, sem as ferramentas da Jean: o Gemini responde com a Busca Google ligada
+// (ou olhando a imagem) e a Jean usa o resultado na conversa. Assim a busca e a imagem nunca
+// se misturam com as ferramentas que mudam algo.
+async function geminiSimples(env, corpo, { leve = false } = {}) {
+  const chave = chaveDaJean(env);
+  const modelos = leve ? [env.JEAN_MODELO_TRANSCRICAO || 'gemini-3.5-flash-lite', env.JEAN_MODELO || 'gemini-3.8-flash'] : [env.JEAN_MODELO || 'gemini-3.8-flash', env.JEAN_MODELO_RESERVA || 'gemini-3.5-flash-lite'];
+  let ultimoErro = null;
+  for (const modelo of modelos) {
+    const inicio = Date.now();
+    let r;
+    try {
+      r = await fetch(`${URL_BASE}${encodeURIComponent(modelo)}:generateContent`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: JSON.stringify(corpo),
+        signal: AbortSignal.timeout(PRAZO_INICIO_MS),
+      });
+    } catch (e) { ultimoErro = new ErroMotor(`O Gemini não respondeu em ${PRAZO_INICIO_MS / 1000} s (${modelo}).`, 504); continue; }
+    if (r.ok) return { j: await r.json(), modelo };
+    ultimoErro = await erroDoGoogle(r, modelo, Math.round((Date.now() - inicio) / 1000), 1);
+    if (![404, 429, 500, 502, 503, 504, 524].includes(r.status)) break;
+  }
+  throw ultimoErro;
+}
+const textoDe = (j) => (j.candidates?.[0]?.content?.parts || []).filter((p) => p.text && !p.thought).map((p) => p.text).join('').trim();
+
+/** Pesquisa na internet (Busca Google do Gemini). Devolve { resposta, fontes: [{ titulo, url }] }. */
+export async function pesquisarNaInternet(env, pergunta) {
+  if (env.JEAN_SIMULADO === '1') return { resposta: `(simulado) Resultado da pesquisa sobre: ${pergunta}`, fontes: [{ titulo: 'exemplo.com', url: 'https://exemplo.com' }] };
+  const hoje = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Sao_Paulo' });
+  const { j } = await geminiSimples(env, {
+    contents: [{ role: 'user', parts: [{ text: `Hoje é ${hoje} (Brasil). Pesquise na internet e responda em português do Brasil, de forma direta e curta (até 6 frases), com números e datas quando houver. Se as fontes divergirem ou a informação não for confiável, diga isso. Pergunta: ${pergunta}` }] }],
+    tools: [{ google_search: {} }],
+  });
+  const meta = j.candidates?.[0]?.groundingMetadata || {};
+  const fontes = (meta.groundingChunks || []).map((c) => c.web).filter(Boolean).slice(0, 5).map((w) => ({ titulo: String(w.title || '').slice(0, 120), url: w.uri }));
+  return { resposta: textoDe(j) || 'A pesquisa não trouxe resultado.', fontes };
+}
+
+/** O Gemini olha a foto (Telegram). Devolve um texto com o que tem nela e tudo que está escrito. */
+export async function verImagem(env, bytes, mime, legenda = '') {
+  if (env.JEAN_SIMULADO === '1') return 'Foto simulada: uma lista escrita à mão com arroz, feijão e café.';
+  const { j } = await geminiSimples(env, {
+    contents: [{ role: 'user', parts: [
+      { inlineData: { mimeType: mime, data: paraBase64(bytes) } },
+      { text: 'Descreva esta foto em português do Brasil para uma assistente que vai responder ao dono. Transcreva TODO texto legível (listas, valores, nomes, datas, totais de notas e contas), mantendo a ordem. Seja objetiva. Não invente o que não dá para ler.' + (legenda ? ` O dono escreveu junto da foto: "${legenda.slice(0, 500)}".` : '') },
+    ] }],
+    generationConfig: { thinkingConfig: { thinkingLevel: 'LOW' } },
+  }, { leve: false });
+  return textoDe(j).slice(0, 6000);
+}
+
 function paraBase64(bytes) {
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
