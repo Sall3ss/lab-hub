@@ -96,6 +96,7 @@
    14/11: logo do dono como ícone do jogo no navegador e, em planta, no cartão do hub.
    22/12: revisão de interface com as skills (menu do celular voltou, Mercado legível, caixa de conta com "Depois", Helper no celular, janelas com Esc e foco, reduzir movimento).
    22/12: **recomeço** (pedido do dono): jogo novo em visão lateral, time cyberpunk de até 4, ondas e chefe por distrito, HTML/JS puro sem build em `projetos/cyberidle/site/`. Contas mantidas, personagens/ranking/mercado zerados (migration 0054). Jogo antigo na tag `arquivo/cyberidle-tibia`.
+   22/12: etapa 2 - companheiros hackeados dos inimigos (aba Coleção, tipos em triângulo, evolução em 3 estágios, até 2 em campo).
    Estado e próximos passos na ficha dele.
 8. Regra do dono (26/10): nenhum projeto do hub pode rodar na VPS ou pesar nela - tudo no
    navegador ou na Cloudflare.

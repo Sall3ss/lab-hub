@@ -1,7 +1,7 @@
 // Cyberidle: cena lateral em canvas 2D. Cidade neon em 3 camadas (desenhada por código, uma vez
 // por distrito), time à esquerda, inimigos vindo da direita. Só lê o estado do motor e os
 // eventos; não decide nada do jogo. Lab Hub, Claude (Opus 5.5), 22/12/2026.
-import { CLASSES, distritoDaFase } from './dados.js';
+import { CLASSES, TIPOS, distritoDaFase } from './dados.js';
 
 const L = 640;
 const A = 320;
@@ -188,7 +188,13 @@ export class Cena {
 
   posicaoHeroi(jogo, id) {
     const i = jogo.herois.findIndex((h) => h.id === id);
-    return { x: FRENTE_TIME - i * 46, y: CHAO + (i % 2) * 7 };
+    const passo = jogo.herois.length > 4 ? 38 : 46;
+    return { x: FRENTE_TIME - i * passo, y: CHAO + (i % 2) * 7 };
+  }
+
+  /** Arte de quem luta do nosso lado: classe ou forma hackeada (sem o tom do distrito). */
+  arteLutador(h) {
+    return h.comp ? this.arte.monstros[h.forma] : this.arte.personagens[CLASSES[h.classe].arte];
   }
 
   posicaoInimigo(jogo, id) {
@@ -205,10 +211,12 @@ export class Cena {
         const v = this.vis(e.de);
         if (e.estilo === 'perto') v.avanco = 1;
         const de = this.posicaoHeroi(jogo, e.de);
-        const classe = jogo.herois.find((h) => h.id === e.de)?.classe;
+        const quem = jogo.herois.find((h) => h.id === e.de);
+        const classe = quem?.classe;
         if (e.estilo === 'longe' && e.para) {
           const para = this.posicaoInimigo(jogo, e.para);
-          this.efeitos.push({ tipo: 'tiro', x0: de.x + 14, y0: de.y - 34, x1: para.x - 8, y1: para.y - 30, t: 0, dur: 160, cor: classe === 'biohacker' ? '#39ff88' : '#ffd23c' });
+          const cor = quem?.comp ? TIPOS[quem.tipo].cor : classe === 'biohacker' ? '#39ff88' : '#ffd23c';
+          this.efeitos.push({ tipo: 'tiro', x0: de.x + 14, y0: de.y - 34, x1: para.x - 8, y1: para.y - 30, t: 0, dur: 160, cor });
         } else if (e.estilo === 'area') {
           this.efeitos.push({ tipo: 'pulsoOrigem', x: de.x, y: de.y - 36, t: 0, dur: 300 });
         }
@@ -216,7 +224,8 @@ export class Cena {
         const p = this.posicaoInimigo(jogo, e.alvo);
         this.vis(e.alvo).flash = 1;
         if (e.estilo === 'area') this.efeitos.push({ tipo: 'anel', x: p.x, y: p.y - 30, t: 0, dur: 320, cor: '#c06bff' });
-        this.numeros.push({ x: p.x + (Math.random() * 16 - 8), y: p.y - 70, texto: String(e.dano), cor: e.critico ? '#ffd23c' : '#ffffff', grande: e.critico, t: 0, dur: 750 });
+        const cor = e.critico ? '#ffd23c' : e.vantagem ? '#ff9a3c' : e.desvantagem ? '#8f97b8' : '#ffffff';
+        this.numeros.push({ x: p.x + (Math.random() * 16 - 8), y: p.y - 70, texto: e.vantagem ? `${e.dano}!` : String(e.dano), cor, grande: e.critico || e.vantagem, t: 0, dur: 750 });
       } else if (e.tipo === 'golpeInimigo') {
         const v = this.vis(e.de);
         v.avanco = -1;
@@ -234,6 +243,17 @@ export class Cena {
         v.ultimaPos = p;
         this.numeros.push({ x: p.x, y: p.y - 90, texto: `+${e.recompensa} Ⓔ`, cor: '#00e5ff', t: 0, dur: 900 });
         if (e.chefe) this.efeitos.push({ tipo: 'anel', x: p.x, y: p.y - 40, t: 0, dur: 700, cor: '#ff3cd2', grande: true });
+      } else if (e.tipo === 'hack' && e.alvo) {
+        const p = this.vis(e.alvo).ultimaPos ?? this.posicaoInimigo(jogo, e.alvo);
+        this.efeitos.push({ tipo: 'anel', x: p.x + 16, y: p.y - 34, t: 0, dur: 900, cor: '#00e5ff', grande: true });
+        this.numeros.push({ x: p.x + 16, y: p.y - 108, texto: e.novo ? 'HACKEADO!' : '+1 cópia', cor: '#00e5ff', grande: e.novo, t: 0, dur: 1400 });
+      } else if (e.tipo === 'evoluiu') {
+        const h = jogo.herois.find((x) => x.comp && x.forma === e.forma);
+        if (h) {
+          const p = this.posicaoHeroi(jogo, h.id);
+          this.vis(h.id).flash = 1;
+          this.efeitos.push({ tipo: 'anel', x: p.x + 16, y: p.y - 34, t: 0, dur: 900, cor: TIPOS[h.tipo].cor, grande: true });
+        }
       }
     }
   }
@@ -276,15 +296,19 @@ export class Cena {
       if (!v.morte) this.barra(p.x + (img.width * escala) / 2, p.y - img.height * escala - 8, e.vida / e.vidaMax, e.chefe ? '#ff3cd2' : '#ff4d6d', e.chefe ? 60 : 30);
     }
     // time
-    jogo.herois.forEach((h) => {
+    // time: de trás para a frente, para quem está na frente ficar por cima
+    for (let i = jogo.herois.length - 1; i >= 0; i -= 1) {
+      const h = jogo.herois[i];
       const v = this.vis(h.id);
       const p = this.posicaoHeroi(jogo, h.id);
-      const img = this.arte.personagens[CLASSES[h.classe].arte];
+      const img = this.arteLutador(h);
+      // companheiro: menor que o inimigo original, cresce a cada estágio, com brilho da cor do tipo
+      const escala = h.comp ? 0.72 + (h.estagio - 1) * 0.12 : 1;
       ctx.globalAlpha = h.caido ? 0.3 : 1;
-      this.desenharAtor(img, p.x, p.y, 1, false, v, h.id, reduzido || h.caido, jogo.etapa === 'andando' && !h.caido);
+      this.desenharAtor(img, p.x, p.y, escala, false, v, h.id, reduzido || h.caido, jogo.etapa === 'andando' && !h.caido, h.comp && h.estagio > 1 ? TIPOS[h.tipo].cor : null);
       ctx.globalAlpha = 1;
-      if (!h.caido) this.barra(p.x + img.width / 2, p.y - img.height - 8, h.vida / h.vidaMax, '#39ff88', 30);
-    });
+      if (!h.caido) this.barra(p.x + (img.width * escala) / 2, p.y - img.height * escala - 8, h.vida / h.vidaMax, h.comp ? TIPOS[h.tipo].cor : '#39ff88', h.comp ? 24 : 30);
+    }
 
     // efeitos
     this.efeitos = this.efeitos.filter((f) => {
@@ -347,7 +371,7 @@ export class Cena {
     }
   }
 
-  desenharAtor(img, x, y, escala, espelhar, v, id, parado, andando = false) {
+  desenharAtor(img, x, y, escala, espelhar, v, id, parado, andando = false, brilho = null) {
     const ctx = this.ctx;
     const w = img.width * escala;
     const h = img.height * escala;
@@ -369,7 +393,9 @@ export class Cena {
     ctx.beginPath();
     ctx.ellipse(w / 2, h - respira - queda + 1, w * 0.36, 3, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (brilho) { ctx.shadowColor = brilho; ctx.shadowBlur = 8; }
     ctx.drawImage(img, 0, 0, w, h);
+    ctx.shadowBlur = 0;
     if (v.flash > 0) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = v.flash * 0.55;

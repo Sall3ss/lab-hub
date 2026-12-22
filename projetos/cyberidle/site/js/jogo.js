@@ -1,9 +1,11 @@
 // Cyberidle: motor do jogo (sem tela). Luta automática em passos de 100 ms, ondas, chefe com
 // tempo, recompensas, níveis, recrutas e ganho com a aba fechada. A cena e a interface só
 // leem o estado e os eventos daqui. Lab Hub, Claude (Opus 5.5), 22/12/2026.
+// Etapa 2 (22/12/2026): companheiros hackeados dos inimigos, tipos e evolução.
 import {
   CLASSES, ORDEM_CLASSES, TIME_MAX, CUSTO_RECRUTA, ONDAS_POR_FASE, TEMPO_CHEFE, OFFLINE_MAX, OFFLINE_FATOR,
   atributos, compraNiveis, inimigo, chefe, distritoDaFase, ehChefe,
+  FORMAS, HACK_CHANCE, HACK_NETRUNNER, CAMPO_MAX, FASE_2O_CAMPO, COPIAS_EVOLUIR, atributosCompanheiro, fatorTipo,
 } from './dados.js';
 
 export const PASSO = 100;
@@ -17,7 +19,19 @@ export function novoSalvo(classeInicial) {
     edinho: 0, edinhoTotal: 0, fase: 1, faseMax: 1, autoAvancar: true,
     time: [{ classe: classeInicial, nivel: 1 }],
     renda: 0, abates: 0, chefes: 0,
+    colecao: {}, campo: [], ritmo: 0, hacks: 0,
   };
+}
+
+/** Completa salvos antigos (antes da etapa 2) com os campos novos. */
+export function normalizarSalvo(s) {
+  if (!s.colecao || typeof s.colecao !== 'object') s.colecao = {};
+  for (const forma of Object.keys(s.colecao)) if (!FORMAS[forma]) delete s.colecao[forma];
+  if (!Array.isArray(s.campo)) s.campo = [];
+  s.campo = s.campo.filter((f, i, l) => s.colecao[f] && l.indexOf(f) === i).slice(0, CAMPO_MAX);
+  s.ritmo ||= 0;
+  s.hacks ||= 0;
+  return s;
 }
 
 export function salvoValido(s) {
@@ -28,8 +42,9 @@ const varia = () => 0.9 + Math.random() * 0.2;
 
 export class Jogo {
   constructor(salvo) {
-    this.s = salvo;
+    this.s = normalizarSalvo(salvo);
     this.eventos = [];
+    this.janelaAbates = 0;
     this.relogio = 0;
     this.janelaGanho = 0;
     this.janelaTempo = 0;
@@ -52,9 +67,21 @@ export class Jogo {
     return { id: this.proximoId++, classe: membro.classe, vida: a.vida, vidaMax: a.vida, ataque: a.ataque, intervalo: a.intervalo, recarga: a.intervalo * Math.random(), caido: false };
   }
 
-  iniciarFase() {
+  montarCompanheiro(forma) {
+    const c = this.s.colecao[forma];
+    const f = FORMAS[forma];
+    const a = atributosCompanheiro(forma, c.estagio, c.nivel);
+    return { id: this.proximoId++, comp: true, forma, tipo: f.tipo, alcance: f.alcance, estagio: c.estagio, vida: a.vida, vidaMax: a.vida, ataque: a.ataque, intervalo: a.intervalo, recarga: a.intervalo * Math.random(), caido: false };
+  }
+
+  /** Lutadores: o time (tanques na frente) e, atrás, os companheiros em campo. */
+  montarLutadores() {
     this.ordenarTime();
-    this.herois = this.s.time.map((m) => this.montarHeroi(m));
+    return [...this.s.time.map((m) => this.montarHeroi(m)), ...this.s.campo.map((f) => this.montarCompanheiro(f))];
+  }
+
+  iniciarFase() {
+    this.herois = this.montarLutadores();
     this.inimigos = [];
     this.onda = 0;
     this.chefeRestante = 0;
@@ -136,11 +163,100 @@ export class Jogo {
       this.s.edinhoTotal += e.recompensa;
       this.janelaGanho += e.recompensa;
       this.s.abates += 1;
+      this.janelaAbates += 1;
       this.emitir({ tipo: 'abate', alvo: e.id, recompensa: e.recompensa, chefe: e.chefe });
+      this.tentarHack(e);
     }
   }
 
+  // ---- companheiros ----------------------------------------------------------------
+
+  chanceHack() {
+    return HACK_CHANCE * (this.s.time.some((m) => m.classe === 'netrunner') ? HACK_NETRUNNER : 1);
+  }
+
+  tentarHack(e) {
+    // Chefe: cópia garantida na primeira vitória daquela fase; repetindo, chance x5.
+    const garantido = e.chefe && this.s.fase >= this.s.faseMax;
+    const chance = e.chefe ? this.chanceHack() * 5 : this.chanceHack();
+    if (garantido || Math.random() < chance) this.hackear(e.forma, e.id);
+  }
+
+  /** Ganha a forma (primeira vez) ou uma cópia dela (para evoluir). */
+  hackear(forma, alvo = null) {
+    const col = this.s.colecao;
+    const novo = !col[forma];
+    if (novo) {
+      col[forma] = { estagio: 1, nivel: 1, copias: 0 };
+      if (this.s.campo.length < this.vagasCampo()) this.porEmCampo(forma);
+    } else {
+      col[forma].copias += 1;
+    }
+    this.s.hacks += 1;
+    this.emitir({ tipo: 'hack', forma, novo, alvo });
+  }
+
+  vagasCampo() {
+    return this.s.faseMax >= FASE_2O_CAMPO ? CAMPO_MAX : 1;
+  }
+
+  porEmCampo(forma) {
+    if (!this.s.colecao[forma] || this.s.campo.includes(forma) || this.s.campo.length >= this.vagasCampo()) return false;
+    this.s.campo.push(forma);
+    if (this.herois) this.herois.push(this.montarCompanheiro(forma));
+    return true;
+  }
+
+  tirarDeCampo(forma) {
+    if (!this.s.campo.includes(forma)) return false;
+    this.s.campo = this.s.campo.filter((f) => f !== forma);
+    this.herois = this.herois.filter((h) => !(h.comp && h.forma === forma));
+    if (this.etapa === 'luta' && this.herois.every((h) => h.caido)) this.derrota('time');
+    return true;
+  }
+
+  /** Atualiza o lutador em campo depois de subir nível ou evoluir. */
+  reforcarCompanheiro(forma) {
+    const h = this.herois.find((x) => x.comp && x.forma === forma);
+    if (!h) return;
+    const c = this.s.colecao[forma];
+    const a = atributosCompanheiro(forma, c.estagio, c.nivel);
+    const fracao = h.vidaMax ? h.vida / h.vidaMax : 1;
+    h.estagio = c.estagio;
+    h.vidaMax = a.vida;
+    h.ataque = a.ataque;
+    if (!h.caido) h.vida = Math.max(1, Math.round(a.vida * fracao));
+  }
+
+  subirCompanheiro(forma, vezes) {
+    const c = this.s.colecao[forma];
+    if (!c) return false;
+    const { niveis, custo } = compraNiveis(c.nivel, vezes, this.s.edinho);
+    if (!niveis || custo > this.s.edinho) return false;
+    this.s.edinho -= custo;
+    c.nivel += niveis;
+    this.reforcarCompanheiro(forma);
+    return true;
+  }
+
+  copiasParaEvoluir(forma) {
+    const c = this.s.colecao[forma];
+    return c && c.estagio <= COPIAS_EVOLUIR.length ? COPIAS_EVOLUIR[c.estagio - 1] : null;
+  }
+
+  evoluir(forma) {
+    const c = this.s.colecao[forma];
+    const precisa = this.copiasParaEvoluir(forma);
+    if (!c || precisa === null || c.copias < precisa) return false;
+    c.copias -= precisa;
+    c.estagio += 1;
+    this.reforcarCompanheiro(forma);
+    this.emitir({ tipo: 'evoluiu', forma, estagio: c.estagio });
+    return true;
+  }
+
   heroiAge(h) {
+    if (h.comp) { this.companheiroAge(h); return; }
     const c = CLASSES[h.classe];
     if (c.cura) {
       const ferido = this.herois.filter((x) => !x.caido && x.vida / x.vidaMax < 0.7).sort((a, b) => a.vida / a.vidaMax - b.vida / b.vidaMax)[0];
@@ -165,11 +281,20 @@ export class Jogo {
     this.ferir(alvo, h.ataque * varia() * (critico ? 2 : 1), h, { estilo: c.tipo, critico });
   }
 
+  companheiroAge(h) {
+    const alvo = this.alvoInimigo();
+    if (!alvo) return;
+    const fator = fatorTipo(h.tipo, alvo.tipo);
+    this.emitir({ tipo: 'golpe', de: h.id, para: alvo.id, estilo: h.alcance, comp: true });
+    this.ferir(alvo, h.ataque * varia() * fator, h, { estilo: h.alcance, vantagem: fator > 1, desvantagem: fator < 1 });
+  }
+
   inimigoAge(e) {
     const vivos = this.herois.filter((h) => !h.caido);
     if (!vivos.length) return;
-    const alvo = vivos.find((h) => CLASSES[h.classe].provoca) ?? vivos[0];
-    const dano = Math.max(1, Math.round(e.ataque * varia()));
+    const alvo = vivos.find((h) => !h.comp && CLASSES[h.classe].provoca) ?? vivos[0];
+    const fator = alvo.comp ? fatorTipo(e.tipo, alvo.tipo) : 1;
+    const dano = Math.max(1, Math.round(e.ataque * varia() * fator));
     alvo.vida -= dano;
     this.emitir({ tipo: 'golpeInimigo', de: e.id, alvo: alvo.id, dano });
     if (alvo.vida <= 0) {
@@ -202,6 +327,9 @@ export class Jogo {
     if (this.janelaTempo < 20_000) return;
     const atual = this.janelaGanho / (this.janelaTempo / 1000);
     this.s.renda = this.s.renda ? this.s.renda * 0.6 + atual * 0.4 : atual;
+    const ritmo = this.janelaAbates / (this.janelaTempo / 1000);
+    this.s.ritmo = this.s.ritmo ? this.s.ritmo * 0.6 + ritmo * 0.4 : ritmo;
+    this.janelaAbates = 0;
     this.janelaGanho = 0;
     this.janelaTempo = 0;
   }
@@ -210,7 +338,18 @@ export class Jogo {
     const tempo = Math.min(ms, OFFLINE_MAX);
     const ganho = Math.floor((this.s.renda || 0) * (tempo / 1000) * OFFLINE_FATOR);
     if (ganho > 0) { this.s.edinho += ganho; this.s.edinhoTotal += ganho; }
-    return { tempo, ganho, limitado: ms > OFFLINE_MAX };
+    // Hacks com a aba fechada: o esperado pelo ritmo de abates, nas formas do distrito atual.
+    const esperado = (this.s.ritmo || 0) * (tempo / 1000) * this.chanceHack() * OFFLINE_FATOR;
+    let quantos = Math.floor(esperado) + (Math.random() < esperado % 1 ? 1 : 0);
+    quantos = Math.min(quantos, 30);
+    const formas = distritoDaFase(this.s.fase).formas;
+    const hacks = [];
+    for (let i = 0; i < quantos; i += 1) {
+      const forma = formas[Math.floor(Math.random() * formas.length)];
+      this.hackear(forma);
+      hacks.push(forma);
+    }
+    return { tempo, ganho, hacks, limitado: ms > OFFLINE_MAX };
   }
 
   // ---- ações do jogador -------------------------------------------------------------
@@ -246,7 +385,8 @@ export class Jogo {
     this.s.time.push(membro);
     this.ordenarTime();
     this.herois.push(this.montarHeroi(membro));
-    this.herois.sort((a, b) => ORDEM_CLASSES.indexOf(a.classe) - ORDEM_CLASSES.indexOf(b.classe));
+    const ordem = (x) => (x.comp ? 100 : ORDEM_CLASSES.indexOf(x.classe));
+    this.herois.sort((a, b) => ordem(a) - ordem(b));
     this.emitir({ tipo: 'recruta', classe });
     return true;
   }

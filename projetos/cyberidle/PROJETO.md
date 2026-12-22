@@ -67,6 +67,18 @@ reescreve `site/` com o jogo velho.
 
 ## Estado
 
+**22/12/2026 - etapa 2: companheiros hackeados (pedido do dono).** Cada inimigo comum derrotado
+tem 1% de chance de ser hackeado (1,5% com Netrunner no time); o chefe entrega uma cópia garantida
+na primeira vitória da fase (repetindo, chance x5). A primeira vez libera o companheiro na aba
+**Coleção** (9 formas, as que faltam aparecem em silhueta com o tipo e os distritos onde surgem);
+as repetidas viram cópias para **evoluir** (5 cópias para o estágio 2, 20 para o 3, cada estágio com
+nome próprio, ex.: Drone-inseto, Enxame-vespa, Rainha-colmeia). Até 2 em campo (a 2ª vaga abre na
+fase 3-1), lutando atrás do time, com nível comprado com Edinho. **Tipos**: Digital vence
+Mecânico, Mecânico vence Biológico, Biológico vence Digital (1,5x de dano e 0,7x recebido; número
+laranja com "!" na tela). Com a aba fechada também hackeia (pelo ritmo de abates, até 30 por
+volta). Salvos da etapa 1 continuam valendo (campos novos completados ao abrir). Conferido local
+no PC e no celular, 320 a 1920 px, teclado e reduzir movimento, sem erro.
+
 **22/12/2026 - recomeço: Cyberidle novo, etapa 1 (pedido do dono).** Jogo refeito do zero em
 visão lateral (decisão abaixo, em Decisões). No ar no mesmo endereço; contas mantidas,
 personagens, ranking, mercado e entregas zerados (migration 0054). Etapa 1 pronta: escolha da
@@ -75,7 +87,7 @@ próprio, subir nível (x1/x10/Máx, com "faltam X Edinho"), recrutar até 4, av
 escolher a fase, ganho com a aba fechada (até 8 h), conta e salvamento na nuvem. Conferido local
 no PC (1280) e no celular (390), de 320 a 1920 px sem nada para fora, abas pelo teclado,
 janelas com Esc, "reduzir movimento" sem animação e sem erro no console.
-Próximas etapas: (2) companheiros hackeados dos inimigos, com tipos e evolução; (3) chips com
+Próximas etapas: (2) companheiros hackeados, feita no mesmo dia (acima); (3) chips com
 raridade e forja, baús; (4) ranking novo na nuvem; depois masmorras e PvP assíncrono. Pendente
 de decisão do dono: apagar o código antigo `projetos/cyberidle/jogo/` e as rotas de
 ranking/mercado antigas da nuvem (regra de remoção).

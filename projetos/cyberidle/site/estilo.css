@@ -262,9 +262,39 @@ button:disabled { cursor: not-allowed; }
   .retrato { width: 44px; }
 }
 
-/* barra de vida pequena no cartão do membro e membro caído */
-.vida-mini { height: 4px; margin-top: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 2px; overflow: hidden; }
-.vida-mini i { display: block; height: 100%; background: var(--verde); transform-origin: left; transition: transform 0.2s linear; }
+/* membro caído */
 .membro.caido .retrato img { filter: grayscale(1) brightness(0.6); }
-.membro.caido .vida-mini i { background: var(--perigo); }
-@media (prefers-reduced-motion: reduce) { .vida-mini i { transition: none; } }
+
+/* ---------- coleção (etapa 2: companheiros hackeados) ---------- */
+.abas { grid-template-columns: repeat(4, 1fr); }
+.abas button { padding: 0 4px; }
+.selo { color: var(--ciano); font-size: 0.7rem; font-weight: 700; text-transform: uppercase; vertical-align: super; }
+.tipos { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 10px; font-size: 0.8rem; color: var(--suave); }
+.tipo { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; border: 1px solid currentColor; }
+.tipo.mecanico { color: #ffb03c; }
+.tipo.biologico { color: var(--verde); }
+.tipo.digital { color: #7ab8ff; }
+.lista-colecao { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.comp {
+  display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; align-items: start;
+  padding: 10px; border-radius: var(--raio); background: var(--superficie-2); border: 1px solid var(--borda);
+}
+.comp.em-campo { border-color: var(--ciano); box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.25); }
+.comp.desconhecido { opacity: 0.75; }
+.comp.desconhecido .retrato img { filter: brightness(0) drop-shadow(0 0 1px #3a4580); }
+.comp b { display: block; font-size: 0.95rem; }
+.comp .linha { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.8rem; color: var(--suave); }
+.comp .estrelas { color: var(--amarelo); letter-spacing: 1px; }
+.copias { margin-top: 6px; font-size: 0.78rem; color: var(--suave); }
+.copias .medidor-mini { height: 4px; border-radius: 2px; background: #05060d; margin-top: 3px; overflow: hidden; }
+.copias .medidor-mini i { display: block; height: 100%; background: var(--ciano); transform-origin: left; }
+.comp .acoes { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.comp .acoes .btn { min-width: 0; }
+.comp .acoes .evoluir { grid-column: 1 / -1; }
+.btn.evoluir:not(:disabled) { border-color: var(--amarelo); color: #fff4c8; background: linear-gradient(180deg, rgba(255, 210, 60, 0.22), rgba(255, 210, 60, 0.06)); }
+.btn.campo[aria-pressed="true"] { border-color: var(--ciano); color: var(--ciano); }
+.btn.subir-comp:not(:disabled) { background: linear-gradient(180deg, rgba(0, 229, 255, 0.22), rgba(0, 229, 255, 0.08)); border-color: var(--ciano); color: #eaffff; }
+.btn.subir-comp:not(:disabled) small { color: var(--ciano); }
+@media (max-width: 380px) {
+  .abas button { font-size: 0.85rem; }
+}

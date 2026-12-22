@@ -67,6 +67,7 @@
       <div class="abas" role="tablist" aria-label="Painel">
         <button role="tab" type="button" id="aba-time" aria-controls="p-time" aria-selected="true">Time</button>
         <button role="tab" type="button" id="aba-recrutar" aria-controls="p-recrutar" aria-selected="false" tabindex="-1">Recrutar</button>
+        <button role="tab" type="button" id="aba-colecao" aria-controls="p-colecao" aria-selected="false" tabindex="-1">Coleção<span class="selo" id="selo-colecao" hidden> novo</span></button>
         <button role="tab" type="button" id="aba-conta" aria-controls="p-conta" aria-selected="false" tabindex="-1">Conta</button>
       </div>
 
@@ -83,6 +84,21 @@
       <div role="tabpanel" id="p-recrutar" aria-labelledby="aba-recrutar" class="aba-corpo" hidden>
         <p class="lede" id="recruta-resumo"></p>
         <ul class="lista-recruta" id="lista-recruta"></ul>
+      </div>
+
+      <div role="tabpanel" id="p-colecao" aria-labelledby="aba-colecao" class="aba-corpo" hidden>
+        <p class="lede" id="colecao-resumo"></p>
+        <p class="tipos" aria-label="Vantagem de tipo: Digital vence Mecânico, Mecânico vence Biológico, Biológico vence Digital">
+          <span class="tipo digital">Digital</span> vence <span class="tipo mecanico">Mecânico</span> vence <span class="tipo biologico">Biológico</span> vence <span class="tipo digital">Digital</span>
+        </p>
+        <p class="lede" id="colecao-distrito"></p>
+        <div class="compra" role="group" aria-label="Quantos níveis subir por toque">
+          <span>Subir</span>
+          <button type="button" data-vezes="1" aria-pressed="true">1</button>
+          <button type="button" data-vezes="10" aria-pressed="false">10</button>
+          <button type="button" data-vezes="max" aria-pressed="false">Máx</button>
+        </div>
+        <ul class="lista-colecao" id="lista-colecao"></ul>
       </div>
 
       <div role="tabpanel" id="p-conta" aria-labelledby="aba-conta" class="aba-corpo" hidden>
@@ -120,7 +136,7 @@
 
   <dialog id="dlg-inicio" class="janela" aria-labelledby="inicio-titulo">
     <h2 id="inicio-titulo">Bem-vindo ao Cyberidle</h2>
-    <p>Seu time luta sozinho pelas ruas da megacidade, mesmo com a aba fechada. Junte Edinho, suba o nível do time, recrute reforços e vença o chefe de cada distrito.</p>
+    <p>Seu time luta sozinho pelas ruas da megacidade, mesmo com a aba fechada. Junte Edinho, suba o nível do time, recrute reforços, hackeie inimigos para lutarem do seu lado e vença o chefe de cada distrito.</p>
     <p class="destaque">Escolha quem começa:</p>
     <ul class="escolha" id="escolha-classe"></ul>
   </dialog>

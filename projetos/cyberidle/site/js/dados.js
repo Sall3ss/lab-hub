@@ -20,7 +20,7 @@ export const CLASSES = {
   },
   netrunner: {
     nome: 'Netrunner', papel: 'Hacker', arte: 'netrunner',
-    descricao: 'Pulso de dados que acerta todos os inimigos de uma vez.',
+    descricao: 'Pulso de dados que acerta todos os inimigos de uma vez. No time, hackeia inimigos com mais facilidade.',
     vida: 65, ataque: 6, intervalo: 1500, tipo: 'area', fatorArea: 0.6,
   },
   biohacker: {
@@ -35,18 +35,64 @@ export const TIME_MAX = 4;
 /** Custo para recrutar o 2º, 3º e 4º membro do time. */
 export const CUSTO_RECRUTA = [0, 100, 1_000, 8_000];
 
-/** As 9 formas de inimigo (arte do dono em assets/monstros/). */
-export const FORMAS = {
-  inseto: { nome: 'Drone-inseto', vida: 0.8, ataque: 0.9, intervalo: 1100 },
-  bolha: { nome: 'Bolha tóxica', vida: 1.2, ataque: 0.8, intervalo: 1500 },
-  ciborgue: { nome: 'Ciborgue de gangue', vida: 1.0, ataque: 1.0, intervalo: 1300 },
-  holograma: { nome: 'Holograma hostil', vida: 0.7, ataque: 1.2, intervalo: 1200 },
-  esqueleto: { nome: 'Esqueleto cromado', vida: 0.9, ataque: 1.1, intervalo: 1250 },
-  fera: { nome: 'Mecha-fera', vida: 1.3, ataque: 1.1, intervalo: 1400 },
-  daemon: { nome: 'Daemon', vida: 1.1, ataque: 1.3, intervalo: 1350 },
-  mech: { nome: 'Mech de segurança', vida: 1.6, ataque: 1.0, intervalo: 1600 },
-  tita: { nome: 'Titã', vida: 2.0, ataque: 1.3, intervalo: 1700 },
+/**
+ * Tipos (etapa 2, 22/12/2026): triângulo de vantagem. Quem vence causa 1,5x e recebe 0,7x.
+ * Digital vence Mecânico (invade o sistema), Mecânico vence Biológico (blindagem), Biológico vence
+ * Digital (vírus orgânico que o código não prevê).
+ */
+export const TIPOS = {
+  mecanico: { nome: 'Mecânico', cor: '#ffb03c', vence: 'biologico' },
+  biologico: { nome: 'Biológico', cor: '#39ff88', vence: 'digital' },
+  digital: { nome: 'Digital', cor: '#7ab8ff', vence: 'mecanico' },
 };
+export const ORDEM_TIPOS = ['mecanico', 'biologico', 'digital'];
+export function fatorTipo(atacante, defensor) {
+  if (!atacante || !defensor) return 1;
+  if (TIPOS[atacante].vence === defensor) return 1.5;
+  if (TIPOS[defensor].vence === atacante) return 0.7;
+  return 1;
+}
+
+/**
+ * As 9 formas de inimigo (arte do dono em assets/monstros/). Cada uma pode ser hackeada e virar
+ * companheiro, com 3 estágios de evolução (nomes em `estagios`).
+ */
+export const FORMAS = {
+  inseto: { nome: 'Drone-inseto', tipo: 'mecanico', alcance: 'longe', vida: 0.8, ataque: 0.9, intervalo: 1100, estagios: ['Drone-inseto', 'Enxame-vespa', 'Rainha-colmeia'] },
+  bolha: { nome: 'Bolha tóxica', tipo: 'biologico', alcance: 'longe', vida: 1.2, ataque: 0.8, intervalo: 1500, estagios: ['Bolha tóxica', 'Lodo ácido', 'Maré tóxica'] },
+  ciborgue: { nome: 'Ciborgue de gangue', tipo: 'biologico', alcance: 'perto', vida: 1.0, ataque: 1.0, intervalo: 1300, estagios: ['Ciborgue de gangue', 'Ciborgue tenente', 'Chefão de carne e aço'] },
+  holograma: { nome: 'Holograma hostil', tipo: 'digital', alcance: 'longe', vida: 0.7, ataque: 1.2, intervalo: 1200, estagios: ['Holograma hostil', 'Espectro de luz', 'Prisma fantasma'] },
+  esqueleto: { nome: 'Esqueleto cromado', tipo: 'digital', alcance: 'perto', vida: 0.9, ataque: 1.1, intervalo: 1250, estagios: ['Esqueleto cromado', 'Ceifador de IA', 'Lich de dados'] },
+  fera: { nome: 'Mecha-fera', tipo: 'biologico', alcance: 'perto', vida: 1.3, ataque: 1.1, intervalo: 1400, estagios: ['Mecha-fera', 'Fera alfa', 'Fera primordial'] },
+  daemon: { nome: 'Daemon', tipo: 'digital', alcance: 'longe', vida: 1.1, ataque: 1.3, intervalo: 1350, estagios: ['Daemon', 'Daemon raiz', 'Arquidaemon'] },
+  mech: { nome: 'Mech de segurança', tipo: 'mecanico', alcance: 'perto', vida: 1.6, ataque: 1.0, intervalo: 1600, estagios: ['Mech de segurança', 'Mech de assalto', 'Fortaleza móvel'] },
+  tita: { nome: 'Titã', tipo: 'mecanico', alcance: 'perto', vida: 2.0, ataque: 1.3, intervalo: 1700, estagios: ['Titã', 'Titã blindado', 'Colosso'] },
+};
+export const ORDEM_FORMAS = ['inseto', 'bolha', 'ciborgue', 'holograma', 'esqueleto', 'fera', 'daemon', 'mech', 'tita'];
+
+/** Companheiros: chance de hackear por inimigo comum derrotado; o chefe sempre entrega uma cópia. */
+export const HACK_CHANCE = 0.01;
+export const HACK_NETRUNNER = 1.5;        // Netrunner no time: chance x1,5
+export const CAMPO_MAX = 2;               // companheiros lutando ao mesmo tempo
+export const FASE_2O_CAMPO = 21;          // 2ª vaga abre ao chegar no distrito 3
+export const COPIAS_EVOLUIR = [5, 20];    // cópias para ir ao estágio 2 e ao 3
+export const PODER_ESTAGIO = [1, 2.2, 5]; // multiplicador de vida e ataque por estágio
+
+/** Atributos de um companheiro (forma, estágio 1-3, nível). */
+export function atributosCompanheiro(forma, estagio, nivel) {
+  const f = FORMAS[forma];
+  const p = PODER_ESTAGIO[estagio - 1];
+  return {
+    vida: Math.round(60 * f.vida * p * 1.1 ** (nivel - 1)),
+    ataque: 5 * f.ataque * p * 1.11 ** (nivel - 1),
+    intervalo: f.intervalo,
+  };
+}
+
+/** Em quais distritos a forma aparece (para a coleção dizer onde procurar). */
+export function ondeAparece(forma) {
+  return DISTRITOS.map((d, i) => (d.formas.includes(forma) || d.chefe === forma ? i + 1 : 0)).filter(Boolean);
+}
 
 /** Distritos: 10 fases cada, a 10ª é o chefe. Depois do 5º, repetem mais fortes. */
 export const DISTRITOS = [
@@ -106,6 +152,7 @@ export function inimigo(fase, forma) {
   return {
     forma,
     nome: f.nome,
+    tipo: f.tipo,
     vida: Math.round(18 * 1.165 ** (fase - 1) * f.vida),
     ataque: 3 * 1.14 ** (fase - 1) * f.ataque,
     intervalo: f.intervalo,

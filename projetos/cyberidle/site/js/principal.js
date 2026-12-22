@@ -3,6 +3,7 @@
 import {
   CLASSES, ORDEM_CLASSES, TIME_MAX, atributos, compraNiveis, custoNivel, distritoDaFase, rotuloFase, ehChefe,
   numero, duracao, TEMPO_CHEFE,
+  FORMAS, ORDEM_FORMAS, TIPOS, COPIAS_EVOLUIR, FASE_2O_CAMPO, atributosCompanheiro, ondeAparece,
 } from './dados.js';
 import { Jogo, PASSO, novoSalvo, salvoValido } from './jogo.js';
 import { Cena, carregarArte } from './cena.js';
@@ -54,6 +55,7 @@ let ultimoEnvio = 0;
 let estadoSinc = '';
 let estruturaTime = '';
 let estruturaRecruta = '';
+let estruturaColecao = '';
 
 function salvarLocal() {
   if (!jogo) return;
@@ -109,6 +111,7 @@ function trocarSalvo(s) {
   jogo = new Jogo(s);
   estruturaTime = '';
   estruturaRecruta = '';
+  estruturaColecao = '';
   salvarLocal();
   pintarTudo();
 }
@@ -137,9 +140,15 @@ function escolherClasse() {
   });
 }
 
-function mostrarAusencia({ tempo, ganho, limitado }) {
-  if (!ganho) return;
-  $('ausencia-texto').textContent = `Seu time lutou por ${duracao(tempo)}${limitado ? ' (o máximo guardado é 8 h)' : ''} e juntou ${numero(ganho)} Edinho.`;
+function mostrarAusencia({ tempo, ganho, hacks = [], limitado }) {
+  if (!ganho && !hacks.length) return;
+  let texto = `Seu time lutou por ${duracao(tempo)}${limitado ? ' (o máximo guardado é 8 h)' : ''} e juntou ${numero(ganho)} Edinho.`;
+  if (hacks.length) {
+    const nomes = [...new Set(hacks)].map((f) => FORMAS[f].nome).join(', ');
+    texto += ` Também hackeou ${hacks.length} inimigo${hacks.length > 1 ? 's' : ''} (${nomes}): veja na aba Coleção.`;
+    marcarNovidade();
+  }
+  $('ausencia-texto').textContent = texto;
   const dlg = $('dlg-ausencia');
   if (!dlg.open) dlg.showModal();
 }
@@ -168,6 +177,15 @@ function receberEventos(eventos) {
         : `O time caiu. Voltando para a fase ${rotuloFase(jogo.s.fase)}: suba o nível do time e tente de novo com a seta ›.`, 'ruim');
     } else if (e.tipo === 'venceu') {
       alterado = true;
+    } else if (e.tipo === 'hack') {
+      alterado = true;
+      if (e.novo) {
+        const emCampo = jogo.s.campo.includes(e.forma);
+        avisar(`Você hackeou um ${FORMAS[e.forma].nome}! ${emCampo ? 'Ele já luta do seu lado.' : 'Ponha em campo na aba Coleção.'}`, 'bom');
+        marcarNovidade();
+      } else if (podeEvoluir(e.forma)) {
+        marcarNovidade();
+      }
     }
   }
 }
@@ -275,6 +293,89 @@ function pintarRecruta() {
   });
 }
 
+// ---------- coleção (companheiros hackeados) ----------
+const nomeComp = (forma, estagio) => FORMAS[forma].estagios[estagio - 1];
+const listaNatural = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}` : String(l[0] ?? ''));
+function podeEvoluir(forma) {
+  const c = jogo.s.colecao[forma];
+  return Boolean(c && c.estagio <= COPIAS_EVOLUIR.length && c.copias >= COPIAS_EVOLUIR[c.estagio - 1]);
+}
+function marcarNovidade() {
+  if ($('aba-colecao').getAttribute('aria-selected') !== 'true') $('selo-colecao').hidden = false;
+}
+
+function pintarColecao() {
+  const s = jogo.s;
+  const conhecidos = ORDEM_FORMAS.filter((f) => s.colecao[f]);
+  const vagas = jogo.vagasCampo();
+  $('colecao-resumo').textContent = `Hackeados: ${conhecidos.length} de ${ORDEM_FORMAS.length} · Em campo: ${s.campo.length} de ${vagas}`
+    + `${vagas < 2 ? ` (a 2ª vaga abre na fase ${rotuloFase(FASE_2O_CAMPO)})` : ''} · Chance de hackear: ${String(Math.round(jogo.chanceHack() * 1000) / 10).replace('.', ',')}% por inimigo`;
+  const d = distritoDaFase(s.fase);
+  $('colecao-distrito').textContent = `Neste distrito: ${d.formas.map((f) => `${FORMAS[f].nome} (${TIPOS[FORMAS[f].tipo].nome})`).join(', ')}; chefe: ${FORMAS[d.chefe].nome} (${TIPOS[FORMAS[d.chefe].tipo].nome}).`;
+
+  const lista = $('lista-colecao');
+  const chave = ORDEM_FORMAS.map((f) => (s.colecao[f] ? `${f}${s.colecao[f].estagio}` : '-')).join(',') + '|' + s.campo.join(',') + '|' + vagas;
+  if (chave !== estruturaColecao) {
+    estruturaColecao = chave;
+    lista.replaceChildren(...ORDEM_FORMAS.map((forma) => {
+      const f = FORMAS[forma];
+      const c = s.colecao[forma];
+      const li = document.createElement('li');
+      li.dataset.forma = forma;
+      if (!c) {
+        const onde = ondeAparece(forma);
+        li.className = 'comp desconhecido';
+        li.innerHTML = `<span class="retrato"><img src="assets/monstros/${forma}.png" alt=""></span>
+          <div><b>Ainda não hackeado</b>
+          <span class="linha"><span class="tipo ${f.tipo}">${TIPOS[f.tipo].nome}</span>
+          ${onde.length > 1 ? 'Aparece nos distritos' : 'Aparece no distrito'} ${listaNatural(onde)}</span></div>`;
+        return li;
+      }
+      const emCampo = s.campo.includes(forma);
+      li.className = `comp${emCampo ? ' em-campo' : ''}`;
+      const cheio = !emCampo && s.campo.length >= vagas;
+      li.innerHTML = `<span class="retrato"><img src="assets/monstros/${forma}.png" alt=""></span>
+        <div>
+          <b>${nomeComp(forma, c.estagio)}</b>
+          <span class="linha"><span class="tipo ${f.tipo}">${TIPOS[f.tipo].nome}</span>
+            <span class="estrelas" aria-label="Estágio ${c.estagio} de 3">${'★'.repeat(c.estagio)}${'☆'.repeat(3 - c.estagio)}</span>
+            <span class="nivel"></span></span>
+          <div class="numeros-membro"><span>Vida <strong class="v"></strong></span><span>Dano/s <strong class="a"></strong></span></div>
+          <div class="copias"><span class="copias-txt"></span><div class="medidor-mini" aria-hidden="true"><i></i></div></div>
+          <div class="acoes">
+            <button type="button" class="btn campo" data-forma="${forma}" aria-pressed="${emCampo}" ${cheio ? 'disabled' : ''}>${emCampo ? 'Tirar de campo' : 'Pôr em campo'}${cheio ? '<small>vagas cheias</small>' : ''}</button>
+            <button type="button" class="btn subir-comp" data-forma="${forma}"><span class="subir-txt"></span><small class="subir-custo"></small></button>
+            ${c.estagio < 3 ? `<button type="button" class="btn evoluir" data-forma="${forma}">Evoluir<small>vira ${nomeComp(forma, c.estagio + 1)}</small></button>` : ''}
+          </div>
+        </div>`;
+      return li;
+    }));
+  }
+  lista.querySelectorAll('.comp:not(.desconhecido)').forEach((li) => {
+    const forma = li.dataset.forma;
+    const c = s.colecao[forma];
+    const a = atributosCompanheiro(forma, c.estagio, c.nivel);
+    li.querySelector('.nivel').textContent = `Nível ${c.nivel}`;
+    li.querySelector('.v').textContent = numero(a.vida);
+    li.querySelector('.a').textContent = numero(a.ataque * 1000 / a.intervalo);
+    const precisa = c.estagio <= COPIAS_EVOLUIR.length ? COPIAS_EVOLUIR[c.estagio - 1] : null;
+    li.querySelector('.copias-txt').textContent = precisa
+      ? `Cópias: ${c.copias} de ${precisa} para evoluir`
+      : `Estágio máximo · ${c.copias} cópia${c.copias === 1 ? '' : 's'} guardada${c.copias === 1 ? '' : 's'}`;
+    li.querySelector('.medidor-mini i').style.transform = `scaleX(${precisa ? Math.min(1, c.copias / precisa) : 1})`;
+    const ev = li.querySelector('.evoluir');
+    if (ev) ev.disabled = !podeEvoluir(forma);
+    const compra = compraNiveis(c.nivel, vezes, s.edinho);
+    const niveis = Math.max(1, vezes === 'max' ? compra.niveis : vezes);
+    const custo = vezes === 'max' ? (compra.niveis ? compra.custo : custoNivel(c.nivel)) : compra.custo;
+    const b = li.querySelector('.subir-comp');
+    b.disabled = vezes === 'max' ? compra.niveis === 0 : custo > s.edinho;
+    li.querySelector('.subir-txt').textContent = `Subir ${niveis} nível${niveis > 1 ? 'is' : ''}`;
+    li.querySelector('.subir-custo').textContent = b.disabled ? `faltam ${numero(custo - s.edinho)} Edinho` : `${numero(custo)} Edinho`;
+    b.setAttribute('aria-label', `Subir ${nomeComp(forma, c.estagio)} ${niveis} nível. ${li.querySelector('.subir-custo').textContent}`);
+  });
+}
+
 function pintarConta() {
   const c = nuvem.contaNuvem();
   $('conta-fora').hidden = Boolean(c);
@@ -286,7 +387,7 @@ function pintarConta() {
   }
   if (jogo) {
     const s = jogo.s;
-    const linhas = [['Fase mais longe', rotuloFase(s.faseMax)], ['Inimigos derrotados', numero(s.abates)], ['Chefes vencidos', numero(s.chefes)], ['Edinho ganho no total', numero(s.edinhoTotal)]];
+    const linhas = [['Fase mais longe', rotuloFase(s.faseMax)], ['Inimigos derrotados', numero(s.abates)], ['Chefes vencidos', numero(s.chefes)], ['Inimigos hackeados', numero(s.hacks)], ['Edinho ganho no total', numero(s.edinhoTotal)]];
     $('numeros').innerHTML = linhas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
   }
 }
@@ -295,6 +396,7 @@ function pintarTudo() {
   pintarHud();
   pintarTime();
   pintarRecruta();
+  pintarColecao();
   pintarConta();
 }
 
@@ -308,6 +410,7 @@ function ligarAbas() {
       a.tabIndex = sel ? 0 : -1;
       $(a.getAttribute('aria-controls')).hidden = !sel;
     }
+    if (aba.id === 'aba-colecao') $('selo-colecao').hidden = true;
     if (focar) aba.focus();
   };
   abas.forEach((a, i) => {
@@ -330,12 +433,36 @@ function ligarControles() {
   $('fase-ant').addEventListener('click', () => { jogo.irParaFase(jogo.s.fase - 1); alterado = true; pintarHud(); });
   $('fase-prox').addEventListener('click', () => { jogo.irParaFase(jogo.s.fase + 1); alterado = true; pintarHud(); });
   $('auto').addEventListener('change', () => { jogo.alternarAuto(); alterado = true; pintarHud(); });
-  document.querySelector('.compra').addEventListener('click', (e) => {
+  // As duas escolhas de "Subir 1/10/Máx" (Time e Coleção) andam juntas.
+  document.querySelectorAll('.compra').forEach((grupo) => grupo.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-vezes]');
     if (!b) return;
     vezes = b.dataset.vezes === 'max' ? 'max' : Number(b.dataset.vezes);
-    document.querySelectorAll('.compra button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    document.querySelectorAll('.compra button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.vezes === b.dataset.vezes)));
     pintarTime();
+    pintarColecao();
+  }));
+  $('lista-colecao').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-forma]');
+    if (!b || b.disabled) return;
+    const forma = b.dataset.forma;
+    const focoEm = b.classList.contains('campo') ? 'campo' : b.classList.contains('evoluir') ? 'evoluir' : 'subir-comp';
+    if (b.classList.contains('campo')) {
+      if (jogo.s.campo.includes(forma)) jogo.tirarDeCampo(forma);
+      else jogo.porEmCampo(forma);
+    } else if (b.classList.contains('evoluir')) {
+      const antes = nomeComp(forma, jogo.s.colecao[forma].estagio);
+      if (jogo.evoluir(forma)) avisar(`${antes} evoluiu para ${nomeComp(forma, jogo.s.colecao[forma].estagio)}!`, 'bom');
+    } else {
+      jogo.subirCompanheiro(forma, vezes);
+    }
+    alterado = true;
+    pintarColecao();
+    pintarHud();
+    // o cartão pode ter sido refeito: devolve o foco ao botão equivalente
+    const cartao = $('lista-colecao').querySelector(`li[data-forma="${forma}"]`);
+    const novo = [focoEm, 'subir-comp', 'campo'].map((c) => cartao?.querySelector(`.${c}`)).find((x) => x && !x.disabled);
+    if (novo && document.activeElement !== novo) novo.focus();
   });
   $('lista-time').addEventListener('click', (e) => {
     const b = e.target.closest('.subir');
@@ -424,7 +551,13 @@ function quadro(agora) {
   const eventos = jogo.eventos.splice(0);
   if (eventos.length) { cena.receber(jogo, eventos); receberEventos(eventos); }
   cena.desenhar(jogo, Math.min(dt, 100));
-  if (agora - ultimaPintura > 200) { ultimaPintura = agora; pintarHud(); pintarTime(); pintarRecruta(); }
+  if (agora - ultimaPintura > 200) {
+    ultimaPintura = agora;
+    pintarHud();
+    if (!$('p-time').hidden) pintarTime();
+    if (!$('p-recrutar').hidden) pintarRecruta();
+    if (!$('p-colecao').hidden) pintarColecao();
+  }
   requestAnimationFrame(quadro);
 }
 
