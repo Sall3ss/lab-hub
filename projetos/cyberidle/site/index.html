@@ -66,8 +66,8 @@
     <section class="painel" id="painel" aria-label="Painel do time">
       <div class="abas" role="tablist" aria-label="Painel">
         <button role="tab" type="button" id="aba-time" aria-controls="p-time" aria-selected="true">Time</button>
-        <button role="tab" type="button" id="aba-recrutar" aria-controls="p-recrutar" aria-selected="false" tabindex="-1">Recrutar</button>
         <button role="tab" type="button" id="aba-colecao" aria-controls="p-colecao" aria-selected="false" tabindex="-1">Coleção<span class="selo" id="selo-colecao" hidden> novo</span></button>
+        <button role="tab" type="button" id="aba-chips" aria-controls="p-chips" aria-selected="false" tabindex="-1">Chips<span class="selo" id="selo-chips" hidden> novo</span></button>
         <button role="tab" type="button" id="aba-conta" aria-controls="p-conta" aria-selected="false" tabindex="-1">Conta</button>
       </div>
 
@@ -79,11 +79,9 @@
           <button type="button" data-vezes="max" aria-pressed="false">Máx</button>
         </div>
         <ul class="lista-time" id="lista-time"></ul>
-      </div>
-
-      <div role="tabpanel" id="p-recrutar" aria-labelledby="aba-recrutar" class="aba-corpo" hidden>
+        <h2 class="secao" id="titulo-recrutar">Recrutar</h2>
         <p class="lede" id="recruta-resumo"></p>
-        <ul class="lista-recruta" id="lista-recruta"></ul>
+        <ul class="lista-recruta" id="lista-recruta" aria-labelledby="titulo-recrutar"></ul>
       </div>
 
       <div role="tabpanel" id="p-colecao" aria-labelledby="aba-colecao" class="aba-corpo" hidden>
@@ -99,6 +97,28 @@
           <button type="button" data-vezes="max" aria-pressed="false">Máx</button>
         </div>
         <ul class="lista-colecao" id="lista-colecao"></ul>
+      </div>
+
+      <div role="tabpanel" id="p-chips" aria-labelledby="aba-chips" class="aba-corpo" hidden>
+        <h2 class="secao">Baús</h2>
+        <div class="baus">
+          <button type="button" class="btn bau" id="abrir-comum"><span>Abrir baú comum</span><small id="qtd-comum"></small></button>
+          <button type="button" class="btn bau chefe" id="abrir-chefe"><span>Abrir baú de chefe</span><small id="qtd-chefe"></small></button>
+          <button type="button" class="btn" id="comprar-bau"><span>Comprar baú comum</span><small id="custo-bau"></small></button>
+        </div>
+        <p class="bau-resultado" id="bau-resultado" role="status" aria-live="polite"></p>
+        <details class="chances">
+          <summary>Chance de cada raridade</summary>
+          <p id="chances-texto"></p>
+        </details>
+
+        <h2 class="secao">Encaixes do time</h2>
+        <p class="lede">Cada membro leva 2 chips. Toque num chip encaixado para tirar.</p>
+        <ul class="encaixes" id="encaixes"></ul>
+
+        <h2 class="secao">Seus chips</h2>
+        <p class="lede">Forja: 3 chips iguais viram 1 da raridade acima.</p>
+        <ul class="lista-chips" id="lista-chips"></ul>
       </div>
 
       <div role="tabpanel" id="p-conta" aria-labelledby="aba-conta" class="aba-corpo" hidden>
@@ -136,7 +156,7 @@
 
   <dialog id="dlg-inicio" class="janela" aria-labelledby="inicio-titulo">
     <h2 id="inicio-titulo">Bem-vindo ao Cyberidle</h2>
-    <p>Seu time luta sozinho pelas ruas da megacidade, mesmo com a aba fechada. Junte Edinho, suba o nível do time, recrute reforços, hackeie inimigos para lutarem do seu lado e vença o chefe de cada distrito.</p>
+    <p>Seu time luta sozinho pelas ruas da megacidade, mesmo com a aba fechada. Junte Edinho, suba o nível do time, recrute reforços, hackeie inimigos para lutarem do seu lado e vença o chefe de cada distrito para ganhar baús de chips.</p>
     <p class="destaque">Escolha quem começa:</p>
     <ul class="escolha" id="escolha-classe"></ul>
   </dialog>
@@ -145,6 +165,13 @@
     <h2 id="ausencia-titulo">Enquanto você estava fora</h2>
     <p id="ausencia-texto"></p>
     <form method="dialog" class="acoes"><button class="btn primario">Coletar</button></form>
+  </dialog>
+
+  <dialog id="dlg-equipar" class="janela" aria-labelledby="equipar-titulo">
+    <h2 id="equipar-titulo">Encaixar chip</h2>
+    <p id="equipar-texto"></p>
+    <ul class="escolha-encaixe" id="escolha-encaixe"></ul>
+    <form method="dialog" class="acoes"><button class="btn">Cancelar</button></form>
   </dialog>
 
   <dialog id="dlg-conflito" class="janela" aria-labelledby="conflito-titulo">

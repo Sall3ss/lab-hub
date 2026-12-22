@@ -2,9 +2,11 @@
 // tempo, recompensas, níveis, recrutas e ganho com a aba fechada. A cena e a interface só
 // leem o estado e os eventos daqui. Lab Hub, Claude (Opus 5.5), 22/12/2026.
 // Etapa 2 (22/12/2026): companheiros hackeados dos inimigos, tipos e evolução.
+// Etapa 3 (22/12/2026): chips com raridade nos membros do time, baús e forja.
 import {
   CLASSES, ORDEM_CLASSES, TIME_MAX, CUSTO_RECRUTA, ONDAS_POR_FASE, TEMPO_CHEFE, OFFLINE_MAX, OFFLINE_FATOR,
   atributos, compraNiveis, inimigo, chefe, distritoDaFase, ehChefe,
+  ENCAIXES, FUNDIR, ORDEM_CHIPS, BAU_INIMIGO, BAU_CHEFE_REPETIDO, chipValido, atributosMembro, sortearRaridade, custoBau,
   FORMAS, HACK_CHANCE, HACK_NETRUNNER, CAMPO_MAX, FASE_2O_CAMPO, COPIAS_EVOLUIR, atributosCompanheiro, fatorTipo,
 } from './dados.js';
 
@@ -17,9 +19,10 @@ export function novoSalvo(classeInicial) {
   return {
     v: 2, jogo: 'cyberidle', criadoEm: agora, salvoEm: agora,
     edinho: 0, edinhoTotal: 0, fase: 1, faseMax: 1, autoAvancar: true,
-    time: [{ classe: classeInicial, nivel: 1 }],
+    time: [{ classe: classeInicial, nivel: 1, chips: [null, null] }],
     renda: 0, abates: 0, chefes: 0,
     colecao: {}, campo: [], ritmo: 0, hacks: 0,
+    chips: {}, baus: { comum: 0, chefe: 0 },
   };
 }
 
@@ -31,6 +34,16 @@ export function normalizarSalvo(s) {
   s.campo = s.campo.filter((f, i, l) => s.colecao[f] && l.indexOf(f) === i).slice(0, CAMPO_MAX);
   s.ritmo ||= 0;
   s.hacks ||= 0;
+  // etapa 3: estoque de chips {chave: quantidade}, baús e encaixes de cada membro
+  if (!s.chips || typeof s.chips !== 'object') s.chips = {};
+  for (const [chave, n] of Object.entries(s.chips)) if (!chipValido(chave) || !(n > 0)) delete s.chips[chave];
+  if (!s.baus || typeof s.baus !== 'object') s.baus = {};
+  s.baus.comum = Math.max(0, Math.floor(s.baus.comum || 0));
+  s.baus.chefe = Math.max(0, Math.floor(s.baus.chefe || 0));
+  for (const m of s.time) {
+    const lista = Array.isArray(m.chips) ? m.chips : [];
+    m.chips = Array.from({ length: ENCAIXES }, (_, i) => (chipValido(lista[i]) ? lista[i] : null));
+  }
   return s;
 }
 
@@ -63,7 +76,7 @@ export class Jogo {
   }
 
   montarHeroi(membro) {
-    const a = atributos(membro.classe, membro.nivel);
+    const a = atributosMembro(membro);
     return { id: this.proximoId++, classe: membro.classe, vida: a.vida, vidaMax: a.vida, ataque: a.ataque, intervalo: a.intervalo, recarga: a.intervalo * Math.random(), caido: false };
   }
 
@@ -166,7 +179,88 @@ export class Jogo {
       this.janelaAbates += 1;
       this.emitir({ tipo: 'abate', alvo: e.id, recompensa: e.recompensa, chefe: e.chefe });
       this.tentarHack(e);
+      this.tentarBau(e);
     }
+  }
+
+  // ---- baús e chips -------------------------------------------------------------------
+
+  tentarBau(e) {
+    if (e.chefe && this.s.fase >= this.s.faseMax) this.ganharBau('chefe');
+    else if (Math.random() < (e.chefe ? BAU_CHEFE_REPETIDO : BAU_INIMIGO)) this.ganharBau('comum');
+  }
+
+  ganharBau(tipo) {
+    this.s.baus[tipo] += 1;
+    this.emitir({ tipo: 'bau', bau: tipo });
+  }
+
+  custoBau() {
+    return custoBau(this.s.faseMax);
+  }
+
+  comprarBau() {
+    const custo = this.custoBau();
+    if (this.s.edinho < custo) return false;
+    this.s.edinho -= custo;
+    this.s.baus.comum += 1;
+    return true;
+  }
+
+  /** Abre um baú e devolve a chave do chip que saiu (ou null sem baú). */
+  abrirBau(tipo) {
+    if (!(this.s.baus[tipo] > 0)) return null;
+    this.s.baus[tipo] -= 1;
+    const chip = `${ORDEM_CHIPS[Math.floor(Math.random() * ORDEM_CHIPS.length)]}:${sortearRaridade(tipo)}`;
+    this.s.chips[chip] = (this.s.chips[chip] || 0) + 1;
+    return chip;
+  }
+
+  /** Recalcula o lutador do membro depois de nível ou chip. */
+  reforcarHeroi(membro) {
+    const h = this.herois.find((x) => !x.comp && x.classe === membro.classe);
+    if (!h) return;
+    const a = atributosMembro(membro);
+    const fracao = h.vidaMax ? h.vida / h.vidaMax : 1;
+    h.vidaMax = a.vida;
+    h.ataque = a.ataque;
+    h.intervalo = a.intervalo;
+    if (!h.caido) h.vida = Math.max(1, Math.round(a.vida * fracao));
+  }
+
+  /** Encaixa o chip no membro; o que estava no encaixe volta para o estoque. */
+  equipar(chave, classe, encaixe) {
+    const m = this.s.time.find((x) => x.classe === classe);
+    if (!m || !(this.s.chips[chave] > 0) || encaixe < 0 || encaixe >= ENCAIXES) return false;
+    const antigo = m.chips[encaixe];
+    if (antigo) this.s.chips[antigo] = (this.s.chips[antigo] || 0) + 1;
+    this.s.chips[chave] -= 1;
+    if (!this.s.chips[chave]) delete this.s.chips[chave];
+    m.chips[encaixe] = chave;
+    this.reforcarHeroi(m);
+    return true;
+  }
+
+  desequipar(classe, encaixe) {
+    const m = this.s.time.find((x) => x.classe === classe);
+    const chave = m?.chips[encaixe];
+    if (!chave) return false;
+    m.chips[encaixe] = null;
+    this.s.chips[chave] = (this.s.chips[chave] || 0) + 1;
+    this.reforcarHeroi(m);
+    return true;
+  }
+
+  /** Forja: 3 chips iguais (do estoque) viram 1 da raridade acima. Devolve a chave nova. */
+  fundir(chave) {
+    const [tipo, r] = chave.split(':');
+    const raridade = Number(r);
+    if (!(this.s.chips[chave] >= FUNDIR) || raridade >= 4) return null;
+    this.s.chips[chave] -= FUNDIR;
+    if (!this.s.chips[chave]) delete this.s.chips[chave];
+    const nova = `${tipo}:${raridade + 1}`;
+    this.s.chips[nova] = (this.s.chips[nova] || 0) + 1;
+    return nova;
   }
 
   // ---- companheiros ----------------------------------------------------------------
@@ -349,7 +443,11 @@ export class Jogo {
       this.hackear(forma);
       hacks.push(forma);
     }
-    return { tempo, ganho, hacks, limitado: ms > OFFLINE_MAX };
+    // Baús com a aba fechada, pelo mesmo ritmo (até 10 por volta).
+    const esperadoBaus = (this.s.ritmo || 0) * (tempo / 1000) * BAU_INIMIGO * OFFLINE_FATOR;
+    const baus = Math.min(10, Math.floor(esperadoBaus) + (Math.random() < esperadoBaus % 1 ? 1 : 0));
+    this.s.baus.comum += baus;
+    return { tempo, ganho, hacks, baus, limitado: ms > OFFLINE_MAX };
   }
 
   // ---- ações do jogador -------------------------------------------------------------
@@ -361,14 +459,7 @@ export class Jogo {
     if (!niveis || custo > this.s.edinho) return false;
     this.s.edinho -= custo;
     membro.nivel += niveis;
-    const h = this.herois.find((x) => x.classe === membro.classe);
-    if (h) {
-      const a = atributos(membro.classe, membro.nivel);
-      const fracao = h.vidaMax ? h.vida / h.vidaMax : 1;
-      h.vidaMax = a.vida;
-      h.ataque = a.ataque;
-      if (!h.caido) h.vida = Math.max(1, Math.round(a.vida * fracao));
-    }
+    this.reforcarHeroi(membro);
     this.emitir({ tipo: 'nivel', classe: membro.classe, nivel: membro.nivel });
     return true;
   }
@@ -381,7 +472,7 @@ export class Jogo {
     const custo = this.custoRecruta();
     if (custo === null || !CLASSES[classe] || this.s.time.some((m) => m.classe === classe) || this.s.edinho < custo) return false;
     this.s.edinho -= custo;
-    const membro = { classe, nivel: 1 };
+    const membro = { classe, nivel: 1, chips: Array(ENCAIXES).fill(null) };
     this.s.time.push(membro);
     this.ordenarTime();
     this.herois.push(this.montarHeroi(membro));

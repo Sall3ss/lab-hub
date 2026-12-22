@@ -298,3 +298,39 @@ button:disabled { cursor: not-allowed; }
 @media (max-width: 380px) {
   .abas button { font-size: 0.85rem; }
 }
+
+/* ---------- chips, baús e forja (etapa 3) ---------- */
+.secao { margin: 18px 0 8px; font: 700 0.85rem/1.3 var(--fonte-titulo); letter-spacing: 0.04em; color: #eaffff; }
+.aba-corpo > .secao:first-child { margin-top: 0; }
+.baus { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.baus #comprar-bau { grid-column: 1 / -1; }
+.btn.bau:not(:disabled) { border-color: var(--ciano); background: linear-gradient(180deg, rgba(0, 229, 255, 0.18), rgba(0, 229, 255, 0.05)); }
+.btn.bau.chefe:not(:disabled) { border-color: var(--magenta); background: linear-gradient(180deg, rgba(255, 60, 210, 0.2), rgba(255, 60, 210, 0.05)); }
+.bau-resultado { min-height: 1.5em; margin: 8px 0 4px; font-weight: 600; font-size: 0.9rem; }
+.chances { font-size: 0.85rem; color: var(--suave); }
+.chances summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.chances p { margin: 4px 0 0; }
+.encaixes, .lista-chips, .escolha-encaixe { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.encaixe-membro { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px; border-radius: var(--raio); background: var(--superficie-2); border: 1px solid var(--borda); }
+.encaixe-membro b { font-size: 0.9rem; }
+.encaixe-membro .resumo-bonus { color: var(--suave); font-size: 0.8rem; }
+.encaixe-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.slot { min-height: 44px; padding: 6px 8px; border-radius: 8px; background: #090c1c; border: 1px dashed #3a4580; font-size: 0.8rem; text-align: start; line-height: 1.25; }
+.slot.cheio { border-style: solid; border-color: var(--cor-chip, var(--borda)); }
+.slot small { display: block; color: var(--suave); font-size: 0.72rem; }
+.slot:disabled { color: var(--suave); }
+.nome-chip { color: var(--cor-chip, var(--texto)); font-weight: 700; }
+.chip-linha {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px; border-radius: var(--raio);
+  background: var(--superficie-2); border: 1px solid var(--borda); border-left: 4px solid var(--cor-chip, var(--borda));
+}
+.chip-linha .linha { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; font-size: 0.85rem; color: var(--suave); }
+.chip-linha .acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vazio { margin: 0; padding: 12px; border-radius: var(--raio); border: 1px dashed var(--borda); color: var(--suave); font-size: 0.9rem; }
+.escolha-encaixe .btn { width: 100%; justify-items: start; text-align: start; }
+.chips-membro { display: block; color: var(--suave); font-size: 0.75rem; margin-top: 2px; }
+.escolha-encaixe { margin-bottom: 14px; }
+.chances summary { color: var(--ciano); list-style: none; }
+.chances summary::-webkit-details-marker { display: none; }
+.chances summary::before { content: '▸'; margin-right: 6px; }
+.chances[open] summary::before { content: '▾'; }

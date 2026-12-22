@@ -64,6 +64,16 @@ publica o hub e, no mesmo job, o jogo no projeto Pages `cyberidle-game`.
 
 ## Estado
 
+**22/12/2026 - etapa 3: chips, baús e forja (pedido do dono).** Aba **Chips** (a aba Recrutar
+foi para dentro da aba Time, para caber no celular). Chip de Ataque, de Blindagem (vida) e de
+Reflexo (velocidade), em 5 raridades (Comum, Incomum, Raro, Épico, Lendário; bônus de +6% a +60%
+no ataque, por exemplo). Cada membro do time leva 2 chips; tocar no chip encaixado devolve ao
+estoque. **Baús**: o chefe dá um baú de chefe na primeira vitória (Incomum ou melhor); inimigos
+comuns deixam baú comum (0,4%) e o chefe repetido 15%; dá para comprar baú comum com Edinho (60x a
+recompensa de um inimigo da fase mais longe). Chances mostradas na tela. **Forja**: 3 chips
+iguais viram 1 da raridade acima. Com a aba fechada também acha baús (até 10 por volta). Salvos
+das etapas 1 e 2 continuam valendo. Conferido local no PC e no celular, 320 a 1920 px, sem erro.
+
 **22/12/2026 - etapa 2: companheiros hackeados (pedido do dono).** Cada inimigo comum derrotado
 tem 1% de chance de ser hackeado (1,5% com Netrunner no time); o chefe entrega uma cópia garantida
 na primeira vitória da fase (repetindo, chance x5). A primeira vez libera o companheiro na aba

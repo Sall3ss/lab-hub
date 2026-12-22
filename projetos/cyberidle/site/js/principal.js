@@ -4,6 +4,7 @@ import {
   CLASSES, ORDEM_CLASSES, TIME_MAX, atributos, compraNiveis, custoNivel, distritoDaFase, rotuloFase, ehChefe,
   numero, duracao, TEMPO_CHEFE,
   FORMAS, ORDEM_FORMAS, TIPOS, COPIAS_EVOLUIR, FASE_2O_CAMPO, atributosCompanheiro, ondeAparece,
+  RARIDADES, CHANCES_BAU, ENCAIXES, FUNDIR, atributosMembro, bonusChips, lerChip,
 } from './dados.js';
 import { Jogo, PASSO, novoSalvo, salvoValido } from './jogo.js';
 import { Cena, carregarArte } from './cena.js';
@@ -56,6 +57,7 @@ let estadoSinc = '';
 let estruturaTime = '';
 let estruturaRecruta = '';
 let estruturaColecao = '';
+let estruturaChips = '';
 
 function salvarLocal() {
   if (!jogo) return;
@@ -112,6 +114,7 @@ function trocarSalvo(s) {
   estruturaTime = '';
   estruturaRecruta = '';
   estruturaColecao = '';
+  estruturaChips = '';
   salvarLocal();
   pintarTudo();
 }
@@ -140,13 +143,17 @@ function escolherClasse() {
   });
 }
 
-function mostrarAusencia({ tempo, ganho, hacks = [], limitado }) {
-  if (!ganho && !hacks.length) return;
+function mostrarAusencia({ tempo, ganho, hacks = [], baus = 0, limitado }) {
+  if (!ganho && !hacks.length && !baus) return;
   let texto = `Seu time lutou por ${duracao(tempo)}${limitado ? ' (o máximo guardado é 8 h)' : ''} e juntou ${numero(ganho)} Edinho.`;
   if (hacks.length) {
     const nomes = [...new Set(hacks)].map((f) => FORMAS[f].nome).join(', ');
     texto += ` Também hackeou ${hacks.length} inimigo${hacks.length > 1 ? 's' : ''} (${nomes}): veja na aba Coleção.`;
     marcarNovidade();
+  }
+  if (baus) {
+    texto += ` E achou ${baus} baú${baus > 1 ? 's' : ''} de chips: abra na aba Chips.`;
+    marcarNovidade('chips');
   }
   $('ausencia-texto').textContent = texto;
   const dlg = $('dlg-ausencia');
@@ -177,6 +184,11 @@ function receberEventos(eventos) {
         : `O time caiu. Voltando para a fase ${rotuloFase(jogo.s.fase)}: suba o nível do time e tente de novo com a seta ›.`, 'ruim');
     } else if (e.tipo === 'venceu') {
       alterado = true;
+    } else if (e.tipo === 'bau') {
+      alterado = true;
+      if (e.bau === 'chefe') avisar('Baú de chefe! Abra na aba Chips para ganhar um chip Incomum ou melhor.', 'bom');
+      else avisar('Você achou um baú de chips! Abra na aba Chips.', 'bom');
+      marcarNovidade('chips');
     } else if (e.tipo === 'hack') {
       alterado = true;
       if (e.novo) {
@@ -237,6 +249,7 @@ function pintarTime() {
           <b>${c.nome}</b>
           <small>${c.papel} · <span class="nivel"></span></small>
           <div class="numeros-membro"><span>Vida <strong class="v"></strong></span><span>Ataque <strong class="a"></strong></span></div>
+          <small class="chips-membro"></small>
           <div class="vida-mini" aria-hidden="true"><i></i></div>
         </div>
         <button type="button" class="btn subir" data-indice="${i}"><span class="subir-txt"></span><small class="subir-custo"></small></button>`;
@@ -246,9 +259,11 @@ function pintarTime() {
   [...lista.children].forEach((li) => {
     const i = Number(li.dataset.indice);
     const m = s.time[i];
-    const a = atributos(m.classe, m.nivel);
+    const a = atributosMembro(m);
     const h = jogo.herois.find((x) => x.classe === m.classe);
     li.querySelector('.nivel').textContent = `Nível ${m.nivel}`;
+    const chips = m.chips.filter(Boolean).map((c) => lerChip(c).nome);
+    li.querySelector('.chips-membro').textContent = chips.length ? `Chips: ${chips.join(', ')}` : 'Sem chips (aba Chips)';
     li.querySelector('.v').textContent = numero(a.vida);
     li.querySelector('.a').textContent = numero(a.ataque * 1000 / a.intervalo);
     li.querySelector('.a').parentElement.title = 'Dano por segundo';
@@ -300,8 +315,8 @@ function podeEvoluir(forma) {
   const c = jogo.s.colecao[forma];
   return Boolean(c && c.estagio <= COPIAS_EVOLUIR.length && c.copias >= COPIAS_EVOLUIR[c.estagio - 1]);
 }
-function marcarNovidade() {
-  if ($('aba-colecao').getAttribute('aria-selected') !== 'true') $('selo-colecao').hidden = false;
+function marcarNovidade(aba = 'colecao') {
+  if ($(`aba-${aba}`).getAttribute('aria-selected') !== 'true') $(`selo-${aba}`).hidden = false;
 }
 
 function pintarColecao() {
@@ -376,6 +391,163 @@ function pintarColecao() {
   });
 }
 
+// ---------- chips, baús e forja ----------
+const textoBonus = (b) => {
+  const partes = [];
+  if (b.ataque) partes.push(`+${Math.round(b.ataque * 100)}% de ataque`);
+  if (b.vida) partes.push(`+${Math.round(b.vida * 100)}% de vida`);
+  if (b.velocidade) partes.push(`+${Math.round(b.velocidade * 100)}% de velocidade`);
+  return partes.length ? `Bônus: ${partes.join(', ')}` : 'Sem bônus';
+};
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+function pintarChips() {
+  const s = jogo.s;
+  $('qtd-comum').textContent = plural(s.baus.comum, 'guardado', 'guardados');
+  $('qtd-chefe').textContent = plural(s.baus.chefe, 'guardado', 'guardados');
+  $('abrir-comum').disabled = !s.baus.comum;
+  $('abrir-chefe').disabled = !s.baus.chefe;
+  const custo = jogo.custoBau();
+  $('comprar-bau').disabled = s.edinho < custo;
+  $('custo-bau').textContent = s.edinho < custo ? `faltam ${numero(custo - s.edinho)} Edinho` : `${numero(custo)} Edinho`;
+  if (!$('chances-texto').textContent) {
+    const linha = (tipo) => RARIDADES.map((r, i) => (CHANCES_BAU[tipo][i] ? `${r.nome} ${CHANCES_BAU[tipo][i]}%` : '')).filter(Boolean).join(', ');
+    $('chances-texto').textContent = `Baú comum: ${linha('comum')}. Baú de chefe: ${linha('chefe')}. O chefe dá um baú de chefe na primeira vitória; os inimigos às vezes deixam um baú comum.`;
+  }
+
+  const chave = JSON.stringify([s.chips, s.time.map((m) => [m.classe, m.chips])]);
+  if (chave === estruturaChips) return;
+  estruturaChips = chave;
+
+  $('encaixes').replaceChildren(...s.time.map((m) => {
+    const li = document.createElement('li');
+    li.className = 'encaixe-membro';
+    const nomeClasse = CLASSES[m.classe].nome;
+    li.innerHTML = `<div><b>${nomeClasse}</b> <span class="resumo-bonus">${textoBonus(bonusChips(m.chips))}</span></div><div class="encaixe-slots"></div>`;
+    const slots = li.querySelector('.encaixe-slots');
+    m.chips.forEach((c, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'slot';
+      b.dataset.classe = m.classe;
+      b.dataset.encaixe = String(i);
+      if (c) {
+        const info = lerChip(c);
+        b.classList.add('cheio');
+        b.style.setProperty('--cor-chip', info.cor);
+        b.innerHTML = `<span class="nome-chip">${info.nome}</span><small>${info.texto} · tocar para tirar</small>`;
+        b.setAttribute('aria-label', `Tirar ${info.nome} de ${nomeClasse}`);
+      } else {
+        b.disabled = true;
+        b.innerHTML = `Encaixe ${i + 1} vazio<small>escolha um chip abaixo</small>`;
+      }
+      slots.append(b);
+    });
+    return li;
+  }));
+
+  const chaves = Object.keys(s.chips).filter((c) => s.chips[c] > 0)
+    .sort((a, b) => lerChip(b).raridade - lerChip(a).raridade || a.localeCompare(b));
+  const lista = $('lista-chips');
+  if (!chaves.length) {
+    const li = document.createElement('li');
+    li.className = 'vazio';
+    li.textContent = 'Nenhum chip guardado. Abra um baú acima: o chefe de cada distrito dá um, e dá para comprar com Edinho.';
+    lista.replaceChildren(li);
+    return;
+  }
+  lista.replaceChildren(...chaves.map((c) => {
+    const info = lerChip(c);
+    const n = s.chips[c];
+    const li = document.createElement('li');
+    li.className = 'chip-linha';
+    li.style.setProperty('--cor-chip', info.cor);
+    const maximo = info.raridade >= RARIDADES.length - 1;
+    const proxima = maximo ? '' : `${CHIPS_NOME(info.tipo)} ${RARIDADES[info.raridade + 1].nome}`;
+    li.innerHTML = `<div class="linha"><span class="nome-chip">${info.nome}</span><span>${info.texto}</span><span>${n} guardado${n > 1 ? 's' : ''}</span></div>
+      <div class="acoes">
+        <button type="button" class="btn encaixar" data-chip="${c}">Encaixar</button>
+        <button type="button" class="btn fundir" data-chip="${c}" ${maximo || n < FUNDIR ? 'disabled' : ''}>${maximo ? 'Raridade máxima' : `Forjar ${FUNDIR} em 1`}${maximo ? '' : `<small>${n < FUNDIR ? `faltam ${FUNDIR - n}` : `vira ${proxima}`}</small>`}</button>
+      </div>`;
+    return li;
+  }));
+}
+const CHIPS_NOME = (tipo) => lerChip(`${tipo}:0`).nome.replace(/ Comum$/, '');
+
+function mensagemChip(texto, cor = '') {
+  const el = $('bau-resultado');
+  el.textContent = texto;
+  el.style.color = cor;
+}
+
+function abrirEquipar(chave) {
+  const info = lerChip(chave);
+  $('equipar-texto').textContent = `Onde encaixar o ${info.nome} (${info.texto})? Se o encaixe já tiver um chip, ele volta para o estoque.`;
+  const lista = $('escolha-encaixe');
+  lista.replaceChildren(...jogo.s.time.flatMap((m) => m.chips.map((c, i) => {
+    const li = document.createElement('li');
+    const atual = c ? `troca o ${lerChip(c).nome}` : 'vazio';
+    li.innerHTML = `<button type="button" class="btn" data-classe="${m.classe}" data-encaixe="${i}">${CLASSES[m.classe].nome} · encaixe ${i + 1}<small>${atual}</small></button>`;
+    return li;
+  })));
+  lista.onclick = (e) => {
+    const b = e.target.closest('button[data-classe]');
+    if (!b) return;
+    const classe = b.dataset.classe;
+    const encaixe = Number(b.dataset.encaixe);
+    if (jogo.equipar(chave, classe, encaixe)) {
+      alterado = true;
+      mensagemChip(`${info.nome} encaixado em ${CLASSES[classe].nome}.`, info.cor);
+    }
+    $('dlg-equipar').close();
+    pintarChips();
+    pintarTime();
+    $('encaixes').querySelector(`.slot[data-classe="${classe}"][data-encaixe="${encaixe}"]`)?.focus();
+  };
+  $('dlg-equipar').showModal();
+}
+
+function ligarChips() {
+  const abrir = (tipo) => {
+    const chip = jogo.abrirBau(tipo);
+    if (!chip) return;
+    alterado = true;
+    const info = lerChip(chip);
+    mensagemChip(`Saiu: ${info.nome} (${info.texto}).`, info.cor);
+    pintarChips();
+  };
+  $('abrir-comum').addEventListener('click', () => abrir('comum'));
+  $('abrir-chefe').addEventListener('click', () => abrir('chefe'));
+  $('comprar-bau').addEventListener('click', () => {
+    if (jogo.comprarBau()) { alterado = true; mensagemChip('Baú comum comprado. Abra quando quiser.'); pintarChips(); pintarHud(); }
+  });
+  $('encaixes').addEventListener('click', (e) => {
+    const b = e.target.closest('.slot.cheio');
+    if (!b) return;
+    const nome = lerChip(jogo.s.time.find((m) => m.classe === b.dataset.classe).chips[Number(b.dataset.encaixe)]).nome;
+    if (jogo.desequipar(b.dataset.classe, Number(b.dataset.encaixe))) {
+      alterado = true;
+      mensagemChip(`${nome} voltou para o estoque.`);
+      pintarChips();
+      pintarTime();
+      $('encaixes').querySelector(`.slot[data-classe="${b.dataset.classe}"][data-encaixe="${b.dataset.encaixe}"]`)?.closest('.encaixe-membro')?.querySelector('.slot:not(:disabled)')?.focus();
+    }
+  });
+  $('lista-chips').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-chip]');
+    if (!b || b.disabled) return;
+    const chave = b.dataset.chip;
+    if (b.classList.contains('encaixar')) { abrirEquipar(chave); return; }
+    const nova = jogo.fundir(chave);
+    if (!nova) return;
+    alterado = true;
+    const info = lerChip(nova);
+    mensagemChip(`Forjado: ${info.nome} (${info.texto}).`, info.cor);
+    pintarChips();
+    ($('lista-chips').querySelector(`.fundir[data-chip="${chave}"]:not(:disabled)`) ?? $('lista-chips').querySelector(`.encaixar[data-chip="${nova}"]`))?.focus();
+  });
+}
+
 function pintarConta() {
   const c = nuvem.contaNuvem();
   $('conta-fora').hidden = Boolean(c);
@@ -397,6 +569,7 @@ function pintarTudo() {
   pintarTime();
   pintarRecruta();
   pintarColecao();
+  pintarChips();
   pintarConta();
 }
 
@@ -411,6 +584,7 @@ function ligarAbas() {
       $(a.getAttribute('aria-controls')).hidden = !sel;
     }
     if (aba.id === 'aba-colecao') $('selo-colecao').hidden = true;
+    if (aba.id === 'aba-chips') $('selo-chips').hidden = true;
     if (focar) aba.focus();
   };
   abas.forEach((a, i) => {
@@ -554,8 +728,8 @@ function quadro(agora) {
   if (agora - ultimaPintura > 200) {
     ultimaPintura = agora;
     pintarHud();
-    if (!$('p-time').hidden) pintarTime();
-    if (!$('p-recrutar').hidden) pintarRecruta();
+    if (!$('p-time').hidden) { pintarTime(); pintarRecruta(); }
+    if (!$('p-chips').hidden) pintarChips();
     if (!$('p-colecao').hidden) pintarColecao();
   }
   requestAnimationFrame(quadro);
@@ -614,6 +788,7 @@ async function iniciar() {
   jogo = new Jogo(salvo);
   cena = new Cena($('tela'), arte);
   ligarControles();
+  ligarChips();
   const fora = Date.now() - (salvo.salvoEm || Date.now());
   if (fora > AUSENCIA_MIN) mostrarAusencia(jogo.aplicarAusencia(fora));
   salvarLocal();

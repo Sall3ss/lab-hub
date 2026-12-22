@@ -98,6 +98,7 @@
    22/12: **recomeço** (pedido do dono): jogo novo em visão lateral, time cyberpunk de até 4, ondas e chefe por distrito, HTML/JS puro sem build em `projetos/cyberidle/site/`. Contas mantidas, personagens/ranking/mercado zerados (migration 0054). Jogo antigo na tag `arquivo/cyberidle-tibia`.
    22/12: etapa 2 - companheiros hackeados dos inimigos (aba Coleção, tipos em triângulo, evolução em 3 estágios, até 2 em campo).
    22/12: limpeza autorizada pelo dono - saiu o código do jogo antigo (`projetos/cyberidle/jogo/`) e as rotas antigas de ranking/mercado; tudo na tag `arquivo/cyberidle-tibia`.
+   22/12: etapa 3 - chips com 5 raridades (2 por membro), baús (chefe, inimigos, compra) e forja 3 em 1; aba Recrutar foi para dentro da aba Time.
    Estado e próximos passos na ficha dele.
 8. Regra do dono (26/10): nenhum projeto do hub pode rodar na VPS ou pesar nela - tudo no
    navegador ou na Cloudflare.

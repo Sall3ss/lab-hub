@@ -166,6 +166,70 @@ export function chefe(fase) {
   return { ...base, nome: `Chefe: ${FORMAS[d.chefe].nome}`, vida: base.vida * 6, ataque: base.ataque * 2.2, recompensa: base.recompensa * 15, chefe: true };
 }
 
+// ---------- etapa 3 (22/12/2026): chips, baús e forja ----------
+
+/** Raridades dos chips (a cor sempre vem com o nome, nunca sozinha). */
+export const RARIDADES = [
+  { nome: 'Comum', cor: '#c3cae3' },
+  { nome: 'Incomum', cor: '#39ff88' },
+  { nome: 'Raro', cor: '#4da3ff' },
+  { nome: 'Épico', cor: '#c98bff' },
+  { nome: 'Lendário', cor: '#ffb03c' },
+];
+/** Tipos de chip: bônus em fração por raridade (0,06 = +6%). */
+export const CHIPS = {
+  ataque: { nome: 'Chip de Ataque', efeito: 'de ataque', valores: [0.06, 0.12, 0.22, 0.38, 0.6] },
+  vida: { nome: 'Chip de Blindagem', efeito: 'de vida', valores: [0.08, 0.16, 0.28, 0.45, 0.7] },
+  velocidade: { nome: 'Chip de Reflexo', efeito: 'de velocidade', valores: [0.03, 0.06, 0.1, 0.16, 0.25] },
+};
+export const ORDEM_CHIPS = ['ataque', 'vida', 'velocidade'];
+export const ENCAIXES = 2;               // chips por membro do time
+export const FUNDIR = 3;                 // 3 iguais viram 1 da raridade acima
+/** Chance de cada raridade (em %) por tipo de baú. */
+export const CHANCES_BAU = {
+  comum: [60, 25, 10, 4, 1],
+  chefe: [0, 45, 35, 15, 5],
+};
+export const BAU_INIMIGO = 0.004;        // chance de baú comum por inimigo comum
+export const BAU_CHEFE_REPETIDO = 0.15;  // chefe já vencido: chance de baú comum
+
+/** Chave do chip: "tipo:raridade", ex.: "ataque:2" (Chip de Ataque Raro). */
+export function chipValido(chave) {
+  if (typeof chave !== 'string') return false;
+  const [tipo, r] = chave.split(':');
+  return Boolean(CHIPS[tipo]) && /^[0-4]$/.test(r ?? '');
+}
+export function lerChip(chave) {
+  const [tipo, r] = chave.split(':');
+  const raridade = Number(r);
+  const c = CHIPS[tipo];
+  return { tipo, raridade, nome: `${c.nome} ${RARIDADES[raridade].nome}`, bonus: c.valores[raridade], texto: `+${Math.round(c.valores[raridade] * 100)}% ${c.efeito}`, cor: RARIDADES[raridade].cor };
+}
+export function bonusChips(chips = []) {
+  const b = { ataque: 0, vida: 0, velocidade: 0 };
+  for (const chave of chips) if (chave && chipValido(chave)) { const c = lerChip(chave); b[c.tipo] += c.bonus; }
+  return b;
+}
+/** Atributos do membro com os chips encaixados. */
+export function atributosMembro(membro) {
+  const a = atributos(membro.classe, membro.nivel);
+  const b = bonusChips(membro.chips);
+  return { vida: Math.round(a.vida * (1 + b.vida)), ataque: a.ataque * (1 + b.ataque), intervalo: Math.round(a.intervalo / (1 + b.velocidade)) };
+}
+export function custoBau(faseMax) {
+  return 60 * Math.ceil(3 * 1.15 ** (faseMax - 1));
+}
+/** Sorteia a raridade de um baú. */
+export function sortearRaridade(tipoBau, sorte = Math.random()) {
+  const chances = CHANCES_BAU[tipoBau];
+  let acumulado = 0;
+  for (let r = 0; r < chances.length; r += 1) {
+    acumulado += chances[r] / 100;
+    if (sorte < acumulado) return r;
+  }
+  return chances.length - 1;
+}
+
 /** Números curtos com vírgula (1,2K, 3,4M…), sempre do mesmo jeito. */
 const SUFIXOS = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi'];
 export function numero(n) {
