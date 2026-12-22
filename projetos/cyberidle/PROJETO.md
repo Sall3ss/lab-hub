@@ -37,7 +37,7 @@ Beta.
 | Endereço no ar (projeto Pages `cyberidle-game`, separado do hub) | https://cyberidle-game.pages.dev |
 | Contas e salvamento (Pages Functions, publicadas junto com o jogo) | `projetos/cyberidle/nuvem/functions/api/nuvem/[[rota]].js` |
 | Tabelas da nuvem (D1 do hub, prefixo `cyberidle_`) | `migrations/0002_cyberidle_nuvem.sql`, `0003_cyberidle_mundo.sql`, `0054_cyberidle_zerar.sql` |
-| Código do jogo ANTIGO (estilo Tibia, guardado; não é publicado) | `projetos/cyberidle/jogo/` |
+| Jogo ANTIGO (estilo Tibia), código e rotas de ranking/mercado | só na tag `arquivo/cyberidle-tibia` (apagados do repositório em 22/12/2026) |
 | Esta ficha | `projetos/cyberidle/PROJETO.md` |
 | Rotas de servidor do hub | `projetos/cyberidle/api.js` (só `/ping`; o jogo não usa) |
 
@@ -62,9 +62,6 @@ Não há build: editar `projetos/cyberidle/site/`, conferir local
 (`node <servidor estático> projetos/cyberidle/site 8795`) e fazer commit e push na main. O deploy
 publica o hub e, no mesmo job, o jogo no projeto Pages `cyberidle-game`.
 
-⚠️ **Não rodar o `pnpm publicar` do jogo antigo** (`projetos/cyberidle/jogo/`): ele apaga e
-reescreve `site/` com o jogo velho.
-
 ## Estado
 
 **22/12/2026 - etapa 2: companheiros hackeados (pedido do dono).** Cada inimigo comum derrotado
@@ -88,9 +85,11 @@ escolher a fase, ganho com a aba fechada (até 8 h), conta e salvamento na nuvem
 no PC (1280) e no celular (390), de 320 a 1920 px sem nada para fora, abas pelo teclado,
 janelas com Esc, "reduzir movimento" sem animação e sem erro no console.
 Próximas etapas: (2) companheiros hackeados, feita no mesmo dia (acima); (3) chips com
-raridade e forja, baús; (4) ranking novo na nuvem; depois masmorras e PvP assíncrono. Pendente
-de decisão do dono: apagar o código antigo `projetos/cyberidle/jogo/` e as rotas de
-ranking/mercado antigas da nuvem (regra de remoção).
+raridade e forja, baús; (4) ranking novo na nuvem; depois masmorras e PvP assíncrono. Limpeza
+(22/12, "pode remover" do dono): saíram `projetos/cyberidle/jogo/`, `nuvem/lib/itens.js` e as
+rotas de ranking, mercado e entregas da nuvem (login, conta e salvamento intactos, testados
+contra um banco local). As tabelas `cyberidle_ranking/mercado/entregas` ficam, vazias, até a
+etapa 4 decidir o ranking novo.
 
 **22/12/2026 - revisão de interface com as skills (base + revisão completa + varredura de
 larguras, pedido do dono).** Conferido em cópia local no PC (1280) e no celular (390) e de 320 a

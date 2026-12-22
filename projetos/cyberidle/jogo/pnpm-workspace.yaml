@@ -1,8 +1,0 @@
-packages:
-  - "packages/*"
-  - "apps/*"
-  - "tools/datagen"
-
-# esbuild ships prebuilt binaries and needs its install script to run.
-allowBuilds:
-  esbuild: true
