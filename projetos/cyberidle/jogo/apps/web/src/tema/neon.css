@@ -133,3 +133,92 @@ body::after {
   .visual-layout { grid-template-columns: 1fr; }
   .visual-preview .outfit-preview-stage { width: 150px; height: 150px; }
 }
+
+/* ============================================================================
+   Revisão de interface com as skills (base + revisão completa + varredura de larguras).
+   Lab Hub, Claude (Opus 5.5), 22/12/2026.
+   ============================================================================ */
+
+/* Foco do teclado visível em tudo (antes: só o anel fino do navegador, que sumia no neon;
+   os campos trocavam o anel por um brilho de força 0,08). */
+:focus-visible { outline: 2px solid var(--neon-ciano); outline-offset: 2px; }
+.auth-field input:focus-visible, .chat-console__input input:focus-visible,
+.outfit-search:focus-visible, .hunt-modal-search:focus-visible {
+  outline: 2px solid var(--neon-ciano); outline-offset: 1px;
+}
+/* A janela recebe o foco ao abrir só para o Tab começar dentro dela; não é um controle. */
+[role="dialog"]:focus { outline: none; }
+
+/* Contraste (medido): "inativo" 4,07:1, "ou" 3,24:1 e o "+" da barra 2,6:1 passam do mínimo. */
+.off { color: #8a91a3; }
+.auth-divider { color: #8a91a3; }
+.action-bar__plus { color: #8b93a5; }
+
+/* Alvos de toque de pelo menos 24 px. */
+.flag { min-height: 24px; }
+.bless-set-btn { width: 24px; min-height: 24px; }
+
+/* Caixa "Crie sua conta": botões lado a lado, com o "Depois". */
+.claim-banner-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Mercado entre jogadores: campos com rótulo. */
+.mercado-anuncio { align-items: flex-end; flex-wrap: wrap; gap: 8px; }
+.mercado-campo { display: grid; gap: 3px; }
+.mercado-campo small { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; }
+
+/* No toque não existe "passar o mouse": o que só aparecia assim fica sempre visível. */
+@media (hover: none) {
+  .select-char-enter { opacity: 1; }
+}
+
+/* Celular: campo com letra menor que 16 px faz o iPhone dar zoom ao tocar. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: max(16px, 1em) !important; }
+}
+
+/* "Reduzir movimento" do sistema: sem animações e transições de CSS. O mapa trata a parte dele
+   (câmera e letreiro) em render/combat.ts. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Uma coluna (tablet e celular). */
+@media (max-width: 1100px) {
+  /* O menu do topo sumia: .nav-icons tinha flex: 1 (largura inicial 0) e a regra
+     ".topnav > * { flex-shrink: 0 }" o prendia em 0 px. Agora a barra quebra em linhas e o
+     menu ganha uma linha inteira, em grade (sem nada escondido atrás de rolagem). */
+  .shell { grid-template-rows: auto minmax(0, 1fr); }
+  .topnav { flex-wrap: wrap; overflow: visible; row-gap: 6px; padding-block: 6px; }
+  .topnav .top-right { margin-left: auto; }
+  .nav-icons {
+    order: 10; flex: 1 0 100%; overflow: visible;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 4px;
+  }
+  .nav-icons .iconbtn { min-width: 0; }
+  /* Party, Set e bolsas logo depois do mapa; as análises (Stamina, Task, Hunt Analyzer…) depois. */
+  .board > .dock.right { order: 0; }
+  .board > .dock:not(.right) { order: 1; }
+}
+
+/* Celular estreito. */
+@media (max-width: 640px) {
+  /* Helper: uma coluna; seções como botões que quebram linha; "< %" na segunda linha. */
+  .helper-body { grid-template-columns: 1fr; min-height: 0; }
+  .helper-nav {
+    flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 8px 12px;
+    border-right: 0; border-bottom: 1px solid #232b52;
+  }
+  .helper-nav button { border: 1px solid #232b52; border-radius: 6px; padding: 6px 10px; }
+  .helper-nav button.on { border-color: #7a5cff; }
+  .helper-main { padding: 12px; }
+  .helper-row { grid-template-columns: 22px 40px minmax(0, 1fr); row-gap: 6px; }
+  .helper-lt { grid-column: 2; grid-row: 2; }
+  .helper-pct { grid-column: 3; grid-row: 2; width: 100%; }
+  /* Mercado: nome inteiro do item (antes cortado com "…" e o resto só no mouse). */
+  .compact-row-name { white-space: normal; overflow: visible; text-overflow: clip; }
+}

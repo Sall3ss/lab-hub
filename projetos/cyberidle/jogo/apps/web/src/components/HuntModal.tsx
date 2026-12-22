@@ -244,9 +244,9 @@ export function HuntModal({
           <div className="hunt-callout boss-callout">
             <p>
               {tab === 'boss'
-                ? 'Bosses de alavanca e quests — 1 kill por luta, cooldown de 20 horas.'
+                ? 'Bosses de alavanca e quests: 1 kill por luta, espera de 20 horas.'
                 : tab === 'raid'
-                  ? 'Raids de mundo — spawns anunciados (demônios, Morshabaal, etc.).'
+                  ? 'Raids de mundo: spawns anunciados (demônios, Morshabaal etc.).'
                   : 'Bosses de eventos sazonais e especiais.'}
             </p>
           </div>

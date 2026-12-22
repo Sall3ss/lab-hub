@@ -5,6 +5,7 @@ import { LocaleProvider } from './i18n/Locale.js';
 import './styles.css';
 import './tema/neon.css';
 import { aplicarTema, observarTextos } from './tema/cyberpunk.js';
+import { vigiarJanelas } from './ui/janelas.js';
 
 // Nomes cyberpunk (monstros, caçadas, vocações, Edinho) antes de qualquer tela ou do
 // servidor local ler os dados. Lab Hub, Claude (Opus 5.5).
@@ -33,6 +34,7 @@ function ajustarZoom(el: HTMLElement): void {
 }
 ajustarZoom(root);
 observarTextos(root);
+vigiarJanelas(root);
 window.addEventListener('resize', () => ajustarZoom(root));
 
 createRoot(root).render(

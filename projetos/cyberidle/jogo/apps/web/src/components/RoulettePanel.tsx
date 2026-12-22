@@ -105,7 +105,7 @@ export function RoulettePanel({
       const result = await onAct({ type: 'roleta-spin' });
       const itemId = Number(result.itemId);
       if (!Number.isFinite(itemId) || itemId <= 0) {
-        throw new ApiError('Resposta inválida do servidor — reinicie o servidor (pnpm dev).', 500);
+        throw new ApiError('Resposta inválida do jogo. Recarregue a página e tente de novo.', 500);
       }
       await animateToWinner(itemId);
       const item = itemsById.get(itemId);
@@ -128,7 +128,7 @@ export function RoulettePanel({
   return (
     <div className="roleta-panel">
       <p className="roleta-lede">
-        Roleta da vocação <strong>{character.vocation.name}</strong> — itens de nível{' '}
+        Roleta da vocação <strong>{character.vocation.name}</strong>: itens de nível{' '}
         {ROULETTE_MIN_LEVEL} a {ROULETTE_MAX_LEVEL}. Prêmio vai direto pro <strong>Depot</strong>.
       </p>
       <p className="roleta-meta">
@@ -159,7 +159,7 @@ export function RoulettePanel({
 
       {prize && (
         <p className="roleta-result">
-          Você ganhou <strong>{prize.name}</strong> (Lv {prize.level}) — enviado ao Depot.
+          Você ganhou <strong>{prize.name}</strong> (Lv {prize.level}), enviado ao Depot.
         </p>
       )}
 

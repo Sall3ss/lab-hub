@@ -20,14 +20,17 @@ export function SystemsPanel({
   busy,
   onClose,
   onAct,
+  guest = false,
 }: {
   overlay: OverlayId;
   character: CharacterView;
   busy: boolean;
   onClose: () => void;
   onAct: (body: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  guest?: boolean;
 }) {
   const [world, setWorld] = useState<WorldView | null>(null);
+  const [worldErro, setWorldErro] = useState(false);
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState('Items');
   const [progressaoTitle, setProgressaoTitle] = useState('Progressão');
@@ -39,8 +42,8 @@ export function SystemsPanel({
   useEffect(() => {
     const scope = overlay === 'market' ? 'market' : 'geral';
     void api.world(scope)
-      .then(setWorld)
-      .catch(() => undefined);
+      .then((dados) => { setWorld(dados); setWorldErro(false); })
+      .catch(() => setWorldErro(true));
   }, [overlay, character.id, character.gold, character.coins]);
 
   const title = ({
@@ -79,9 +82,9 @@ export function SystemsPanel({
         )}
         {overlay === 'depot' && <Warehouse character={character} busy={busy} onAct={onAct} />}
         {overlay === 'loja' && <StorePanel character={character} world={world} busy={busy} onAct={onAct} />}
-        {overlay === 'market' && <GoldMercado character={character} world={world} busy={busy} onAct={onAct} />}
+        {overlay === 'market' && <GoldMercado character={character} world={world} busy={busy} onAct={onAct} guest={guest} erro={worldErro} />}
         {overlay === 'vip' && <Vip character={character} busy={busy} onAct={onAct} />}
-        {overlay === 'rank' && <Rank world={world} />}
+        {overlay === 'rank' && <Rank world={world} erro={worldErro} />}
         </div>
       </div>
     </div>
@@ -525,12 +528,14 @@ function bulkBuyCount(buyPrice: number | null, stackable = true): number {
 }
 
 function GoldMercado({
-  character, world, busy, onAct,
+  character, world, busy, onAct, guest, erro,
 }: {
   character: CharacterView;
   world: WorldView | null;
   busy: boolean;
   onAct: (body: Record<string, unknown>) => Promise<void>;
+  guest: boolean;
+  erro: boolean;
 }) {
   const categories = world?.catalogs.npc ?? [];
   const [tab, setTab] = useState(categories[0]?.id ?? 'potions');
@@ -550,16 +555,22 @@ function GoldMercado({
   }, [categories, active, needle]);
 
   const abas = (
-    <div className="compact-tabs mercado-lados">
-      <button type="button" className={lado === 'npc' ? 'on' : ''} onClick={() => setLado('npc')}>Loja (NPC)</button>
-      <button type="button" className={lado === 'jogadores' ? 'on' : ''} onClick={() => setLado('jogadores')}>Jogadores</button>
+    <div className="tabs mercado-lados">
+      <button type="button" className={lado === 'npc' ? 'on' : ''} aria-pressed={lado === 'npc'} onClick={() => setLado('npc')}>Loja (NPC)</button>
+      <button type="button" className={lado === 'jogadores' ? 'on' : ''} aria-pressed={lado === 'jogadores'} onClick={() => setLado('jogadores')}>Jogadores</button>
     </div>
   );
   if (lado === 'jogadores') {
     return (
       <div className="compact-panel">
         {abas}
-        <Market character={character} world={world} busy={busy} onAct={onAct} currency="gold" />
+        {guest ? (
+          <p className="soon">O mercado entre jogadores precisa de conta. Salve a sua na tela de personagens (botão Sair) para ver e anunciar ofertas.</p>
+        ) : erro && !world ? (
+          <p className="soon">Não deu para carregar as ofertas. Confira a internet e abra o Mercado de novo.</p>
+        ) : (
+          <Market character={character} world={world} busy={busy} onAct={onAct} currency="gold" />
+        )}
       </div>
     );
   }
@@ -654,13 +665,19 @@ function Market({
         Só itens que caíram dos monstros (ou comprados aqui de outro jogador).
       </p>
       <h3>Anunciar do armazém</h3>
-      <select value={itemId} onChange={(event) => setItemId(Number(event.target.value))}>
+      <select value={itemId} aria-label="Item para anunciar" onChange={(event) => setItemId(Number(event.target.value))}>
         {negociaveis.map((stack) => <option key={stack.itemId} value={stack.itemId}>{stack.name} ×{stack.livre}</option>)}
       </select>
       {!negociaveis.length && <p className="soon">Nenhum item de drop no armazém. Só o que cai dos monstros pode ser vendido aqui.</p>}
-      <div className="row" style={{ margin: '8px 0' }}>
-        <input type="number" min={1} max={maxQtd} value={qtd} title="Quantidade" style={{ width: 70 }} onChange={(event) => setQtd(event.target.value)} />
-        <input type="number" min={1} value={price} title="Preço total em gold" onChange={(event) => setPrice(event.target.value)} />
+      <div className="row mercado-anuncio" style={{ margin: '8px 0' }}>
+        <label className="mercado-campo">
+          <small>Quantidade</small>
+          <input type="number" inputMode="numeric" min={1} max={maxQtd} value={qtd} style={{ width: 70 }} onChange={(event) => setQtd(event.target.value)} />
+        </label>
+        <label className="mercado-campo">
+          <small>Preço total (Edinho)</small>
+          <input type="number" inputMode="numeric" min={1} value={price} onChange={(event) => setPrice(event.target.value)} />
+        </label>
         <button
           className="btn gold"
           disabled={busy || !itemId || Number(qtd) < 1 || Number(qtd) > maxQtd || Number(price) < 1}
@@ -687,13 +704,21 @@ function Market({
               Cancelar · {formatNumber(listing.price)}
             </button>
           ) : (
-            <button className="btn" disabled={busy} onClick={() => void onAct({ type: 'market-buy', listingId: listing.id })}>
+            <button
+              className="btn"
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm(`Comprar ${listing.name} ×${listing.count} de ${listing.seller} por ${formatNumber(listing.price)} Edinho?`)) {
+                  void onAct({ type: 'market-buy', listingId: listing.id });
+                }
+              }}
+            >
               {formatNumber(listing.price)} {listing.currency}
             </button>
           )}
         </div>
       ))}
-      {listings.length === 0 && <p className="soon">Nenhuma oferta nesta moeda.</p>}
+      {listings.length === 0 && <p className="soon">Nenhuma oferta à venda agora.</p>}
     </div>
   );
 }
@@ -797,14 +822,16 @@ function Vip({ character, busy, onAct }: { character: CharacterView; busy: boole
   );
 }
 
-function Rank({ world }: { world: WorldView | null }) {
+const RANK_ROTULO = { level: 'Nível', gold: 'Edinho', bestiary: 'Bestiário', skill: 'Skill' } as const;
+
+function Rank({ world, erro }: { world: WorldView | null; erro: boolean }) {
   const [tab, setTab] = useState<'level' | 'gold' | 'bestiary' | 'skill'>('level');
   const rows = world?.ranks[tab] ?? [];
   return (
     <div>
       <div className="tabs">
         {(['level', 'gold', 'bestiary', 'skill'] as const).map((name) => (
-          <button key={name} className={tab === name ? 'on' : ''} onClick={() => setTab(name)}>{name}</button>
+          <button key={name} className={tab === name ? 'on' : ''} aria-pressed={tab === name} onClick={() => setTab(name)}>{RANK_ROTULO[name]}</button>
         ))}
       </div>
       {rows.map((row, index) => (
@@ -813,6 +840,11 @@ function Rank({ world }: { world: WorldView | null }) {
           <b>{formatNumber(row.value)}</b>
         </div>
       ))}
+      {!rows.length && (
+        <p className="soon">
+          {erro ? 'Não deu para carregar o ranking. Confira a internet e abra de novo.' : world ? 'Ninguém neste ranking ainda.' : 'Carregando…'}
+        </p>
+      )}
     </div>
   );
 }

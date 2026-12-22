@@ -17,7 +17,7 @@ export function TaskBoardPanel({
   return (
     <div className="task-board-panel">
       <p className="task-board-lede">
-        Hunting Task Board — mate criaturas da task para ganhar gold e experiência bônus.
+        Hunting Task Board: mate criaturas da task para ganhar gold e experiência bônus.
         Trocar task custa <strong>500 gold</strong>.
       </p>
       {task ? (

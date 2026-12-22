@@ -1,6 +1,6 @@
 # ESTADO - Lab Hub
 
-**Atualizado em 21/12/2026 (Cortex: revisão de interface com as skills - contraste, foco das gavetas, confirmação vermelha só no que apaga, campos e toques no celular). Antes: 17/12/2026 (Jean: Rotinas e avisos no Telegram, 18/12; Telegram; Modo escuta, chamar pelo nome; avisos falados que ficam na tela até o OK; lembretes simples estilo Alexa, migration 0046; Monitor no Pulso). Antes: 16/12/2026 (Cortex: texto das lives volta a fechar - defeito do pedaço final pelo Gemini, retomada e resposta em fluxo, agente 3.14.0, migration 0045). Antes: 15/12/2026 (Jean: chave própria do Gemini e Missões, migration 0044). Antes: 14/12/2026 (Cortex: espera da cota diária do Gemini com hora de volta; texto que travava na Groq vai em pedaços e usa o Gemini de reserva, agente 3.12.3; Gemini dividindo o texto e painel Cotas IA, agente 3.13.0; Hub: projeto novo Nova Era Barbershop). Antes: 13/12/2026 (Cortex: tags/hashtags salvas como o dono escreve; marca d'água em H.264). Antes: 12/12/2026 (títulos sem bordão repetido; enquadramento; Shorts no formato que alcança). Antes: 27/11/2026 (Cortex: sinais de volume e chat, corte colado na fala, correções de nomes; agente 3.1.0).**
+**Atualizado em 22/12/2026 (Cyberidle: revisão de interface com as skills - menu do topo que sumia no celular, abas invisíveis do Mercado, caixa de conta que cobria o mapa, Helper no celular, janelas com teclado e Esc, reduzir movimento). Antes: 21/12/2026 (Cortex: revisão de interface com as skills - contraste, foco das gavetas, confirmação vermelha só no que apaga, campos e toques no celular). Antes: 17/12/2026 (Jean: Rotinas e avisos no Telegram, 18/12; Telegram; Modo escuta, chamar pelo nome; avisos falados que ficam na tela até o OK; lembretes simples estilo Alexa, migration 0046; Monitor no Pulso). Antes: 16/12/2026 (Cortex: texto das lives volta a fechar - defeito do pedaço final pelo Gemini, retomada e resposta em fluxo, agente 3.14.0, migration 0045). Antes: 15/12/2026 (Jean: chave própria do Gemini e Missões, migration 0044). Antes: 14/12/2026 (Cortex: espera da cota diária do Gemini com hora de volta; texto que travava na Groq vai em pedaços e usa o Gemini de reserva, agente 3.12.3; Gemini dividindo o texto e painel Cotas IA, agente 3.13.0; Hub: projeto novo Nova Era Barbershop). Antes: 13/12/2026 (Cortex: tags/hashtags salvas como o dono escreve; marca d'água em H.264). Antes: 12/12/2026 (títulos sem bordão repetido; enquadramento; Shorts no formato que alcança). Antes: 27/11/2026 (Cortex: sinais de volume e chat, corte colado na fala, correções de nomes; agente 3.1.0).**
 
 ## Pronto
 
@@ -62,7 +62,7 @@
   barbearia, landing page). Originais MIT sem mudança + bloco "Adaptação Lab Hub" em cada uma;
   lista, origem e uso em `.claude/skills/LEIA-ME.md`. PROJETO.md e o modelo de projeto novo
   mandam passar pela base. Playwright próprio do Lab Hub em `_treino-lab-hub/ferramentas/` (fora do Git).
-  Pendente: revisar os projetos existentes, cada um na conversa dele (Nova Era e Cortex feitos em 21/12).
+  Pendente: revisar os projetos existentes, cada um na conversa dele (Nova Era e Cortex feitos em 21/12, Cyberidle em 22/12).
   Os zips trazidos pelo dono ficam em `Skills/`, fora do Git (`.gitignore`).
 
 ## O que falta
@@ -94,6 +94,7 @@
    (spritelab), ícones de itens, sala de treino e decorações com arte própria, monstros
    cercando o tank. O dono quer mexer no mapa depois.
    14/11: logo do dono como ícone do jogo no navegador e, em planta, no cartão do hub.
+   22/12: revisão de interface com as skills (menu do celular voltou, Mercado legível, caixa de conta com "Depois", Helper no celular, janelas com Esc e foco, reduzir movimento).
    Estado e próximos passos na ficha dele.
 8. Regra do dono (26/10): nenhum projeto do hub pode rodar na VPS ou pesar nela - tudo no
    navegador ou na Cloudflare.

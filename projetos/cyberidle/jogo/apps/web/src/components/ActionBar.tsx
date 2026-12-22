@@ -65,7 +65,7 @@ function SpellSlot({
     <button
       type="button"
       className={`action-bar__skill ${spellAccentClass(spell.damageType)} ${off ? 'is-off' : 'is-on'} ${priority ? 'is-priority' : ''}`}
-      title={`${spell.name} (${spell.words}) — ${hint}`}
+      title={`${spell.name} (${spell.words}) - ${hint}`}
       onClick={() => onSpellPriority(spell)}
       onContextMenu={(event) => {
         event.preventDefault();

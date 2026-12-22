@@ -45,7 +45,7 @@ export function ProgressaoPanel({
     return (
       <div className="progressao-panel">
         <p className="progressao-lede">
-          Sistemas de progressão do personagem — imbuements, prey, roda, tasks e forja em um só lugar.
+          Sistemas de progressão do personagem: imbuements, prey, roda, tasks e forja em um só lugar.
         </p>
         <div className="progressao-menu">
           {PROGRESSAO_MENU.map((entry) => (

@@ -108,7 +108,10 @@ export function SelectScreen({
                 value={claimUser}
                 onChange={(event) => setClaimUser(event.target.value)}
                 autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
                 placeholder={t('account')}
+                aria-label={t('account')}
               />
               <input
                 type="password"
@@ -116,6 +119,7 @@ export function SelectScreen({
                 onChange={(event) => setClaimPass(event.target.value)}
                 autoComplete="new-password"
                 placeholder={t('password')}
+                aria-label={t('password')}
               />
               <button className="btn gold" disabled={busy} type="submit">{t('claim')}</button>
             </div>

@@ -474,12 +474,12 @@ function HelperRow({
 }) {
   return (
     <div className={`helper-row ${checked ? 'on' : ''}`}>
-      <input type="checkbox" checked={checked} disabled={busy} onChange={(event) => onCheck(event.target.checked)} />
+      <input type="checkbox" checked={checked} disabled={busy} aria-label={`Usar ${label}`} onChange={(event) => onCheck(event.target.checked)} />
       <div className="helper-icon">{icon ? <ItemSlot itemId={icon} label={value} /> : <span className="helper-spell">✦</span>}</div>
       <div className="helper-copy">
         <small>{label}</small>
         {options.length > 0 ? (
-          <select value={selected} disabled={busy} onChange={(event) => onSelect(event.target.value)}>
+          <select value={selected} disabled={busy} aria-label={label} onChange={(event) => onSelect(event.target.value)}>
             {options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
           </select>
         ) : (
@@ -488,18 +488,18 @@ function HelperRow({
       </div>
       {!hidePercent && (
         <>
-          <span className="helper-lt">&lt;</span>
-          <PercentSelect value={percent} onChange={onPercent} disabled={busy} />
+          <span className="helper-lt" aria-hidden>&lt;</span>
+          <PercentSelect value={percent} onChange={onPercent} disabled={busy} rotulo={`${label}: usar abaixo de`} />
         </>
       )}
     </div>
   );
 }
 
-function PercentSelect({ value, onChange, disabled }: { value: number; onChange: (value: number) => void; disabled: boolean }) {
+function PercentSelect({ value, onChange, disabled, rotulo }: { value: number; onChange: (value: number) => void; disabled: boolean; rotulo?: string }) {
   const options = PERCENTS.includes(value) ? PERCENTS : [...PERCENTS, value].sort((a, b) => a - b);
   return (
-    <select className="helper-pct" value={String(value)} disabled={disabled} onChange={(event) => onChange(Number(event.target.value))}>
+    <select className="helper-pct" value={String(value)} disabled={disabled} aria-label={rotulo ?? 'Usar abaixo de'} onChange={(event) => onChange(Number(event.target.value))}>
       {options.map((entry) => (
         <option key={entry} value={entry}>{Math.round(entry * 100)}%</option>
       ))}

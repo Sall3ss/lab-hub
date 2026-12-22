@@ -13,6 +13,7 @@ import {
   chebyshev, faceOf, MONSTER_STEP_MS, PLAYER_STEP_MS, spawnTile, stepToward, surroundGoal,
 } from './walk.js';
 import {
+
   ammoAreaOffsets,
   combatAreaOffsets,
   meleeSurroundSpots,
@@ -20,6 +21,14 @@ import {
   type AmmoAreaShape,
   type CombatAreaId,
 } from '@tibia-idle/sim';
+
+/** "Reduzir movimento" do sistema (lido a cada quadro: vale na hora em que a pessoa muda).
+ * Revisão de interface, Lab Hub, Claude (Opus 5.5), 22/12/2026. */
+const consultaMovimento = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+function menosMovimento(): boolean {
+  return consultaMovimento?.matches ?? false;
+}
+
 
 const TILE = 32;
 /** Cyberidle: tank da party = Street Samurai (Knight/Elite Knight), como em server/src/game.ts. */
@@ -505,7 +514,8 @@ export class CombatScene {
   private tickCamera(delta: number): void {
     const cam = this.camera;
     if (!cam) return;
-    cam.t = Math.min(cam.dur, cam.t + delta);
+    // "Reduzir movimento": a câmera vai direto ao destino, sem atravessar a tela.
+    cam.t = menosMovimento() ? cam.dur : Math.min(cam.dur, cam.t + delta);
     const k = cam.t / cam.dur; // passo constante, como andar
     this.moverChao(cam.de[0] + (cam.para[0] - cam.de[0]) * k, cam.de[1] + (cam.para[1] - cam.de[1]) * k);
     if (cam.t < cam.dur) return;
@@ -545,7 +555,7 @@ export class CombatScene {
     l.life -= delta;
     const k = 1 - l.life / l.maxLife;
     l.text.alpha = k < 0.15 ? k / 0.15 : k > 0.7 ? Math.max(0, (1 - k) / 0.3) : 1;
-    l.text.scale.set(1 + 0.08 * Math.min(1, k * 4));
+    l.text.scale.set(menosMovimento() ? 1 : 1 + 0.08 * Math.min(1, k * 4));
     if (l.life <= 0) {
       try { l.text.destroy(); } catch { /* already gone */ }
       this.letreiro = null;

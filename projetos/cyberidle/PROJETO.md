@@ -72,6 +72,37 @@ antigos (não bloqueiam o `vite build`); por isso o `publicar` não roda `tsc`.
 
 ## Estado
 
+**22/12/2026 - revisão de interface com as skills (base + revisão completa + varredura de
+larguras, pedido do dono).** Conferido em cópia local no PC (1280) e no celular (390) e de 320 a
+1920 px. Corrigido:
+- **Menu do topo sumia no celular e no tablet** (Helper, Mercado, Rank, Loja...: `.nav-icons` com
+  `flex: 1` preso em 0 px pela regra `.topnav > * { flex-shrink: 0 }`). Até 1100 px a barra agora
+  quebra em linhas (a linha do `.shell` deixou de ter 56 px fixos) e o menu ocupa uma linha
+  inteira em grade; os 10 botões clicáveis de 320 a 1920.
+- **Abas "Loja (NPC)" e "Jogadores" do Mercado invisíveis** (texto branco no fundo branco do
+  navegador): passaram a usar `.tabs`, as mesmas do Rank.
+- **Caixa "Crie sua conta" cobria o mapa e não fechava** (até 56% no celular): uma caixa só (era
+  repetida), com rótulos e botão "Depois", que esconde por 3 dias (`cyberidle.conta.adiada`); a
+  conta continua podendo ser salva na tela de personagens.
+- **Helper no celular** (até 640 px): uma coluna, seções em botões que quebram linha e "< %" na
+  segunda linha; nada cortado. Controles do Helper ganharam nome para leitor de tela.
+- **Janelas** (as 13 `.modal`): `ui/janelas.ts` dá a todas role="dialog", título, foco dentro ao
+  abrir, Tab preso, Esc fecha e o foco volta ao botão que abriu. Sem mexer em cada janela.
+- **Reduzir movimento**: CSS sem animação/transição; no mapa a câmera vai direto ao destino e o
+  letreiro "WAVE" só aparece, sem crescer (`menosMovimento()` em `render/combat.ts`).
+- Foco do teclado visível (anel ciano de 2 px); contraste de "inativo", "ou" e "+"; campos com
+  16 px no toque (sem zoom do iPhone); "Entrar" do cartão sempre visível no toque; nomes inteiros
+  no Mercado até 640 px; Party, Set e bolsas antes das análises no celular; alvos de 24 px.
+- Mercado entre jogadores: visitante vê "precisa de conta" (antes "Nenhuma oferta"), erro de carga
+  com orientação, comprar de outro jogador pede confirmação, quantidade e preço com rótulo.
+  Rank com abas em português (Nível, Edinho, Bestiário, Skill) e aviso quando vazio.
+- Textos: sem travessão longo nas frases, "Configurações" e "Sair", "crie um ao lado" (errado no
+  celular) virou "Crie o primeiro em Novo personagem", bandeiras com nome.
+Botão **"Ds" (Discord) removido** da barra do topo a pedido do dono (22/12): abria as
+Configurações, igual à engrenagem, e não há link do Discord. Se um dia houver, volta em `TopNav.tsx`.
+Não verificado: fluidez do mapa (a VPS não tem placa de vídeo: 9-10 quadros/s aqui, 94% no
+desenho em software; efeitos neon não pesam), aparelho de verdade, mercado com conta logada.
+
 **14/11/2026 - logo do Cyberidle (enviada pelo dono).** Robô blindado de olho-mira sobre
 piso isométrico. Virou o ícone do jogo no navegador, **sem o fundo** (pedido do dono;
 recortado por `../_arquivos/Cyberidle/logo-sem-fundo.py <logo> <pasta>`) (`site/favicon.ico` e

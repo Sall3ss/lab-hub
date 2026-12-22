@@ -44,6 +44,8 @@ function applyPolicyPatch(view: CharacterView, patch: Record<string, unknown>): 
   };
 }
 
+const CONTA_ADIADA = 'cyberidle.conta.adiada';
+
 export function GameScreen({
   character: server,
   settlement,
@@ -124,6 +126,11 @@ export function GameScreen({
     void act(() => api.act(character.id, { type: 'onboard', step: 99 }).then((result) => onCharacter(result.character)));
   }, [boasVindas, character.id, character.onboardingStep]);
   const [claimPass, setClaimPass] = useState('');
+  // Cyberidle: a caixa "Crie sua conta" cobria o mapa e não fechava. "Depois" esconde por 3 dias
+  // (a conta continua podendo ser salva na tela de personagens). Lab Hub, Claude (Opus 5.5), 22/12/2026.
+  const [contaAdiada, setContaAdiada] = useState(() => {
+    try { return Number(localStorage.getItem(CONTA_ADIADA) ?? 0) > Date.now(); } catch { return false; }
+  });
   const lastWave = useRef<number | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
 
@@ -360,6 +367,36 @@ export function GameScreen({
     setOverlay('helper');
   }
 
+  const caixaConta = guest && !contaAdiada && (character.onboardingStep ?? 0) >= 99 ? (
+    <form className="onboard claim-banner" onSubmit={(event) => {
+      event.preventDefault();
+      void act(async () => {
+        const result = await api.claim(claimUser.trim(), claimPass);
+        storeToken(result.token);
+        onClaimed?.();
+        pushLog(t('claimOk'));
+      });
+    }}>
+      <p>{t('claimLede')}</p>
+      <input value={claimUser} onChange={(event) => setClaimUser(event.target.value)} placeholder={t('account')} aria-label={t('account')} autoComplete="username" autoCapitalize="none" autoCorrect="off" />
+      <input type="password" value={claimPass} onChange={(event) => setClaimPass(event.target.value)} placeholder={t('password')} aria-label={t('password')} autoComplete="new-password" />
+      <div className="claim-banner-acoes">
+        <button className="btn gold" disabled={busy} type="submit">{t('claim')}</button>
+        <button
+          className="btn"
+          type="button"
+          onClick={() => {
+            try { localStorage.setItem(CONTA_ADIADA, String(Date.now() + 3 * 24 * 3600 * 1000)); } catch { /* sem armazenamento */ }
+            setContaAdiada(true);
+            pushLog('Você pode salvar a conta quando quiser na tela de personagens (botão Sair).');
+          }}
+        >
+          Depois
+        </button>
+      </div>
+    </form>
+  ) : null;
+
   return (
     <div className="shell">
       <TopNav
@@ -470,22 +507,7 @@ export function GameScreen({
                 }}
               />
               {banner && <div className="banner">{banner}</div>}
-              {guest && (character.onboardingStep ?? 0) >= 99 && (
-                <form className="onboard claim-banner" onSubmit={(event) => {
-                  event.preventDefault();
-                  void act(async () => {
-                    const result = await api.claim(claimUser.trim(), claimPass);
-                    storeToken(result.token);
-                    onClaimed?.();
-                    pushLog(t('claimOk'));
-                  });
-                }}>
-                  <p>{t('claimLede')}</p>
-                  <input value={claimUser} onChange={(event) => setClaimUser(event.target.value)} placeholder={t('account')} autoComplete="username" />
-                  <input type="password" value={claimPass} onChange={(event) => setClaimPass(event.target.value)} placeholder={t('password')} autoComplete="new-password" />
-                  <button className="btn gold" disabled={busy} type="submit">{t('claim')}</button>
-                </form>
-              )}
+              {caixaConta}
             </div>
           ) : (
             <div className="viewport">
@@ -565,22 +587,7 @@ export function GameScreen({
                   </div>
                 </div>
               )}
-              {guest && (character.onboardingStep ?? 0) >= 99 && (
-                <form className="onboard claim-banner" onSubmit={(event) => {
-                  event.preventDefault();
-                  void act(async () => {
-                    const result = await api.claim(claimUser.trim(), claimPass);
-                    storeToken(result.token);
-                    onClaimed?.();
-                    pushLog(t('claimOk'));
-                  });
-                }}>
-                  <p>{t('claimLede')}</p>
-                  <input value={claimUser} onChange={(event) => setClaimUser(event.target.value)} placeholder={t('account')} autoComplete="username" />
-                  <input type="password" value={claimPass} onChange={(event) => setClaimPass(event.target.value)} placeholder={t('password')} autoComplete="new-password" />
-                  <button className="btn gold" disabled={busy} type="submit">{t('claim')}</button>
-                </form>
-              )}
+              {caixaConta}
             </div>
           )}
 
@@ -882,6 +889,7 @@ export function GameScreen({
           overlay={overlay}
           character={character}
           busy={busy}
+          guest={Boolean(guest)}
           onClose={() => setOverlay('none')}
           onAct={async (body) => {
             setBusy(true);

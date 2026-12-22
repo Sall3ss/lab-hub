@@ -161,14 +161,13 @@ export function TopNav({
         ))}
       </nav>
       <div className="top-right">
-        <button className={`flag ${locale === 'pt' ? 'on' : ''}`} title="PT" onClick={() => setLocale('pt')}>
-          <img src={uiUrl('flags/bra')} alt="BR" />
+        <button className={`flag ${locale === 'pt' ? 'on' : ''}`} title="Português" aria-pressed={locale === 'pt'} onClick={() => setLocale('pt')}>
+          <img src={uiUrl('flags/bra')} alt="Português" />
         </button>
-        <button className={`flag ${locale === 'en' ? 'on' : ''}`} title="EN" onClick={() => setLocale('en')}>
-          <img src={uiUrl('flags/en')} alt="US" />
+        <button className={`flag ${locale === 'en' ? 'on' : ''}`} title="English" aria-pressed={locale === 'en'} onClick={() => setLocale('en')}>
+          <img src={uiUrl('flags/en')} alt="English" />
         </button>
-        <button className="iconbtn mini" title="Discord" onClick={onSettings}>Ds</button>
-        <button className="iconbtn mini" title={t('settings')} onClick={onSettings}>⚙</button>
+        <button className="iconbtn mini" title={t('settings')} aria-label={t('settings')} onClick={onSettings}>⚙</button>
         <button className="iconbtn mini" title={t('logout')} onClick={onBack}>{t('logout')}</button>
       </div>
     </header>

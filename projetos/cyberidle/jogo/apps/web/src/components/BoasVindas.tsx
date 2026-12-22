@@ -60,11 +60,11 @@ export function BoasVindas({ convidado, onFechar }: { convidado: boolean; onFech
   const fechar = () => { marcarVisto(); onFechar(); };
   return (
     <div className="modal boas-vindas" onClick={fechar}>
-      <div className="helper-card boas-vindas-card" onClick={(event) => event.stopPropagation()}>
+      <div className="helper-card boas-vindas-card" aria-labelledby="boas-vindas-titulo" onClick={(event) => event.stopPropagation()}>
         <WindowHead title={`${tela + 1} / ${TELAS.length}`} onClose={fechar} closeLabel="Pular" />
         <div className="boas-vindas-corpo">
           <div className="boas-vindas-icone" aria-hidden>{atual.icone}</div>
-          <h2>{atual.titulo}</h2>
+          <h2 id="boas-vindas-titulo">{atual.titulo}</h2>
           {atual.texto.map((linha) => <p key={linha}>{linha}</p>)}
           {ultima && convidado && (
             <p className="boas-vindas-dica">Você está como convidado: o progresso fica só neste navegador até reivindicar a conta (formulário sobre o mapa).</p>
