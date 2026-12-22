@@ -1,31 +1,145 @@
 <!doctype html>
 <html lang="pt-BR">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#04050b" />
-    <title>Cyberidle</title>
-    <!-- Icone: logo do Cyberidle enviada pelo dono (14/11/2026); original em _arquivos/Cyberidle/logo-original.png -->
-    <link rel="icon" href="/favicon.ico" sizes="48x48" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/assets/icone/favicon-32.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/assets/icone/icone-192.png" />
-    <link rel="apple-touch-icon" href="/assets/icone/apple-touch-icon.png" />
-    <meta
-      name="description"
-      content="Cyberidle - idle de navegador em fase beta."
-    />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Orbitron:wght@600;800&family=Rajdhani:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap"
-      rel="stylesheet"
-    />
-    <script type="module" crossorigin src="/app/index-BrE0ryte.js"></script>
-    <link rel="modulepreload" crossorigin href="/app/pixi-eA6I09qH.js">
-    <link rel="modulepreload" crossorigin href="/app/data-Bj4gdPXL.js">
-    <link rel="stylesheet" crossorigin href="/app/index-dkAOSukT.css">
-  </head>
-  <body>
-    <div id="root"></div>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070915">
+  <meta name="color-scheme" content="dark">
+  <title>Cyberidle</title>
+  <meta name="description" content="Cyberidle - idle cyberpunk de navegador em fase beta: monte seu time e avance pelos distritos.">
+  <!-- Ícone: logo do Cyberidle enviada pelo dono (14/11/2026). -->
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/icone/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/icone/icone-192.png">
+  <link rel="apple-touch-icon" href="/assets/icone/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css">
+  <!-- Cyberidle recomeçado em 22/12/2026: idle cyberpunk lateral. Lab Hub, Claude (Opus 5.5). -->
+</head>
+<body>
+  <header class="topo">
+    <p class="logo" aria-label="Cyberidle">CYBER<span>IDLE</span></p>
+    <div class="saldo" title="Edinho, a moeda do jogo">
+      <span class="moeda" aria-hidden="true">E</span>
+      <strong id="edinho">0</strong>
+      <span class="saldo-rotulo">Edinho</span>
+    </div>
+    <button id="btn-conta" class="btn-conta" type="button">Conta</button>
+  </header>
+
+  <main class="jogo">
+    <section class="palco" aria-labelledby="fase">
+      <div class="hud">
+        <div class="hud-fase">
+          <small id="distrito">Distrito 1 · Neon Baixo</small>
+          <h1 id="fase">Fase 1-1</h1>
+        </div>
+        <ol class="hud-ondas" id="ondas" aria-label="Ondas da fase"></ol>
+      </div>
+      <div class="tela-caixa">
+        <canvas id="tela" role="img" aria-label="Seu time lutando na rua contra os inimigos"></canvas>
+        <div class="carregando" id="carregando">Carregando a cidade…</div>
+      </div>
+      <div class="chefe-tempo" id="chefe-tempo" hidden>
+        <span>Chefe</span>
+        <div class="medidor" aria-hidden="true"><i id="chefe-barra"></i></div>
+        <b id="chefe-seg">30 s</b>
+      </div>
+      <p class="aviso" id="aviso" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="controles" aria-label="Fases">
+      <div class="navega">
+        <button id="fase-ant" class="btn-icone" type="button" aria-label="Fase anterior">‹</button>
+        <span id="fase-rotulo" class="fase-rotulo">1-1</span>
+        <button id="fase-prox" class="btn-icone" type="button" aria-label="Próxima fase">›</button>
+      </div>
+      <label class="auto">
+        <input type="checkbox" id="auto">
+        <span>Avançar sozinho</span>
+      </label>
+      <p class="renda"><span id="renda">0</span> Edinho/s</p>
+    </section>
+
+    <section class="painel" id="painel" aria-label="Painel do time">
+      <div class="abas" role="tablist" aria-label="Painel">
+        <button role="tab" type="button" id="aba-time" aria-controls="p-time" aria-selected="true">Time</button>
+        <button role="tab" type="button" id="aba-recrutar" aria-controls="p-recrutar" aria-selected="false" tabindex="-1">Recrutar</button>
+        <button role="tab" type="button" id="aba-conta" aria-controls="p-conta" aria-selected="false" tabindex="-1">Conta</button>
+      </div>
+
+      <div role="tabpanel" id="p-time" aria-labelledby="aba-time" class="aba-corpo">
+        <div class="compra" role="group" aria-label="Quantos níveis subir por toque">
+          <span>Subir</span>
+          <button type="button" data-vezes="1" aria-pressed="true">1</button>
+          <button type="button" data-vezes="10" aria-pressed="false">10</button>
+          <button type="button" data-vezes="max" aria-pressed="false">Máx</button>
+        </div>
+        <ul class="lista-time" id="lista-time"></ul>
+      </div>
+
+      <div role="tabpanel" id="p-recrutar" aria-labelledby="aba-recrutar" class="aba-corpo" hidden>
+        <p class="lede" id="recruta-resumo"></p>
+        <ul class="lista-recruta" id="lista-recruta"></ul>
+      </div>
+
+      <div role="tabpanel" id="p-conta" aria-labelledby="aba-conta" class="aba-corpo" hidden>
+        <div id="conta-fora">
+          <p class="lede">Você está jogando só neste aparelho. Com uma conta, o progresso fica salvo na nuvem e abre no PC e no celular.</p>
+          <form id="form-conta" class="form-conta" novalidate>
+            <div class="campo">
+              <label for="usuario">Usuário</label>
+              <input id="usuario" name="usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" placeholder="neon_runner" required>
+            </div>
+            <div class="campo">
+              <label for="senha">Senha</label>
+              <input id="senha" name="senha" type="password" autocomplete="current-password" minlength="6" required>
+              <small class="dica">Pelo menos 6 caracteres.</small>
+            </div>
+            <p class="erro" id="conta-erro" role="alert"></p>
+            <div class="acoes">
+              <button type="submit" class="btn primario" data-modo="entrar">Entrar</button>
+              <button type="submit" class="btn" data-modo="criar">Criar conta</button>
+            </div>
+          </form>
+        </div>
+        <div id="conta-dentro" hidden>
+          <p class="lede">Conectado como <strong id="conta-nome"></strong>.</p>
+          <p class="sinc" id="conta-sinc" role="status"></p>
+          <div class="acoes">
+            <button type="button" class="btn" id="salvar-agora">Salvar na nuvem agora</button>
+            <button type="button" class="btn" id="sair-conta">Sair da conta</button>
+          </div>
+        </div>
+        <dl class="numeros" id="numeros"></dl>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="dlg-inicio" class="janela" aria-labelledby="inicio-titulo">
+    <h2 id="inicio-titulo">Bem-vindo ao Cyberidle</h2>
+    <p>Seu time luta sozinho pelas ruas da megacidade, mesmo com a aba fechada. Junte Edinho, suba o nível do time, recrute reforços e vença o chefe de cada distrito.</p>
+    <p class="destaque">Escolha quem começa:</p>
+    <ul class="escolha" id="escolha-classe"></ul>
+  </dialog>
+
+  <dialog id="dlg-ausencia" class="janela" aria-labelledby="ausencia-titulo">
+    <h2 id="ausencia-titulo">Enquanto você estava fora</h2>
+    <p id="ausencia-texto"></p>
+    <form method="dialog" class="acoes"><button class="btn primario">Coletar</button></form>
+  </dialog>
+
+  <dialog id="dlg-conflito" class="janela" aria-labelledby="conflito-titulo">
+    <h2 id="conflito-titulo">Qual progresso usar?</h2>
+    <p>Há um progresso diferente salvo na nuvem. Escolha qual continua; o outro é descartado.</p>
+    <div class="conflito">
+      <button type="button" class="btn" id="usar-nuvem"></button>
+      <button type="button" class="btn" id="usar-local"></button>
+    </div>
+  </dialog>
+
+  <script type="module" src="js/principal.js"></script>
+</body>
 </html>

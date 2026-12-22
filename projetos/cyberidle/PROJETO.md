@@ -4,14 +4,20 @@ Projeto do Lab Hub (slug `cyberidle`), criado em 15/10/2026.
 
 ## Ideia
 
-Idle de navegador no estilo Tibia, usando como base o projeto "Tibia Idle Global" (zip
-`TB Idle.zip` do dono), que depois ganha o tema cyberpunk: hackers, augments, corporações,
-neon e megacidades. Referência de jogo: BaiakIdle.
+Idle cyberpunk moderno em **visão lateral**: um time de até 4 mercenários das ruas (Street
+Samurai, Cyber Monk, Gunslinger, Netrunner, Biohacker) avança sozinho pelos distritos de uma
+megacidade, luta ondas de inimigos e enfrenta o chefe de cada distrito. Inspirado no jeito de
+funcionar dos idles atuais (time de heróis, fases com chefe, progresso offline, coleção): só a
+mecânica do gênero, nada de nomes, arte ou telas de outro jogo.
+
+Até 22/12/2026 era um idle no estilo Tibia (base `TB Idle.zip`); o dono quis recomeçar (ver
+Decisões). O jogo antigo está guardado na tag `arquivo/cyberidle-tibia`.
 
 ## Objetivo
 
-Ter primeiro o jogo inteiro funcionando, com UI e animações, rodando só no navegador;
-depois trocar arte e tema para cyberpunk.
+Um idle que dá vontade de voltar: progresso visível a cada minuto, time que cresce, coleção
+de companheiros (robôs e IAs "hackeados" dos inimigos, etapa 2) e o mesmo progresso no PC e
+no celular pela conta na nuvem.
 
 ## Fase
 
@@ -21,56 +27,58 @@ Beta.
 
 | O quê | Onde |
 | --- | --- |
-| Código do jogo (monorepo pnpm) | `projetos/cyberidle/jogo/` |
-| Jogo compilado + sprites (o que vai ao ar) | `projetos/cyberidle/site/` (`index.html`, `app/`, `assets/`) |
+| Jogo (HTML/CSS/JS puro, sem build: o que está aqui é o que vai ao ar) | `projetos/cyberidle/site/` |
+| Regras e números (classes, distritos, inimigos, custos) | `site/js/dados.js` |
+| Motor da luta (passo de 100 ms, ondas, chefe, offline, compras) | `site/js/jogo.js` |
+| Desenho (canvas lateral, cenário por código, efeitos) | `site/js/cena.js` |
+| Conta e salvamento na nuvem (lado do navegador) | `site/js/nuvem.js` |
+| Telas, laço e salvamento (liga tudo) | `site/js/principal.js`, `site/index.html`, `site/estilo.css` |
+| Arte dos personagens e monstros (feita em IA pelo dono) | `site/assets/personagens/`, `site/assets/monstros/` |
 | Endereço no ar (projeto Pages `cyberidle-game`, separado do hub) | https://cyberidle-game.pages.dev |
-| Salvamento na nuvem (Pages Functions, publicadas junto com o jogo) | `projetos/cyberidle/nuvem/functions/api/nuvem/[[rota]].js` |
-| Tabelas da nuvem (D1 do hub, prefixo `cyberidle_`) | `migrations/0002_cyberidle_nuvem.sql`, `0003_cyberidle_mundo.sql` |
+| Contas e salvamento (Pages Functions, publicadas junto com o jogo) | `projetos/cyberidle/nuvem/functions/api/nuvem/[[rota]].js` |
+| Tabelas da nuvem (D1 do hub, prefixo `cyberidle_`) | `migrations/0002_cyberidle_nuvem.sql`, `0003_cyberidle_mundo.sql`, `0054_cyberidle_zerar.sql` |
+| Código do jogo ANTIGO (estilo Tibia, guardado; não é publicado) | `projetos/cyberidle/jogo/` |
 | Esta ficha | `projetos/cyberidle/PROJETO.md` |
 | Rotas de servidor do hub | `projetos/cyberidle/api.js` (só `/ping`; o jogo não usa) |
 
-## Como funciona o jogo aqui (modo local)
+## Como funciona o jogo
 
-O original é cliente React + PixiJS (`apps/web`) falando com um servidor Fastify + SQLite +
-WebSocket (`apps/server`). O Cloudflare Pages não roda esse servidor, então:
-
-- `apps/web/src/local/servidor.ts` monta as **mesmas rotas** de `apps/server/src/routes.ts`
-  num roteador com a forma do Fastify, dentro do navegador.
-- O banco é o **mesmo `Database`** do servidor, sobre o **sql.js** (SQLite em WebAssembly)
-  via `local/sqljs.ts`. O arquivo do banco fica no **IndexedDB** do navegador
-  (`cyberidle` / `banco` / `principal`), salvo 1,5 s depois de cada escrita e ao sair da aba.
-- O "WebSocket" virou um timer de 2 s que gera o mesmo `state` (`assinar` em `servidor.ts`).
-- `node:crypto`, `node:fs`, `node:path`, `node:module` viram substitutos em
-  `local/shims/` (aliases no `vite.config.ts`). O scrypt local NÃO é criptográfico: a conta
-  só existe neste navegador.
-- Mudanças no servidor original, mínimas e compatíveis com o Node (testes: 74/74 passando):
-  `db.ts` aceita um driver pronto; `auth.ts` sem `Buffer` e sem `process` obrigatório.
-- O que depende de outros jogadores (chat geral, ranking, mercado entre pessoas) passa a
-  enxergar só os personagens deste navegador. Progresso offline continua (o servidor local
-  liquida o tempo fora ao abrir, como o original).
+- Tudo roda no navegador (regra do dono: nada na VPS). O motor anda em passos fixos de 100 ms;
+  a tela desenha o que o motor diz. Aba escondida ou fechada: ao voltar, até 5 min são
+  simulados de verdade; mais que isso vira ganho estimado (60% da renda medida, até 8 h).
+- Fase = 3 ondas; a cada 10 fases um chefe com 30 s para vencer. Perdeu: volta uma fase e
+  desliga o "Avançar sozinho" (o jogador sobe o time e tenta de novo).
+- Moeda: Edinho. Sobe o nível de cada membro (x1, x10, Máx) e recruta até 4 (100 / 1.000 / 8.000).
+- Salvo no aparelho a cada 5 s (`cyberidle.salvo.v2`). Com conta: nuvem a cada 60 s quando
+  mudou e ao sair da aba; outro aparelho salvou antes (409) = pergunta qual progresso fica.
+  Ao entrar, fica o de maior progresso (o login e a senha das contas antigas continuam valendo:
+  mesma conversão PBKDF2 do jogo antigo).
+- Na primeira abertura, cada aparelho apaga o banco local do jogo antigo (IndexedDB `cyberidle`)
+  e as chaves velhas; mantém só a conta (`cyberidle.nuvem`).
 
 ## Atualizar o que está no ar
 
-```
-cd projetos/cyberidle/jogo
-corepack pnpm install
-cd apps/web && corepack pnpm publicar     # limpa app/ e index.html e compila em site/
-```
+Não há build: editar `projetos/cyberidle/site/`, conferir local
+(`node <servidor estático> projetos/cyberidle/site 8795`) e fazer commit e push na main. O deploy
+publica o hub e, no mesmo job, o jogo no projeto Pages `cyberidle-game`.
 
-Para recortar de novo as regiões do mapa e regerar o atlas de tiles (precisa do
-`world.otbm`, do `hunting_places.json` e de `cliente pc/things/`, que estão só no zip):
-
-```
-OTBM_PATH=.../world.otbm HUNTS_PATH=.../hunting_places.json node tools/mapcut/cut-hunts.mjs
-python3 -I tools/extractor/extract.py --tiles --out <pasta>   # rodado numa cópia com cliente pc/
-# copiar tiles*.webp e tiles.json para ../site/assets/ (apagando os tiles antigos)
-```
-
-Depois, commit e push na main: o deploy publica o hub (`public/`) e, no mesmo job, o jogo
-(`projetos/cyberidle/site/`) no projeto Pages `cyberidle-game` (criado pelo próprio deploy). O `tsc` do original tem erros de tipo
-antigos (não bloqueiam o `vite build`); por isso o `publicar` não roda `tsc`.
+⚠️ **Não rodar o `pnpm publicar` do jogo antigo** (`projetos/cyberidle/jogo/`): ele apaga e
+reescreve `site/` com o jogo velho.
 
 ## Estado
+
+**22/12/2026 - recomeço: Cyberidle novo, etapa 1 (pedido do dono).** Jogo refeito do zero em
+visão lateral (decisão abaixo, em Decisões). No ar no mesmo endereço; contas mantidas,
+personagens, ranking, mercado e entregas zerados (migration 0054). Etapa 1 pronta: escolha da
+classe inicial, luta automática por ondas com chefe a cada 10 fases, 5 distritos com cenário
+próprio, subir nível (x1/x10/Máx, com "faltam X Edinho"), recrutar até 4, avançar sozinho ou
+escolher a fase, ganho com a aba fechada (até 8 h), conta e salvamento na nuvem. Conferido local
+no PC (1280) e no celular (390), de 320 a 1920 px sem nada para fora, abas pelo teclado,
+janelas com Esc, "reduzir movimento" sem animação e sem erro no console.
+Próximas etapas: (2) companheiros hackeados dos inimigos, com tipos e evolução; (3) chips com
+raridade e forja, baús; (4) ranking novo na nuvem; depois masmorras e PvP assíncrono. Pendente
+de decisão do dono: apagar o código antigo `projetos/cyberidle/jogo/` e as rotas de
+ranking/mercado antigas da nuvem (regra de remoção).
 
 **22/12/2026 - revisão de interface com as skills (base + revisão completa + varredura de
 larguras, pedido do dono).** Conferido em cópia local no PC (1280) e no celular (390) e de 320 a
@@ -418,6 +426,16 @@ dica "reivindicar conta", e começar a troca da arte para cyberpunk.
   ("weapon attack fx club") aparece às vezes e não trava nada.
 
 ## Decisões
+
+- 22/12/2026 - **Cyberidle vai recomeçar como um idle cyberpunk moderno, sem base no Tibia**
+  (escolha do dono). O dono não gosta mais da ideia de "idle do Tibia" e quer algo no funcionamento
+  dos idles atuais (citou o Valor Idle, idle brasileiro de time de heróis lançado em 18/12/2026, e os
+  idles de coleção estilo Pokémon). Escolhas: **recomeçar do zero** (não adaptar o motor do Tibia);
+  **coleção mista** (time com as 5 classes + companheiros robôs/IAs "hackeados" dos inimigos, com
+  tipos e evolução); **visão lateral** (time andando por rua neon, inimigos vindo da direita).
+  Reaproveitar: nome, logo, arte do spritelab, nuvem (D1) e ranking, endereço próprio. Limite:
+  mecânicas de gênero sim; nomes, arte, telas e personagens de jogos existentes não. O jogo atual
+  fica guardado numa etiqueta do Git quando o novo o substituir.
 
 - 26/10/2026 - **Nuvem no D1 do hub, não num banco próprio:** é a regra do hub (tabelas com
   prefixo por projeto) e não exigiu nada do dono. O projeto Pages `cyberidle-game` recebe o

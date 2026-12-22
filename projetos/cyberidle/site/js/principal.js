@@ -1,0 +1,497 @@
+// Cyberidle: início, laço do jogo, painéis, salvamento (aparelho e nuvem) e avisos.
+// Lab Hub, Claude (Opus 5.5), 22/12/2026.
+import {
+  CLASSES, ORDEM_CLASSES, TIME_MAX, atributos, compraNiveis, custoNivel, distritoDaFase, rotuloFase, ehChefe,
+  numero, duracao, TEMPO_CHEFE,
+} from './dados.js';
+import { Jogo, PASSO, novoSalvo, salvoValido } from './jogo.js';
+import { Cena, carregarArte } from './cena.js';
+import * as nuvem from './nuvem.js';
+
+const SALVO_LS = 'cyberidle.salvo.v2';
+const LIMPO_LS = 'cyberidle.v2.limpo';
+const SIMULA_MAX = 5 * 60_000;   // até 5 min fora: simula de verdade; mais que isso, ganho estimado
+const AUSENCIA_MIN = 60_000;
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- limpeza do jogo antigo (uma vez por aparelho) ----------
+function limparJogoAntigo() {
+  try {
+    if (localStorage.getItem(LIMPO_LS)) return;
+    indexedDB?.deleteDatabase?.('cyberidle');
+    for (const chave of Object.keys(localStorage)) {
+      if (chave.startsWith('cyberidle.') && chave !== 'cyberidle.nuvem' && chave !== SALVO_LS) localStorage.removeItem(chave);
+    }
+    localStorage.setItem(LIMPO_LS, '1');
+  } catch { /* sem armazenamento */ }
+}
+
+function lerSalvoLocal() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SALVO_LS) || 'null');
+    return salvoValido(s) ? s : null;
+  } catch {
+    return null;
+  }
+}
+function lerSalvoTexto(texto) {
+  try {
+    const s = JSON.parse(texto);
+    return salvoValido(s) ? s : null;
+  } catch {
+    return null;
+  }
+}
+const progresso = (s) => (s ? s.faseMax * 1e15 + s.edinhoTotal : -1);
+
+// ---------- estado da página ----------
+let jogo = null;
+let cena = null;
+let vezes = 1;
+let alterado = false;
+let ultimoEnvio = 0;
+let estadoSinc = '';
+let estruturaTime = '';
+let estruturaRecruta = '';
+
+function salvarLocal() {
+  if (!jogo) return;
+  jogo.s.salvoEm = Date.now();
+  try { localStorage.setItem(SALVO_LS, JSON.stringify(jogo.s)); } catch { /* cheio ou bloqueado */ }
+}
+
+async function enviarNuvem(manter = false) {
+  if (!jogo || !nuvem.contaNuvem()) return;
+  salvarLocal();
+  try {
+    await nuvem.enviar(JSON.stringify(jogo.s), manter);
+    ultimoEnvio = Date.now();
+    alterado = false;
+    estadoSinc = '';
+  } catch (erro) {
+    if (erro.status === 409) {
+      await resolverConflito();
+    } else {
+      estadoSinc = erro.message;
+    }
+  }
+  pintarConta();
+}
+
+/** Outro aparelho gravou depois: pergunta qual progresso fica. */
+async function resolverConflito() {
+  let remoto;
+  try { remoto = await nuvem.baixar(); } catch (erro) { estadoSinc = erro.message; return; }
+  const s = remoto.dados ? lerSalvoTexto(remoto.dados) : null;
+  nuvem.marcarVersao(remoto.versao);
+  if (!s) { await enviarNuvem(); return; }
+  const escolha = await perguntarConflito(s, jogo.s);
+  if (escolha === 'nuvem') trocarSalvo(s);
+  await enviarNuvem();
+}
+
+function perguntarConflito(remoto, local) {
+  const dlg = $('dlg-conflito');
+  const rot = (s) => `Fase ${rotuloFase(s.faseMax)} · ${numero(s.edinhoTotal)} Edinho ganhos`;
+  $('usar-nuvem').textContent = `Usar o da nuvem (${rot(remoto)})`;
+  $('usar-local').textContent = `Manter o deste aparelho (${rot(local)})`;
+  return new Promise((ok) => {
+    const fim = (v) => { dlg.close(); ok(v); };
+    $('usar-nuvem').onclick = () => fim('nuvem');
+    $('usar-local').onclick = () => fim('local');
+    dlg.oncancel = (e) => e.preventDefault();
+    dlg.showModal();
+  });
+}
+
+function trocarSalvo(s) {
+  jogo = new Jogo(s);
+  estruturaTime = '';
+  estruturaRecruta = '';
+  salvarLocal();
+  pintarTudo();
+}
+
+// ---------- escolha da primeira classe ----------
+function escolherClasse() {
+  const dlg = $('dlg-inicio');
+  const lista = $('escolha-classe');
+  lista.replaceChildren(...ORDEM_CLASSES.map((id) => {
+    const c = CLASSES[id];
+    const li = document.createElement('li');
+    li.innerHTML = `<button type="button" data-classe="${id}">
+      <span class="retrato"><img src="assets/personagens/${c.arte}.png" alt=""></span>
+      <span><b>${c.nome} · ${c.papel}</b><small>${c.descricao}</small></span></button>`;
+    return li;
+  }));
+  return new Promise((ok) => {
+    lista.onclick = (e) => {
+      const b = e.target.closest('button[data-classe]');
+      if (!b) return;
+      dlg.close();
+      ok(b.dataset.classe);
+    };
+    dlg.oncancel = (e) => e.preventDefault();
+    dlg.showModal();
+  });
+}
+
+function mostrarAusencia({ tempo, ganho, limitado }) {
+  if (!ganho) return;
+  $('ausencia-texto').textContent = `Seu time lutou por ${duracao(tempo)}${limitado ? ' (o máximo guardado é 8 h)' : ''} e juntou ${numero(ganho)} Edinho.`;
+  const dlg = $('dlg-ausencia');
+  if (!dlg.open) dlg.showModal();
+}
+
+// ---------- avisos ----------
+let avisoTimer = 0;
+function avisar(texto, tom = '') {
+  const el = $('aviso');
+  el.textContent = texto;
+  el.className = `aviso ${tom}`;
+  clearTimeout(avisoTimer);
+  avisoTimer = setTimeout(() => { el.textContent = ''; el.className = 'aviso'; }, 6000);
+}
+
+function receberEventos(eventos) {
+  for (const e of eventos) {
+    if (e.tipo === 'fase') {
+      const d = distritoDaFase(e.fase);
+      if (ehChefe(e.fase)) avisar(`Chefe do distrito ${d.indice + 1}! Vença em ${TEMPO_CHEFE / 1000} s.`);
+    } else if (e.tipo === 'chefeVencido') {
+      avisar(`Chefe vencido! Distrito ${distritoDaFase(e.fase + 1).indice + 1}: ${distritoDaFase(e.fase + 1).nome} liberado.`, 'bom');
+      alterado = true;
+    } else if (e.tipo === 'derrota') {
+      avisar(e.motivo === 'tempo'
+        ? `O tempo do chefe acabou. Voltando para a fase ${rotuloFase(jogo.s.fase)}: suba o nível do time e tente de novo com a seta ›.`
+        : `O time caiu. Voltando para a fase ${rotuloFase(jogo.s.fase)}: suba o nível do time e tente de novo com a seta ›.`, 'ruim');
+    } else if (e.tipo === 'venceu') {
+      alterado = true;
+    }
+  }
+}
+
+// ---------- pintura dos painéis ----------
+function pintarHud() {
+  const s = jogo.s;
+  const d = distritoDaFase(s.fase);
+  $('distrito').textContent = `Distrito ${d.indice + 1} · ${d.nome}${d.volta ? ` (volta ${d.volta + 1})` : ''}`;
+  $('fase').textContent = `Fase ${rotuloFase(s.fase)}`;
+  $('fase-rotulo').textContent = rotuloFase(s.fase);
+  $('edinho').textContent = numero(s.edinho);
+  $('renda').textContent = numero(s.renda || 0);
+  $('fase-ant').disabled = s.fase <= 1;
+  $('fase-prox').disabled = s.fase >= s.faseMax;
+  $('auto').checked = s.autoAvancar;
+
+  const total = jogo.totalOndas();
+  const ondas = $('ondas');
+  if (ondas.childElementCount !== total) ondas.replaceChildren(...Array.from({ length: total }, () => document.createElement('li')));
+  [...ondas.children].forEach((li, i) => {
+    li.className = `${i < jogo.onda ? 'feita' : i === jogo.onda ? 'agora' : ''}${ehChefe(s.fase) ? ' chefe' : ''}`;
+  });
+  ondas.setAttribute('aria-label', ehChefe(s.fase) ? 'Luta contra o chefe' : `Onda ${Math.min(jogo.onda + 1, total)} de ${total}`);
+
+  const caixa = $('chefe-tempo');
+  const comChefe = jogo.chefeRestante > 0 && jogo.etapa === 'luta';
+  caixa.hidden = !comChefe;
+  if (comChefe) {
+    $('chefe-barra').style.transform = `scaleX(${jogo.chefeRestante / TEMPO_CHEFE})`;
+    $('chefe-seg').textContent = `${Math.ceil(jogo.chefeRestante / 1000)} s`;
+  }
+}
+
+function pintarTime() {
+  const s = jogo.s;
+  const lista = $('lista-time');
+  const chave = s.time.map((m) => m.classe).join(',');
+  if (chave !== estruturaTime) {
+    estruturaTime = chave;
+    lista.replaceChildren(...s.time.map((m, i) => {
+      const c = CLASSES[m.classe];
+      const li = document.createElement('li');
+      li.className = 'membro';
+      li.dataset.indice = String(i);
+      li.innerHTML = `
+        <span class="retrato"><img src="assets/personagens/${c.arte}.png" alt=""></span>
+        <div class="membro-info">
+          <b>${c.nome}</b>
+          <small>${c.papel} · <span class="nivel"></span></small>
+          <div class="numeros-membro"><span>Vida <strong class="v"></strong></span><span>Ataque <strong class="a"></strong></span></div>
+          <div class="vida-mini" aria-hidden="true"><i></i></div>
+        </div>
+        <button type="button" class="btn subir" data-indice="${i}"><span class="subir-txt"></span><small class="subir-custo"></small></button>`;
+      return li;
+    }));
+  }
+  [...lista.children].forEach((li) => {
+    const i = Number(li.dataset.indice);
+    const m = s.time[i];
+    const a = atributos(m.classe, m.nivel);
+    const h = jogo.herois.find((x) => x.classe === m.classe);
+    li.querySelector('.nivel').textContent = `Nível ${m.nivel}`;
+    li.querySelector('.v').textContent = numero(a.vida);
+    li.querySelector('.a').textContent = numero(a.ataque * 1000 / a.intervalo);
+    li.querySelector('.a').parentElement.title = 'Dano por segundo';
+    li.classList.toggle('caido', Boolean(h?.caido));
+    li.querySelector('.vida-mini i').style.transform = `scaleX(${h ? Math.max(0, h.vida / h.vidaMax) : 1})`;
+    const compra = compraNiveis(m.nivel, vezes, s.edinho);
+    const niveis = vezes === 'max' ? compra.niveis : vezes;
+    const custo = vezes === 'max' ? (compra.niveis ? compra.custo : custoNivel(m.nivel)) : compra.custo;
+    const b = li.querySelector('.subir');
+    b.disabled = vezes === 'max' ? compra.niveis === 0 : custo > s.edinho;
+    li.querySelector('.subir-txt').textContent = `Subir ${Math.max(1, niveis)} nível${Math.max(1, niveis) > 1 ? 'is' : ''}`;
+    li.querySelector('.subir-custo').textContent = b.disabled ? `faltam ${numero(custo - s.edinho)} Edinho` : `${numero(custo)} Edinho`;
+    b.setAttribute('aria-label', `Subir ${CLASSES[m.classe].nome} ${Math.max(1, niveis)} nível. ${li.querySelector('.subir-custo').textContent}`);
+  });
+}
+
+function pintarRecruta() {
+  const s = jogo.s;
+  const custo = jogo.custoRecruta();
+  const livres = ORDEM_CLASSES.filter((id) => !s.time.some((m) => m.classe === id));
+  $('recruta-resumo').textContent = custo === null
+    ? `Time completo (${TIME_MAX} de ${TIME_MAX}). Em breve: trocar quem luta.`
+    : `Vagas no time: ${s.time.length} de ${TIME_MAX}. O próximo recruta custa ${numero(custo)} Edinho.`;
+  const lista = $('lista-recruta');
+  const chave = `${livres.join(',')}|${custo}`;
+  if (chave !== estruturaRecruta) {
+    estruturaRecruta = chave;
+    lista.replaceChildren(...(custo === null ? [] : livres).map((id) => {
+      const c = CLASSES[id];
+      const li = document.createElement('li');
+      li.className = 'recruta';
+      li.innerHTML = `
+        <span class="retrato"><img src="assets/personagens/${c.arte}.png" alt=""></span>
+        <div><b>${c.nome}</b><span class="papel">${c.papel}</span><p>${c.descricao}</p>
+          <button type="button" class="btn recrutar" data-classe="${id}">Recrutar <small class="recruta-custo"></small></button></div>`;
+      return li;
+    }));
+  }
+  lista.querySelectorAll('.recrutar').forEach((b) => {
+    b.disabled = custo === null || s.edinho < custo;
+    b.querySelector('.recruta-custo').textContent = b.disabled ? `faltam ${numero(custo - s.edinho)} Edinho` : `${numero(custo)} Edinho`;
+  });
+}
+
+function pintarConta() {
+  const c = nuvem.contaNuvem();
+  $('conta-fora').hidden = Boolean(c);
+  $('conta-dentro').hidden = !c;
+  $('btn-conta').textContent = c ? c.usuario : 'Conta';
+  if (c) {
+    $('conta-nome').textContent = c.usuario;
+    $('conta-sinc').textContent = estadoSinc || (ultimoEnvio ? `Salvo na nuvem há ${duracao(Date.now() - ultimoEnvio)}.` : 'Ainda não salvo na nuvem nesta sessão.');
+  }
+  if (jogo) {
+    const s = jogo.s;
+    const linhas = [['Fase mais longe', rotuloFase(s.faseMax)], ['Inimigos derrotados', numero(s.abates)], ['Chefes vencidos', numero(s.chefes)], ['Edinho ganho no total', numero(s.edinhoTotal)]];
+    $('numeros').innerHTML = linhas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+  }
+}
+
+function pintarTudo() {
+  pintarHud();
+  pintarTime();
+  pintarRecruta();
+  pintarConta();
+}
+
+// ---------- abas (setas do teclado mudam de aba) ----------
+function ligarAbas() {
+  const abas = [...document.querySelectorAll('[role="tab"]')];
+  const abrir = (aba, focar) => {
+    for (const a of abas) {
+      const sel = a === aba;
+      a.setAttribute('aria-selected', String(sel));
+      a.tabIndex = sel ? 0 : -1;
+      $(a.getAttribute('aria-controls')).hidden = !sel;
+    }
+    if (focar) aba.focus();
+  };
+  abas.forEach((a, i) => {
+    a.addEventListener('click', () => abrir(a));
+    a.addEventListener('keydown', (e) => {
+      const passo = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (e.key === 'Home') { e.preventDefault(); abrir(abas[0], true); }
+      else if (e.key === 'End') { e.preventDefault(); abrir(abas[abas.length - 1], true); }
+      else if (passo) { e.preventDefault(); abrir(abas[(i + passo + abas.length) % abas.length], true); }
+    });
+  });
+  $('btn-conta').addEventListener('click', () => {
+    abrir($('aba-conta'));
+    $('painel').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    $('aba-conta').focus({ preventScroll: true });
+  });
+}
+
+function ligarControles() {
+  $('fase-ant').addEventListener('click', () => { jogo.irParaFase(jogo.s.fase - 1); alterado = true; pintarHud(); });
+  $('fase-prox').addEventListener('click', () => { jogo.irParaFase(jogo.s.fase + 1); alterado = true; pintarHud(); });
+  $('auto').addEventListener('change', () => { jogo.alternarAuto(); alterado = true; pintarHud(); });
+  document.querySelector('.compra').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-vezes]');
+    if (!b) return;
+    vezes = b.dataset.vezes === 'max' ? 'max' : Number(b.dataset.vezes);
+    document.querySelectorAll('.compra button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    pintarTime();
+  });
+  $('lista-time').addEventListener('click', (e) => {
+    const b = e.target.closest('.subir');
+    if (!b || b.disabled) return;
+    if (jogo.subirNivel(Number(b.dataset.indice), vezes)) { alterado = true; pintarTime(); pintarHud(); }
+  });
+  $('lista-recruta').addEventListener('click', (e) => {
+    const b = e.target.closest('.recrutar');
+    if (!b || b.disabled) return;
+    if (jogo.recrutar(b.dataset.classe)) {
+      alterado = true;
+      avisar(`${CLASSES[b.dataset.classe].nome} entrou para o time.`, 'bom');
+      pintarTudo();
+    }
+  });
+
+  // conta
+  const form = $('form-conta');
+  let modo = 'entrar';
+  form.querySelectorAll('button[data-modo]').forEach((b) => b.addEventListener('click', () => { modo = b.dataset.modo; }));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const usuario = $('usuario').value.trim();
+    const senha = $('senha').value;
+    const erroEl = $('conta-erro');
+    $('usuario').removeAttribute('aria-invalid');
+    $('senha').removeAttribute('aria-invalid');
+    const erroUsuario = nuvem.validarUsuario(usuario);
+    if (erroUsuario) { erroEl.textContent = erroUsuario; $('usuario').setAttribute('aria-invalid', 'true'); $('usuario').focus(); return; }
+    if (senha.length < 6) { erroEl.textContent = 'A senha precisa ter pelo menos 6 caracteres.'; $('senha').setAttribute('aria-invalid', 'true'); $('senha').focus(); return; }
+    const botoes = form.querySelectorAll('button');
+    botoes.forEach((b) => { b.disabled = true; });
+    erroEl.textContent = modo === 'criar' ? 'Criando a conta…' : 'Entrando…';
+    try {
+      await nuvem.entrar(usuario, senha, modo === 'criar');
+      erroEl.textContent = '';
+      form.reset();
+      await juntarComNuvem();
+      avisar(`Conectado como ${usuario}. O progresso agora é salvo na nuvem.`, 'bom');
+    } catch (erro) {
+      erroEl.textContent = erro.message;
+    } finally {
+      botoes.forEach((b) => { b.disabled = false; });
+      pintarConta();
+    }
+  });
+  $('salvar-agora').addEventListener('click', async () => {
+    estadoSinc = 'Salvando…';
+    pintarConta();
+    await enviarNuvem();
+  });
+  $('sair-conta').addEventListener('click', async () => {
+    await enviarNuvem();
+    await nuvem.sair();
+    avisar('Você saiu da conta. O jogo continua salvo neste aparelho.');
+    pintarConta();
+  });
+}
+
+/** Ao entrar: o progresso maior fica; se forem diferentes de verdade, pergunta. */
+async function juntarComNuvem() {
+  let remoto;
+  try { remoto = await nuvem.baixar(); } catch (erro) { estadoSinc = erro.message; return; }
+  nuvem.marcarVersao(remoto.versao);
+  const s = remoto.dados ? lerSalvoTexto(remoto.dados) : null;
+  if (s && jogo) {
+    const novoAqui = jogo.s.faseMax <= 1 && jogo.s.edinhoTotal < 50;
+    if (novoAqui) trocarSalvo(s);
+    else if (progresso(s) !== progresso(jogo.s)) {
+      const escolha = await perguntarConflito(s, jogo.s);
+      if (escolha === 'nuvem') trocarSalvo(s);
+    }
+  }
+  await enviarNuvem();
+}
+
+// ---------- laço ----------
+let ultimoQuadro = 0;
+let acumulado = 0;
+let ultimaPintura = 0;
+
+function quadro(agora) {
+  const dt = ultimoQuadro ? agora - ultimoQuadro : 16;
+  ultimoQuadro = agora;
+  avancar(dt);
+  const eventos = jogo.eventos.splice(0);
+  if (eventos.length) { cena.receber(jogo, eventos); receberEventos(eventos); }
+  cena.desenhar(jogo, Math.min(dt, 100));
+  if (agora - ultimaPintura > 200) { ultimaPintura = agora; pintarHud(); pintarTime(); pintarRecruta(); }
+  requestAnimationFrame(quadro);
+}
+
+function avancar(dt) {
+  if (dt > SIMULA_MAX) {
+    mostrarAusencia(jogo.aplicarAusencia(dt));
+    acumulado = 0;
+    return;
+  }
+  acumulado += dt;
+  let passos = 0;
+  while (acumulado >= PASSO && passos < 4000) { jogo.passo(PASSO); acumulado -= PASSO; passos += 1; }
+}
+
+// Aba escondida: o navegador para os quadros; ao voltar, o tempo fora é recuperado.
+let escondidaEm = 0;
+document.addEventListener('visibilitychange', () => {
+  if (!jogo) return;
+  if (document.hidden) {
+    escondidaEm = performance.now();
+    salvarLocal();
+    if (alterado) void enviarNuvem(true);
+  } else if (escondidaEm) {
+    ultimoQuadro = performance.now() - Math.max(0, performance.now() - escondidaEm);
+    escondidaEm = 0;
+  }
+});
+addEventListener('pagehide', () => { salvarLocal(); if (jogo && nuvem.contaNuvem() && alterado) void enviarNuvem(true); });
+
+// ---------- início ----------
+async function iniciar() {
+  limparJogoAntigo();
+  ligarAbas();
+  let arte;
+  try {
+    arte = await carregarArte();
+  } catch {
+    $('carregando').textContent = 'Não deu para carregar a arte do jogo. Confira a internet e recarregue a página.';
+    return;
+  }
+  let salvo = lerSalvoLocal();
+  if (nuvem.contaNuvem()) {
+    try {
+      const remoto = await nuvem.baixar();
+      nuvem.marcarVersao(remoto.versao);
+      const s = remoto.dados ? lerSalvoTexto(remoto.dados) : null;
+      if (s && progresso(s) > progresso(salvo)) salvo = s;
+    } catch (erro) {
+      estadoSinc = erro.message;
+    }
+  }
+  $('carregando').hidden = true;
+  if (!salvo) salvo = novoSalvo(await escolherClasse());
+  jogo = new Jogo(salvo);
+  cena = new Cena($('tela'), arte);
+  ligarControles();
+  const fora = Date.now() - (salvo.salvoEm || Date.now());
+  if (fora > AUSENCIA_MIN) mostrarAusencia(jogo.aplicarAusencia(fora));
+  salvarLocal();
+  pintarTudo();
+  requestAnimationFrame(quadro);
+  setInterval(salvarLocal, 5000);
+  setInterval(() => {
+    pintarConta();
+    if (alterado && nuvem.contaNuvem() && Date.now() - ultimoEnvio > 60_000) void enviarNuvem();
+  }, 10_000);
+  if (nuvem.contaNuvem()) void enviarNuvem();
+}
+
+void iniciar();
