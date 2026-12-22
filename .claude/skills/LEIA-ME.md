@@ -48,6 +48,21 @@ Para trazer versão nova, comparar com a origem e refazer o bloco de adaptação
 | editorial-service-booking | Meng To | Sites de salão e barbearia: vitrine de serviços e agendamento |
 | landing-page-design | Elaya | Estrutura e texto de landing page (só para site público de cliente) |
 
+### D - Jogos (Cyberidle e jogos futuros; trazidas em 22/12/2026 a pedido do dono)
+
+O Claude usa sozinho quando o trabalho é de jogo. Avaliadas antes de entrar: sem gatilhos
+automáticos, sem servidor extra, sem instrução escondida, scripts lidos.
+
+| Skill | Autor | Para quê |
+| --- | --- | --- |
+| game-detail-bar | Xyloforge | Régua de qualidade de jogo (resposta a cada ação, conteúdo variado, equilíbrio, saves, desempenho no celular) e guias por gênero, entre eles idle/economia. Traz `phone_perf.mjs` (mede o jogo num celular simulado) |
+| game-asset-pipeline | Xyloforge | Como pedir e processar arte, efeitos, sons e música (sem o script de baixar sons, ver o bloco de adaptação) |
+| game-feel | gamedev-skills | "Peso" dos golpes: tremida de tela, congelamento curto, impacto, recuo |
+
+Ficaram de fora de propósito: o resto da coleção gamedev-skills (≈80 skills, quase todas de
+motores que não usamos, mais um "roteador" e um modo que constrói o jogo sozinho em rodadas) e o
+`free_sfx.mjs` da Xyloforge.
+
 ## Origem e licença
 
 | Coleção | Repositório | Commit copiado |
@@ -56,10 +71,13 @@ Para trazer versão nova, comparar com a origem e refazer o bloco de adaptação
 | Emil Kowalski | github.com/emilkowalski/skills | `82d613b20ae1` (17/12/2026) |
 | Elaya | github.com/elayadesign/ai-design-skills | `456d9e0d3e2d` (02/11/2026) |
 | Meng To | github.com/MengTo/Skills | `e822e1e038c9` (21/12/2026) |
+| Xyloforge | github.com/Xyloforge/claude-game-skills | `e5ef9c2359c6` (17/12/2026) |
+| gamedev-skills | github.com/gamedev-skills/awesome-gamedev-agent-skills | `2edd54a2af72` (21/12/2026) |
 
-Todas MIT; os textos das licenças estão em `LICENCAS/`. Fora do original: a pasta `agents/`
+Todas MIT, menos a gamedev-skills (Apache-2.0, com o `NOTICE`); os textos das licenças estão em `LICENCAS/`. Fora do original: a pasta `agents/`
 das skills do Jakub (configuração do Codex, não serve ao Claude), o bloco de adaptação e, no
-`viewport-audit/sweep.mjs`, o jeito de achar o Playwright (abaixo).
+`viewport-audit/sweep.mjs` e no `game-detail-bar/scripts/phone_perf.mjs`, o jeito de achar o
+Playwright (abaixo); na `game-asset-pipeline`, a falta do `free_sfx.mjs`.
 
 ## Playwright (prints e medições)
 

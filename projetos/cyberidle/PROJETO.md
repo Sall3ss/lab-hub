@@ -64,6 +64,24 @@ publica o hub e, no mesmo job, o jogo no projeto Pages `cyberidle-game`.
 
 ## Estado
 
+**22/12/2026 - etapa 4: ranking na nuvem (pedido do dono).** Aba **Ranking**
+(entre Chips e Conta) com 3 placares: **Mais longe** (fase mais longe; empate, quem chegou antes),
+**Coleção** (estrelas de evolução; empate, mais formas) e **Chefes** (vencidos, contando
+repetidos). Top 50, com a linha de quem está jogando marcada e, se estiver fora do top, "Seu
+lugar" embaixo. Aberto para quem não tem conta (com convite "Criar conta"). A nuvem calcula tudo
+**a partir do save** que já recebe a cada salvamento (tabela `cyberidle_placar`, migration 0055):
+o jogador não manda números à parte. Número que não fecha (fase alta demais para o tempo de
+conta, forma de distrito não alcançado, coleção maior que os hacks) tira a conta do placar
+público e mostra o motivo só para ela; o save nunca é recusado. Regras em
+`nuvem/functions/api/nuvem/[[rota]].js` (espelham `dados.js`: mudou distrito/forma/cópias lá, mudar
+lá também). Limite honesto: o jogo roda no navegador, então isso barra número absurdo, não um
+trapaceiro paciente. Junto: o nome de usuário longo no topo empurrava a página para fora da tela
+do celular (defeito desde a etapa 1); agora é cortado com "…". Conferido local no PC, 390 e 320
+(nome de 20 letras), com a função da nuvem num banco de teste: visitante, criar conta pelo
+ranking, os 3 placares, erro da nuvem com "Tentar de novo", teclado, sem rolagem lateral, sem erro.
+As tabelas antigas da 0003 (ranking/mercado/entregas do jogo Tibia) seguem vazias; apagar só com
+a regra de remoção.
+
 **22/12/2026 - etapa 3: chips, baús e forja (pedido do dono).** Aba **Chips** (a aba Recrutar
 foi para dentro da aba Time, para caber no celular). Chip de Ataque, de Blindagem (vida) e de
 Reflexo (velocidade), em 5 raridades (Comum, Incomum, Raro, Épico, Lendário; bônus de +6% a +60%

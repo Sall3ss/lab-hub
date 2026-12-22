@@ -553,6 +553,7 @@ function pintarConta() {
   $('conta-fora').hidden = Boolean(c);
   $('conta-dentro').hidden = !c;
   $('btn-conta').textContent = c ? c.usuario : 'Conta';
+  if (c) { $('btn-conta').title = c.usuario; $('btn-conta').setAttribute('aria-label', `Conta: ${c.usuario}`); } else { $('btn-conta').removeAttribute('title'); $('btn-conta').removeAttribute('aria-label'); }
   if (c) {
     $('conta-nome').textContent = c.usuario;
     $('conta-sinc').textContent = estadoSinc || (ultimoEnvio ? `Salvo na nuvem há ${duracao(Date.now() - ultimoEnvio)}.` : 'Ainda não salvo na nuvem nesta sessão.');
@@ -562,6 +563,125 @@ function pintarConta() {
     const linhas = [['Fase mais longe', rotuloFase(s.faseMax)], ['Inimigos derrotados', numero(s.abates)], ['Chefes vencidos', numero(s.chefes)], ['Inimigos hackeados', numero(s.hacks)], ['Edinho ganho no total', numero(s.edinhoTotal)]];
     $('numeros').innerHTML = linhas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
   }
+}
+
+// ---------- ranking (etapa 4) ----------
+const RANKING = {
+  fase: { explica: 'Quem chegou mais longe nas fases. Empate: quem chegou primeiro.' },
+  colecao: { explica: 'Soma das estrelas de evolução da coleção. Empate: mais formas diferentes.' },
+  chefes: { explica: 'Chefes vencidos, contando os repetidos.' },
+};
+let tipoRanking = 'fase';
+let rankingEm = 0;
+let rankingTipoCarregado = '';
+let rankingPedido = 0;
+
+function valorRanking(r) {
+  if (tipoRanking === 'colecao') return [`${r.estagios} ★`, `${r.colecao} de ${ORDEM_FORMAS.length} formas`];
+  if (tipoRanking === 'chefes') return [numero(r.chefes), `fase ${rotuloFase(r.fase)}`];
+  return [rotuloFase(r.fase), `${numero(r.chefes)} chefes`];
+}
+
+function linhaRanking(r) {
+  const li = document.createElement('li');
+  li.className = `posto${r.voce ? ' voce' : ''}`;
+  const [valor, extra] = valorRanking(r);
+  const pos = document.createElement('span');
+  pos.className = 'pos';
+  pos.textContent = r.pos ? `${r.pos}º` : '-';
+  const quem = document.createElement('div');
+  quem.className = 'quem';
+  const nome = document.createElement('b');
+  nome.textContent = r.usuario;
+  const det = document.createElement('small');
+  det.textContent = `${r.voce ? 'Você · ' : ''}${CLASSES[r.classe]?.nome ?? ''} · ${extra}`;
+  quem.append(nome, det);
+  const v = document.createElement('span');
+  v.className = 'valor';
+  v.textContent = valor;
+  li.append(pos, quem, v);
+  return li;
+}
+
+function pintarRanking(dados) {
+  const lista = $('lista-ranking');
+  lista.replaceChildren(...dados.lista.map(linhaRanking));
+  const caixa = $('ranking-voce');
+  caixa.replaceChildren();
+  const conta = nuvem.contaNuvem();
+  const voceNaLista = dados.lista.some((r) => r.voce);
+  if (!conta) {
+    const p = document.createElement('p');
+    p.className = 'rotulo';
+    p.textContent = 'Crie uma conta para aparecer no ranking. O progresso também passa a abrir no PC e no celular.';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn primario';
+    b.textContent = 'Criar conta';
+    b.addEventListener('click', () => { $('aba-conta').click(); $('usuario').focus(); });
+    caixa.append(p, b);
+  } else if (!dados.voce) {
+    const p = document.createElement('p');
+    p.className = 'rotulo';
+    p.textContent = 'Seu lugar aparece depois do próximo salvamento na nuvem (até 1 minuto jogando).';
+    caixa.append(p);
+  } else if (!voceNaLista) {
+    const p = document.createElement('p');
+    p.className = 'rotulo';
+    p.textContent = dados.voce.conferencia ? 'Você (fora do ranking público por enquanto)' : 'Seu lugar';
+    const ol = document.createElement('ol');
+    ol.className = 'lista-ranking';
+    ol.append(linhaRanking(dados.voce));
+    caixa.append(p, ol);
+    if (dados.voce.conferencia) {
+      const aviso = document.createElement('p');
+      aviso.className = 'aviso';
+      aviso.textContent = `Seus números estão em conferência: ${dados.voce.conferencia}. Se você jogou antes de criar a conta, isso se resolve sozinho com o tempo de conta.`;
+      caixa.append(aviso);
+    }
+  }
+  caixa.hidden = !caixa.childElementCount;
+  $('ranking-estado').textContent = dados.lista.length
+    ? `${numero(dados.total)} ${dados.total === 1 ? 'jogador' : 'jogadores'} no ranking.`
+    : 'Ninguém no ranking ainda. Seja o primeiro.';
+}
+
+async function carregarRanking(forcar = false) {
+  // Memória de 1 minuto, só para o mesmo tipo e a mesma conta (entrar ou sair recarrega).
+  const chave = `${tipoRanking}|${nuvem.contaNuvem()?.usuario ?? ''}`;
+  if (!forcar && rankingTipoCarregado === chave && Date.now() - rankingEm < 60_000) return;
+  const pedido = ++rankingPedido;
+  const botao = $('ranking-atualizar');
+  botao.disabled = true;
+  $('ranking-estado').textContent = 'Carregando o ranking...';
+  try {
+    if (nuvem.contaNuvem() && alterado) await enviarNuvem(); // o seu lugar já com o progresso de agora
+    const dados = await nuvem.placar(tipoRanking);
+    if (pedido !== rankingPedido) return;
+    rankingEm = Date.now();
+    rankingTipoCarregado = chave;
+    pintarRanking(dados);
+    botao.textContent = 'Atualizar';
+  } catch (erro) {
+    if (pedido !== rankingPedido) return;
+    $('ranking-estado').textContent = erro.message;
+    botao.textContent = 'Tentar de novo';
+  } finally {
+    if (pedido === rankingPedido) botao.disabled = false;
+  }
+}
+
+function ligarRanking() {
+  const filtro = document.querySelector('.filtro-ranking');
+  filtro.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-tipo]');
+    if (!b || b.dataset.tipo === tipoRanking) return;
+    tipoRanking = b.dataset.tipo;
+    for (const x of filtro.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+    $('ranking-explica').textContent = RANKING[tipoRanking].explica;
+    void carregarRanking();
+  });
+  $('ranking-atualizar').addEventListener('click', () => void carregarRanking(true));
 }
 
 function pintarTudo() {
@@ -585,6 +705,7 @@ function ligarAbas() {
     }
     if (aba.id === 'aba-colecao') $('selo-colecao').hidden = true;
     if (aba.id === 'aba-chips') $('selo-chips').hidden = true;
+    if (aba.id === 'aba-ranking' && jogo) void carregarRanking();
     if (focar) aba.focus();
   };
   abas.forEach((a, i) => {
@@ -789,6 +910,7 @@ async function iniciar() {
   cena = new Cena($('tela'), arte);
   ligarControles();
   ligarChips();
+  ligarRanking();
   const fora = Date.now() - (salvo.salvoEm || Date.now());
   if (fora > AUSENCIA_MIN) mostrarAusencia(jogo.aplicarAusencia(fora));
   salvarLocal();

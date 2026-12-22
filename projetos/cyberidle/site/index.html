@@ -68,6 +68,7 @@
         <button role="tab" type="button" id="aba-time" aria-controls="p-time" aria-selected="true">Time</button>
         <button role="tab" type="button" id="aba-colecao" aria-controls="p-colecao" aria-selected="false" tabindex="-1">Coleção<span class="selo" id="selo-colecao" hidden> novo</span></button>
         <button role="tab" type="button" id="aba-chips" aria-controls="p-chips" aria-selected="false" tabindex="-1">Chips<span class="selo" id="selo-chips" hidden> novo</span></button>
+        <button role="tab" type="button" id="aba-ranking" aria-controls="p-ranking" aria-selected="false" tabindex="-1">Ranking</button>
         <button role="tab" type="button" id="aba-conta" aria-controls="p-conta" aria-selected="false" tabindex="-1">Conta</button>
       </div>
 
@@ -119,6 +120,21 @@
         <h2 class="secao">Seus chips</h2>
         <p class="lede">Forja: 3 chips iguais viram 1 da raridade acima.</p>
         <ul class="lista-chips" id="lista-chips"></ul>
+      </div>
+
+      <div role="tabpanel" id="p-ranking" aria-labelledby="aba-ranking" class="aba-corpo" hidden>
+        <div class="compra filtro-ranking" role="group" aria-label="Tipo de ranking">
+          <button type="button" data-tipo="fase" aria-pressed="true">Mais longe</button>
+          <button type="button" data-tipo="colecao" aria-pressed="false">Coleção</button>
+          <button type="button" data-tipo="chefes" aria-pressed="false">Chefes</button>
+        </div>
+        <p class="lede" id="ranking-explica">Quem chegou mais longe nas fases. Empate: quem chegou primeiro.</p>
+        <p class="sinc" id="ranking-estado" role="status"></p>
+        <ol class="lista-ranking" id="lista-ranking"></ol>
+        <div class="ranking-voce" id="ranking-voce" hidden></div>
+        <div class="acoes">
+          <button type="button" class="btn" id="ranking-atualizar">Atualizar</button>
+        </div>
       </div>
 
       <div role="tabpanel" id="p-conta" aria-labelledby="aba-conta" class="aba-corpo" hidden>

@@ -73,7 +73,10 @@ button:disabled { cursor: not-allowed; }
 .btn-conta {
   min-height: 36px; padding: 0 12px; border-radius: 8px;
   background: var(--superficie); border: 1px solid var(--borda); font-size: 0.85rem; font-weight: 600;
+  /* nome de usuário longo não empurra a página para fora da tela do celular (22/12) */
+  min-width: 0; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1;
 }
+.saldo, .logo { flex-shrink: 0; }
 
 /* ---------- área do jogo ---------- */
 .jogo {
@@ -266,7 +269,7 @@ button:disabled { cursor: not-allowed; }
 .membro.caido .retrato img { filter: grayscale(1) brightness(0.6); }
 
 /* ---------- coleção (etapa 2: companheiros hackeados) ---------- */
-.abas { grid-template-columns: repeat(4, 1fr); }
+.abas { grid-template-columns: repeat(5, 1fr); }
 .abas button { padding: 0 4px; }
 .selo { color: var(--ciano); font-size: 0.7rem; font-weight: 700; text-transform: uppercase; vertical-align: super; }
 .tipos { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 10px; font-size: 0.8rem; color: var(--suave); }
@@ -296,7 +299,7 @@ button:disabled { cursor: not-allowed; }
 .btn.subir-comp:not(:disabled) { background: linear-gradient(180deg, rgba(0, 229, 255, 0.22), rgba(0, 229, 255, 0.08)); border-color: var(--ciano); color: #eaffff; }
 .btn.subir-comp:not(:disabled) small { color: var(--ciano); }
 @media (max-width: 380px) {
-  .abas button { font-size: 0.85rem; }
+  .abas button { font-size: 0.8rem; padding: 0 2px; }
 }
 
 /* ---------- chips, baús e forja (etapa 3) ---------- */
@@ -334,3 +337,23 @@ button:disabled { cursor: not-allowed; }
 .chances summary::-webkit-details-marker { display: none; }
 .chances summary::before { content: '▸'; margin-right: 6px; }
 .chances[open] summary::before { content: '▾'; }
+
+/* ---------- ranking (etapa 4) ---------- */
+.filtro-ranking button { flex: 1 1 0; min-width: 0; padding: 0 6px; }
+.lista-ranking { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.posto {
+  display: grid; grid-template-columns: 2.4em minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  padding: 8px 10px; border-radius: var(--raio); background: var(--superficie-2); border: 1px solid var(--borda);
+}
+.posto .pos { font-family: var(--fonte-numero); font-weight: 700; color: var(--suave); font-variant-numeric: tabular-nums; }
+.posto:nth-child(1) .pos { color: var(--amarelo); }
+.posto:nth-child(2) .pos { color: #d9e1ff; }
+.posto:nth-child(3) .pos { color: #ffb08a; }
+.posto .quem { min-width: 0; }
+.posto .quem b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.95rem; }
+.posto .quem small { color: var(--suave); font-size: 0.78rem; }
+.posto .valor { font-family: var(--fonte-numero); font-weight: 700; color: var(--ciano); font-variant-numeric: tabular-nums; text-align: right; }
+.posto.voce { border-color: var(--magenta); box-shadow: inset 0 0 0 1px rgba(255, 60, 210, 0.3); }
+.ranking-voce { margin: 0 0 10px; }
+.ranking-voce .rotulo { margin: 0 0 6px; font-size: 0.8rem; color: var(--suave); }
+.ranking-voce .aviso { margin: 6px 0 0; font-size: 0.85rem; color: var(--amarelo); }

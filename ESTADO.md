@@ -55,6 +55,11 @@
 - 24/11: cabeçalhos de segurança em todas as páginas (`public/_headers`): não abre dentro de
   outro site, nosniff, HSTS, Referrer-Policy, câmera/localização desligadas e microfone só no
   próprio site (voz da Jean). Conferido no PC (1280) e celular (390) sem erro.
+- 22/12: **skills de jogo** em `.claude/skills/` (pedido do dono, conferidas antes: sem gatilhos,
+  sem servidor extra, sem instrução escondida): `game-detail-bar` e `game-asset-pipeline`
+  (Xyloforge, MIT; sem o `free_sfx.mjs`, que baixa sons se passando por navegador comum) e
+  `game-feel` (gamedev-skills, Apache-2.0). O resto da gamedev-skills (≈80, quase todas de motores)
+  ficou de fora. Lista em `.claude/skills/LEIA-ME.md`.
 - 21/12: **skills de interface** em `.claude/skills/` (escolha do dono após avaliar 5 coleções
   públicas, ≈350 skills): 11 de base (acessibilidade, layout, tipografia, cores, acabamento,
   textos em pt-BR, movimento, celular, conteúdo que pula, desempenho, visual genérico), 10 só
@@ -99,6 +104,7 @@
    22/12: etapa 2 - companheiros hackeados dos inimigos (aba Coleção, tipos em triângulo, evolução em 3 estágios, até 2 em campo).
    22/12: limpeza autorizada pelo dono - saiu o código do jogo antigo (`projetos/cyberidle/jogo/`) e as rotas antigas de ranking/mercado; tudo na tag `arquivo/cyberidle-tibia`.
    22/12: etapa 3 - chips com 5 raridades (2 por membro), baús (chefe, inimigos, compra) e forja 3 em 1; aba Recrutar foi para dentro da aba Time.
+   22/12: etapa 4 - ranking na nuvem (mais longe, coleção, chefes), calculado pela nuvem a partir do save (migration 0055).
    Estado e próximos passos na ficha dele.
 8. Regra do dono (26/10): nenhum projeto do hub pode rodar na VPS ou pesar nela - tudo no
    navegador ou na Cloudflare.

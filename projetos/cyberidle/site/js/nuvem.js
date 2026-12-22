@@ -103,3 +103,9 @@ export async function enviar(dados, manter = false) {
   marcarVersao(r.versao);
   return r;
 }
+
+/** Ranking (etapa 4, 22/12/2026): aberto; com conta, a nuvem devolve também o lugar dela. */
+export async function placar(tipo) {
+  const c = contaNuvem();
+  return pedir('GET', `placar?tipo=${encodeURIComponent(tipo)}`, undefined, c?.token);
+}
