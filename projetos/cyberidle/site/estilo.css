@@ -688,3 +688,4 @@ body::after {
     repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.1) 0 1px, transparent 1px 3px),
     radial-gradient(ellipse 75% 80% at 50% 55%, transparent 55%, rgba(0, 0, 0, 0.5));
 }
+a.logo { text-decoration: none; display: inline-block; }

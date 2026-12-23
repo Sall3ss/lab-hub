@@ -64,7 +64,25 @@ publica o hub e, no mesmo job, o jogo no projeto Pages `cyberidle-game`.
 
 ## Estado
 
-**23/12/2026 - visual v2 "cyberpunk de jogo" (pedido do dono: "mais bonito tipo o Valor Idle, só que cyberpunk"). AINDA NÃO PUBLICADO (vai junto com a etapa 5).**
+**23/12/2026 - página inicial (pedido do dono: "não abrir o site sempre direto no game"). AINDA NÃO PUBLICADA.**
+
+- `/` agora é a página inicial e o jogo mudou para `/jogar/` (`site/jogar/index.html`, caminhos
+  absolutos: `/estilo.css`, `/js/principal.js`, `/assets/...`). O logo do jogo volta para o início.
+  O progresso não muda de lugar (mesmo aparelho, mesmo localStorage, mesma nuvem).
+- Abertura com a cidade do jogo andando atrás (a mesma cena em modo vitrine, sem barras,
+  trocando de distrito a cada 8 s; no PC o time anda à direita do texto, no celular a cena fica
+  inteira em cima). Botão "Jogar agora", ou "Continuar" com fase, recorde e tamanho do time
+  quando já existe progresso no aparelho; "Conectado como ..." quando há conta.
+- Seções: Como funciona (4 cartões), Escolha sua classe (as 5, com especial), Os distritos (as
+  5, com regra e chefe), Quem chegou mais longe (top 5 da nuvem, com vazio, erro e "Tentar de
+  novo") e chamada final. Classes e distritos saem de `dados.js`: nunca ficam desatualizados.
+- Arquivos: `site/index.html`, `site/home.css`, `site/js/home.js`; `cena.js` ganhou o modo
+  vitrine (`opcoes.vitrine`, `frenteTime`).
+- Conferido: PC 1280, tablet 768, celular 390 e 320 (com reduzir movimento), link "Pular para o
+  conteúdo", ranking cheio/vazio/erro, "Continuar" levando ao jogo; varredura de larguras ok nas
+  duas páginas; testes do jogo em `/jogar/` ok.
+
+**23/12/2026 - visual v2 "cyberpunk de jogo" (pedido do dono: "mais bonito tipo o Valor Idle, só que cyberpunk"). PUBLICADO em 23/12 junto com a etapa 5 (commit bc69693), conferido no ar.**
 
 Do Valor Idle (valoridle.com.br) só foram tomadas as qualidades: fundo vivo, fonte pixelada,
 painéis emoldurados, botões grossos. Nada de nome, arte ou tela dele. Tudo desenhado por código.
@@ -105,7 +123,7 @@ painéis emoldurados, botões grossos. Nada de nome, arte ou tela dele. Tudo des
   para Godot/Roblox e repete as skills de interface).
 - Próximo, se o dono quiser: arte pintada (prompts para gerar fundos e personagens na IA).
 
-**22/12/2026 - etapa 5: ideias tiradas das skills de jogo (pedido do dono). AINDA NÃO PUBLICADA.**
+**22/12/2026 - etapa 5: ideias tiradas das skills de jogo (pedido do dono). PUBLICADA em 23/12 (commit bc69693).**
 Som ficou para depois (dono). Tudo conferido local no PC, 390 e 320, com "reduzir movimento", sem erro:
 - **Objetivo à vista** (linha "Objetivo" embaixo da luta, com barra): 9 objetivos em ordem (fase 1-5,
   recrutar, chefe 1-10, chip, ..., fase 4-1); cada um cumprido dá 1 baú comum. Depois deles: o próximo

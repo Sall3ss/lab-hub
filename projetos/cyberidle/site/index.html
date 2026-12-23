@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#070915">
   <meta name="color-scheme" content="dark">
-  <title>Cyberidle</title>
-  <meta name="description" content="Cyberidle - idle cyberpunk de navegador em fase beta: monte seu time e avance pelos distritos.">
-  <!-- Ícone: logo do Cyberidle enviada pelo dono (14/11/2026). -->
+  <title>Cyberidle · idle cyberpunk no navegador</title>
+  <meta name="description" content="Cyberidle - idle cyberpunk de navegador em fase beta: monte um time de até 4, hackeie inimigos e avance pelos distritos da megacidade, até com a aba fechada.">
+  <!-- Página inicial do Cyberidle (23/12/2026, pedido do dono: ter algo antes do jogo).
+       O jogo mora em /jogar/. Lab Hub, Claude (Opus 5.5). -->
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/icone/favicon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="/assets/icone/icone-192.png">
@@ -15,213 +16,92 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800&family=Silkscreen:wght@700&family=Tiny5&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="estilo.css">
-  <!-- Cyberidle recomeçado em 22/12/2026: idle cyberpunk lateral. Lab Hub, Claude (Opus 5.5). -->
+  <link rel="stylesheet" href="/estilo.css">
+  <link rel="stylesheet" href="/home.css">
 </head>
-<body>
+<body class="home">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
   <header class="topo">
-    <p class="logo" aria-label="Cyberidle">CYBER<span>IDLE</span></p>
-    <div class="saldo" title="Edinho, a moeda do jogo">
-      <span class="moeda" aria-hidden="true">E</span>
-      <strong id="edinho">0</strong>
-      <span class="saldo-rotulo">Edinho</span>
-    </div>
-    <button id="btn-conta" class="btn-conta" type="button">Conta</button>
+    <a class="logo" href="/" aria-label="Cyberidle: página inicial">CYBER<span>IDLE</span></a>
+    <nav class="home-nav" aria-label="Seções">
+      <a href="#como">Como funciona</a>
+      <a href="#classes">Classes</a>
+      <a href="#distritos">Distritos</a>
+      <a href="#ranking">Ranking</a>
+    </nav>
+    <a class="btn primario topo-jogar" href="/jogar/">Jogar</a>
   </header>
 
-  <main class="jogo">
-    <section class="palco" aria-labelledby="fase">
-      <div class="hud">
-        <div class="hud-fase">
-          <small id="distrito">Distrito 1 · Neon Baixo</small>
-          <h1 id="fase">Fase 1-1</h1>
+  <main id="conteudo">
+    <section class="hero" aria-labelledby="hero-titulo">
+      <canvas id="vitrine" class="hero-cena" aria-hidden="true"></canvas>
+      <div class="hero-texto">
+        <p class="selo-beta">Beta aberto · grátis no navegador</p>
+        <h1 id="hero-titulo" class="hero-logo">CYBER<span>IDLE</span></h1>
+        <p class="hero-frase">Monte um time de até 4, hackeie os inimigos para lutarem do seu lado e avance pelos distritos da megacidade. O time luta sozinho, até com a aba fechada.</p>
+        <div class="hero-acoes">
+          <a class="btn primario grande" id="cta-jogar" href="/jogar/"><span id="cta-texto">Jogar agora</span><small id="cta-detalhe">sem cadastro, começa em segundos</small></a>
+          <a class="btn grande" href="#como">Como funciona</a>
         </div>
-        <ol class="hud-ondas" id="ondas" aria-label="Ondas da fase"></ol>
-      </div>
-      <div class="tela-caixa">
-        <canvas id="tela" role="img" aria-label="Seu time lutando na rua contra os inimigos"></canvas>
-        <button type="button" class="drone" id="drone" hidden aria-label="Drone de dados passando: toque para ganhar Edinho em dobro por 60 segundos"><span class="drone-corpo" aria-hidden="true"></span><span class="drone-txt">2x</span></button>
-        <div class="carregando" id="carregando">Carregando a cidade…</div>
-      </div>
-      <div class="chefe-tempo" id="chefe-tempo" hidden>
-        <span>Chefe</span>
-        <div class="medidor" aria-hidden="true"><i id="chefe-barra"></i></div>
-        <b id="chefe-seg">30 s</b>
-      </div>
-      <p class="aviso" id="aviso" role="status" aria-live="polite"></p>
-      <div class="objetivo" id="objetivo">
-        <p><span class="objetivo-rotulo">Objetivo</span> <span id="objetivo-texto"></span> <span class="objetivo-num" id="objetivo-num"></span></p>
-        <div class="medidor-mini" aria-hidden="true"><i id="objetivo-barra"></i></div>
+        <p class="hero-conta" id="hero-conta" hidden></p>
       </div>
     </section>
 
-    <section class="controles" aria-label="Fases">
-      <div class="navega">
-        <button id="fase-ant" class="btn-icone" type="button" aria-label="Fase anterior">‹</button>
-        <span id="fase-rotulo" class="fase-rotulo">1-1</span>
-        <button id="fase-prox" class="btn-icone" type="button" aria-label="Próxima fase">›</button>
-      </div>
-      <label class="auto">
-        <input type="checkbox" id="auto">
-        <span>Avançar sozinho</span>
-      </label>
-      <p class="renda"><span id="renda">0</span> Edinho/s<span class="dobro" id="dobro" hidden></span></p>
+    <section class="home-secao" id="como" aria-labelledby="como-titulo">
+      <h2 class="home-titulo" id="como-titulo">Como funciona</h2>
+      <ul class="recursos">
+        <li class="recurso">
+          <img src="/assets/personagens/samurai.png" alt="" width="49" height="64">
+          <div><h3>Time que luta sozinho</h3><p>Escolha quem começa e recrute até 4. Junte Edinho, a moeda da rua, e suba o nível do time.</p></div>
+        </li>
+        <li class="recurso">
+          <img src="/assets/monstros/inseto.png" alt="" width="60" height="42">
+          <div><h3>Hackeie os inimigos</h3><p>Cada inimigo derrotado pode virar companheiro. Junte cópias para evoluir em 3 estágios.</p></div>
+        </li>
+        <li class="recurso">
+          <span class="icone-chip" aria-hidden="true"></span>
+          <div><h3>Chips, baús e forja</h3><p>Chips de 5 raridades, alguns com efeito: roubo de vida, ricochete, sobrecarga. 3 iguais viram 1 melhor.</p></div>
+        </li>
+        <li class="recurso">
+          <img src="/assets/monstros/mech.png" alt="" width="75" height="75">
+          <div><h3>Chefes e Reinício de rede</h3><p>Vença o chefe de cada distrito. Mais à frente, reinicie a rede para ganhar Núcleos: força para sempre.</p></div>
+        </li>
+      </ul>
     </section>
 
-    <section class="painel" id="painel" aria-label="Painel do time">
-      <div class="abas" role="tablist" aria-label="Painel">
-        <button role="tab" type="button" id="aba-time" aria-controls="p-time" aria-selected="true">Time</button>
-        <button role="tab" type="button" id="aba-colecao" aria-controls="p-colecao" aria-selected="false" tabindex="-1">Coleção<span class="selo" id="selo-colecao" hidden> novo</span></button>
-        <button role="tab" type="button" id="aba-chips" aria-controls="p-chips" aria-selected="false" tabindex="-1">Chips<span class="selo" id="selo-chips" hidden> novo</span></button>
-        <button role="tab" type="button" id="aba-ranking" aria-controls="p-ranking" aria-selected="false" tabindex="-1">Ranking</button>
-        <button role="tab" type="button" id="aba-conta" aria-controls="p-conta" aria-selected="false" tabindex="-1">Conta</button>
+    <section class="home-secao" id="classes" aria-labelledby="classes-titulo">
+      <h2 class="home-titulo" id="classes-titulo">Escolha sua classe</h2>
+      <p class="home-lede">Cinco classes, cada uma com um especial que carrega durante a luta.</p>
+      <ul class="classes" id="lista-classes"></ul>
+    </section>
+
+    <section class="home-secao" id="distritos" aria-labelledby="distritos-titulo">
+      <h2 class="home-titulo" id="distritos-titulo">Os distritos</h2>
+      <p class="home-lede">10 fases por distrito, a última é o chefe. Cada distrito muda o jeito de lutar.</p>
+      <ol class="distritos" id="lista-distritos"></ol>
+    </section>
+
+    <section class="home-secao" id="ranking" aria-labelledby="ranking-titulo">
+      <h2 class="home-titulo" id="ranking-titulo">Quem chegou mais longe</h2>
+      <p class="sinc" id="home-ranking-estado" role="status">Carregando o ranking…</p>
+      <ol class="lista-ranking home-ranking" id="home-ranking"></ol>
+      <div class="acoes">
+        <button type="button" class="btn" id="home-ranking-tentar" hidden>Tentar de novo</button>
+        <a class="btn" href="/jogar/">Ver o ranking completo no jogo</a>
       </div>
+    </section>
 
-      <div role="tabpanel" id="p-time" aria-labelledby="aba-time" class="aba-corpo">
-        <div class="compra" role="group" aria-label="Quantos níveis subir por toque">
-          <span>Subir</span>
-          <button type="button" data-vezes="1" aria-pressed="true">1</button>
-          <button type="button" data-vezes="10" aria-pressed="false">10</button>
-          <button type="button" data-vezes="max" aria-pressed="false">Máx</button>
-        </div>
-        <ul class="lista-time" id="lista-time"></ul>
-        <h2 class="secao" id="titulo-recrutar">Recrutar</h2>
-        <p class="lede" id="recruta-resumo"></p>
-        <ul class="lista-recruta" id="lista-recruta" aria-labelledby="titulo-recrutar"></ul>
-        <h2 class="secao" id="titulo-renascer" tabindex="-1">Reinício de rede</h2>
-        <p class="lede" id="renascer-texto"></p>
-        <div class="acoes">
-          <button type="button" class="btn" id="renascer-btn">Reiniciar a rede</button>
-        </div>
-      </div>
-
-      <div role="tabpanel" id="p-colecao" aria-labelledby="aba-colecao" class="aba-corpo" hidden>
-        <p class="lede" id="colecao-resumo"></p>
-        <p class="tipos" aria-label="Vantagem de tipo: Digital vence Mecânico, Mecânico vence Biológico, Biológico vence Digital">
-          <span class="tipo digital">Digital</span> vence <span class="tipo mecanico">Mecânico</span> vence <span class="tipo biologico">Biológico</span> vence <span class="tipo digital">Digital</span>
-        </p>
-        <p class="lede" id="colecao-distrito"></p>
-        <div class="compra" role="group" aria-label="Quantos níveis subir por toque">
-          <span>Subir</span>
-          <button type="button" data-vezes="1" aria-pressed="true">1</button>
-          <button type="button" data-vezes="10" aria-pressed="false">10</button>
-          <button type="button" data-vezes="max" aria-pressed="false">Máx</button>
-        </div>
-        <ul class="lista-colecao" id="lista-colecao"></ul>
-      </div>
-
-      <div role="tabpanel" id="p-chips" aria-labelledby="aba-chips" class="aba-corpo" hidden>
-        <h2 class="secao">Baús</h2>
-        <div class="baus">
-          <button type="button" class="btn bau" id="abrir-comum"><span>Abrir baú comum</span><small id="qtd-comum"></small></button>
-          <button type="button" class="btn bau chefe" id="abrir-chefe"><span>Abrir baú de chefe</span><small id="qtd-chefe"></small></button>
-          <button type="button" class="btn" id="comprar-bau"><span>Comprar baú comum</span><small id="custo-bau"></small></button>
-        </div>
-        <p class="bau-resultado" id="bau-resultado" role="status" aria-live="polite"></p>
-        <details class="chances">
-          <summary>Chance de cada raridade</summary>
-          <p id="chances-texto"></p>
-        </details>
-
-        <h2 class="secao">Encaixes do time</h2>
-        <p class="lede">Cada membro leva 2 chips. Toque num chip encaixado para tirar.</p>
-        <ul class="encaixes" id="encaixes"></ul>
-
-        <h2 class="secao">Seus chips</h2>
-        <p class="lede">Forja: 3 chips iguais viram 1 da raridade acima.</p>
-        <ul class="lista-chips" id="lista-chips"></ul>
-      </div>
-
-      <div role="tabpanel" id="p-ranking" aria-labelledby="aba-ranking" class="aba-corpo" hidden>
-        <div class="compra filtro-ranking" role="group" aria-label="Tipo de ranking">
-          <button type="button" data-tipo="fase" aria-pressed="true">Mais longe</button>
-          <button type="button" data-tipo="colecao" aria-pressed="false">Coleção</button>
-          <button type="button" data-tipo="chefes" aria-pressed="false">Chefes</button>
-        </div>
-        <p class="lede" id="ranking-explica">Quem chegou mais longe nas fases. Empate: quem chegou primeiro.</p>
-        <p class="sinc" id="ranking-estado" role="status"></p>
-        <ol class="lista-ranking" id="lista-ranking"></ol>
-        <div class="ranking-voce" id="ranking-voce" hidden></div>
-        <div class="acoes">
-          <button type="button" class="btn" id="ranking-atualizar">Atualizar</button>
-        </div>
-      </div>
-
-      <div role="tabpanel" id="p-conta" aria-labelledby="aba-conta" class="aba-corpo" hidden>
-        <div id="conta-fora">
-          <p class="lede">Você está jogando só neste aparelho. Com uma conta, o progresso fica salvo na nuvem e abre no PC e no celular.</p>
-          <form id="form-conta" class="form-conta" novalidate>
-            <div class="campo">
-              <label for="usuario">Usuário</label>
-              <input id="usuario" name="usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" placeholder="neon_runner" required>
-            </div>
-            <div class="campo">
-              <label for="senha">Senha</label>
-              <input id="senha" name="senha" type="password" autocomplete="current-password" minlength="6" required>
-              <small class="dica">Pelo menos 6 caracteres.</small>
-            </div>
-            <p class="erro" id="conta-erro" role="alert"></p>
-            <div class="acoes">
-              <button type="submit" class="btn primario" data-modo="entrar">Entrar</button>
-              <button type="submit" class="btn" data-modo="criar">Criar conta</button>
-            </div>
-          </form>
-        </div>
-        <div id="conta-dentro" hidden>
-          <p class="lede">Conectado como <strong id="conta-nome"></strong>.</p>
-          <p class="sinc" id="conta-sinc" role="status"></p>
-          <div class="acoes">
-            <button type="button" class="btn" id="salvar-agora">Salvar na nuvem agora</button>
-            <button type="button" class="btn" id="sair-conta">Sair da conta</button>
-          </div>
-        </div>
-        <dl class="numeros" id="numeros"></dl>
-      </div>
+    <section class="home-fim" aria-labelledby="fim-titulo">
+      <h2 id="fim-titulo" class="home-titulo">A rua não espera</h2>
+      <p class="home-lede">O progresso fica salvo neste aparelho. Com uma conta (no jogo, aba Conta) ele vai para a nuvem e abre no PC e no celular.</p>
+      <a class="btn primario grande" href="/jogar/">Jogar agora</a>
     </section>
   </main>
 
-  <dialog id="dlg-inicio" class="janela" aria-labelledby="inicio-titulo">
-    <h2 id="inicio-titulo">Bem-vindo ao Cyberidle</h2>
-    <p>Seu time luta sozinho pelas ruas da megacidade, mesmo com a aba fechada. Junte Edinho, suba o nível do time, recrute reforços, hackeie inimigos para lutarem do seu lado e vença o chefe de cada distrito para ganhar baús de chips.</p>
-    <p class="destaque">Escolha quem começa:</p>
-    <ul class="escolha" id="escolha-classe"></ul>
-  </dialog>
+  <footer class="home-rodape">
+    <p>Cyberidle · fase beta · arte e código próprios.</p>
+  </footer>
 
-  <dialog id="dlg-ausencia" class="janela" aria-labelledby="ausencia-titulo">
-    <h2 id="ausencia-titulo">Enquanto você estava fora</h2>
-    <p id="ausencia-texto"></p>
-    <form method="dialog" class="acoes"><button class="btn primario">Coletar</button></form>
-  </dialog>
-
-  <dialog id="dlg-equipar" class="janela" aria-labelledby="equipar-titulo">
-    <h2 id="equipar-titulo">Encaixar chip</h2>
-    <p id="equipar-texto"></p>
-    <ul class="escolha-encaixe" id="escolha-encaixe"></ul>
-    <form method="dialog" class="acoes"><button class="btn">Cancelar</button></form>
-  </dialog>
-
-  <dialog id="dlg-renascer" class="janela" aria-labelledby="renascer-titulo">
-    <h2 id="renascer-titulo">Reiniciar a rede?</h2>
-    <p id="renascer-pergunta"></p>
-    <ul class="lista-renascer">
-      <li><b>Volta ao começo:</b> fase (para a 1-1), Edinho e o nível do time e dos companheiros.</li>
-      <li><b>Fica com você:</b> o time recrutado, a coleção (estágios e cópias), os chips, os baús e o seu recorde no ranking.</li>
-    </ul>
-    <div class="acoes">
-      <button type="button" class="btn primario" id="renascer-sim">Reiniciar</button>
-      <button type="button" class="btn" id="renascer-nao">Cancelar</button>
-    </div>
-  </dialog>
-
-  <dialog id="dlg-conflito" class="janela" aria-labelledby="conflito-titulo">
-    <h2 id="conflito-titulo">Qual progresso usar?</h2>
-    <p>Há um progresso diferente salvo na nuvem. Escolha qual continua; o outro é descartado.</p>
-    <div class="conflito">
-      <button type="button" class="btn" id="usar-nuvem"></button>
-      <button type="button" class="btn" id="usar-local"></button>
-    </div>
-  </dialog>
-
-  <script type="module" src="js/principal.js"></script>
+  <script type="module" src="/js/home.js"></script>
 </body>
 </html>

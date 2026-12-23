@@ -67,8 +67,8 @@ export async function carregarArte() {
   const monstros = ['inseto', 'bolha', 'ciborgue', 'holograma', 'esqueleto', 'fera', 'daemon', 'mech', 'tita'];
   const arte = { personagens: {}, monstros: {} };
   await Promise.all([
-    ...personagens.map(async (n) => { arte.personagens[n] = await carregar(`assets/personagens/${n}.png`); }),
-    ...monstros.map(async (n) => { arte.monstros[n] = await carregar(`assets/monstros/${n}.png`); }),
+    ...personagens.map(async (n) => { arte.personagens[n] = await carregar(`/assets/personagens/${n}.png`); }),
+    ...monstros.map(async (n) => { arte.monstros[n] = await carregar(`/assets/monstros/${n}.png`); }),
   ]);
   return arte;
 }
@@ -421,7 +421,10 @@ function caminhoHex(ctx, x, y, raio) {
 }
 
 export class Cena {
-  constructor(canvas, arte) {
+  /** opcoes.vitrine: só a cidade e o time andando, sem barras (fundo da página inicial, 23/12). */
+  constructor(canvas, arte, opcoes = {}) {
+    this.vitrine = Boolean(opcoes.vitrine);
+    this.frenteTime = FRENTE_TIME; // a página inicial muda para o time não ficar atrás do texto
     this.canvas = canvas;
     this.arte = arte;
     canvas.width = L * ESCALA;
@@ -541,7 +544,7 @@ export class Cena {
   posicaoHeroi(jogo, id) {
     const i = jogo.herois.findIndex((h) => h.id === id);
     const passo = jogo.herois.length > 4 ? 38 : 46;
-    return { x: FRENTE_TIME - i * passo, y: CHAO + (i % 2) * 7 };
+    return { x: this.frenteTime - i * passo, y: CHAO + (i % 2) * 7 };
   }
 
   /** Arte de quem luta do nosso lado: classe ou forma hackeada (sem o tom do distrito). */
@@ -906,7 +909,7 @@ export class Cena {
         parado: reduzido || h.caido, andando: jogo.etapa === 'andando' && !h.caido, alfa: h.caido ? 0.3 : 1, dt, reduzido,
         contorno: h.comp && h.estagio > 1 ? TIPOS[h.tipo].cor : null,
       });
-      if (!h.caido) {
+      if (!h.caido && !this.vitrine) {
         const topo = p.y - img.height * escala - 8;
         this.barra(centro, topo, h.vida / h.vidaMax, h.comp ? TIPOS[h.tipo].cor : '#39ff88', h.comp ? 24 : 30);
         if (!h.comp) this.barra(centro, topo + 6, jogo.carga(h.classe), '#ffd23c', 30, 2);
