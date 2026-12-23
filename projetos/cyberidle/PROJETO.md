@@ -64,7 +64,7 @@ publica o hub e, no mesmo job, o jogo no projeto Pages `cyberidle-game`.
 
 ## Estado
 
-**23/12/2026 - página inicial (pedido do dono: "não abrir o site sempre direto no game"). AINDA NÃO PUBLICADA.**
+**23/12/2026 - página inicial (pedido do dono: "não abrir o site sempre direto no game"). PUBLICADA em 23/12 (commits 3ba237a e 3696c0c), conferida no ar no PC e no celular.**
 
 - `/` agora é a página inicial e o jogo mudou para `/jogar/` (`site/jogar/index.html`, caminhos
   absolutos: `/estilo.css`, `/js/principal.js`, `/assets/...`). O logo do jogo volta para o início.
