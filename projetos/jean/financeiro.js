@@ -52,6 +52,22 @@ export function centavosDe(v) {
 const centavosOk = (c) => Number.isInteger(c) && c >= 0 && c <= MAX_CENTAVOS;
 const texto = (s, n) => String(s == null ? '' : s).trim().replace(/\s+/g, ' ').slice(0, n);
 
+// ------------------------------------------------------------------ mês aberto (23/12)
+// Dono: "dezembro já está todo pago; o que lançar a partir de hoje é para janeiro". O mês
+// aberto (jean_config 'fin_mes_aberto:<id>') é onde a página abre e onde caem os lançamentos
+// sem mês. "Fechar mês" marca o que foi lançado como pago e passa para o seguinte.
+async function mesAberto(env, u) {
+  const l = await db(env).first('SELECT valor FROM jean_config WHERE chave = ?', 'fin_mes_aberto:' + u.id);
+  return l && mesValido(l.valor) ? l.valor : null;
+}
+/** Mês padrão: o aberto, se já passou do calendário; senão o do calendário. */
+export async function mesPadrao(env, u) {
+  const a = await mesAberto(env, u), h = mesAtual();
+  return a && a > h ? a : h;
+}
+const diasAte = (data) => Math.round((Date.parse(data + 'T12:00:00Z') - Date.parse(hojeBR() + 'T12:00:00Z')) / 864e5);
+const ultimoDia = (mes) => new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).getUTCDate();
+
 // ------------------------------------------------------------------ o mês inteiro
 /**
  * Tudo do mês para a página (ou, com paraJean, um resumo sem ids internos e SEM chaves Pix).
@@ -130,14 +146,14 @@ export async function estadoDoMes(env, u, mes, { paraJean = false } = {}) {
   const fgts = { itens: listaDe('fgts'), total: totalDe('fgts', mes) };
 
   // Alertas: só no mês de hoje. Conta/fatura sem pagar perto do vencimento, ou sem valor.
+  const aberto = await mesAberto(env, u), padrao = aberto && aberto > mesAtual() ? aberto : mesAtual();
   const alertas = [];
-  if (mes === mesAtual()) {
-    const dia = Number(hojeBR().slice(8, 10));
+  if (mes === padrao) {
     for (const i of pagaveis) {
       if (!i.dia) continue;
       const v = valorEm(i, mes);
       if (v && v.pago) continue;
-      const falta = i.dia - dia;
+      const falta = diasAte(`${mes}-${String(Math.min(i.dia, ultimoDia(mes))).padStart(2, '0')}`);
       if (falta < 0) alertas.push({ item_id: i.id, nivel: 'atrasada', texto: `${i.nome}: venceu dia ${i.dia}${v ? '' : ' (sem valor lançado)'}` });
       else if (falta <= 3) alertas.push({ item_id: i.id, nivel: 'perto', texto: `${i.nome}: vence ${falta === 0 ? 'hoje' : falta === 1 ? 'amanhã' : `em ${falta} dias`}${v ? ' · ' + reais(v.valor) : ' · sem valor lançado'}` });
     }
@@ -163,11 +179,12 @@ export async function estadoDoMes(env, u, mes, { paraJean = false } = {}) {
   const meses12 = []; for (let k = 11; k >= 0; k--) meses12.push(somaMes(mes, -k));
   const historico = { meses: meses12, itens: itens.map((i) => ({ id: i.id, tipo: i.tipo, nome: i.nome, valores: meses12.map((m) => { const v = valorEm(i, m); return v ? v.valor : null; }) })) };
 
-  if (paraJean) return resumoParaJean({ mes, ciclos, sem_entrada, faturas, guardado, saldos, fgts, parceladosDoMes, combinados, meta, alertas, historico, gastosDoMes, itens });
+  if (paraJean) return resumoParaJean({ padrao, fechado: !!(aberto && mes < aberto), mes, ciclos, sem_entrada, faturas, guardado, saldos, fgts, parceladosDoMes, combinados, meta, alertas, historico, gastosDoMes, itens });
 
   const pix = await db(env).all('SELECT id, banco, tipo_chave, chave FROM jean_fin_pix WHERE usuario_id = ? ORDER BY ordem, id', u.id);
   return {
     mes, nome_mes: nomeMes(mes), hoje: hojeBR(), vazio: itens.length === 0,
+    mes_padrao: padrao, fechado: !!(aberto && mes < aberto),
     itens, ciclos, sem_entrada, faturas, guardado, saldos, fgts, parcelados: parceladosDoMes, combinados,
     gastos: gastosDoMes, meta, alertas, pix, historico, categorias: CATEGORIAS,
   };
@@ -179,7 +196,8 @@ function resumoParaJean(e) {
   const cartao = new Map(e.itens.filter((i) => i.tipo === 'cartao').map((i) => [i.id, i.nome]));
   const entrada = new Map(e.itens.filter((i) => i.tipo === 'entrada').map((i) => [i.id, i.nome]));
   return {
-    mes: nomeMes(e.mes),
+    mes: nomeMes(e.mes) + (e.fechado ? ' (mês FECHADO: tudo pago)' : ''),
+    mes_aberto_para_lancar: nomeMes(e.padrao),
     entradas_e_contas: e.ciclos.map((c) => ({
       entrada: `${c.entrada.nome} (dia ${c.entrada.dia || '?'}): ${r(c.entrada.valor)}${c.entrada.herdado ? ' (igual ao mês passado, não confirmado)' : ''}`,
       contas: c.linhas.map((l) => `${l.nome}${l.dia ? ' (vence dia ' + l.dia + ')' : ''}: ${r(l.valor)}${l.valor !== null ? (l.pago ? ', paga' : ', a pagar') : ''}${l.anterior !== null ? ' · mês passado ' + reais(l.anterior) : ''}`),
@@ -247,9 +265,11 @@ export function entradaDoDia(lista, dia) {
   const antes = lista.filter((e) => (e.dia || 1) <= dia);
   return (antes.length ? antes[antes.length - 1] : lista[lista.length - 1]).id;
 }
-// Fatura em que um gasto no cartão cai: a do mês da compra; se ela já foi paga, a seguinte.
-async function mesDaFatura(env, cartaoId, data) {
+// Fatura em que um gasto no cartão cai: a do mês da compra (nunca antes do mês aberto); se
+// ela já foi paga, a seguinte.
+async function mesDaFatura(env, cartaoId, data, piso) {
   let m = data.slice(0, 7);
+  if (piso && m < piso) m = piso;
   for (let k = 0; k < 3; k++) {
     const v = await db(env).first('SELECT pago FROM jean_fin_valores WHERE item_id = ? AND mes = ?', cartaoId, m);
     if (!v || !v.pago) return m;
@@ -270,11 +290,14 @@ export async function gravarGasto(env, u, g, origem) {
   if (g.cartao_id) {
     const c = await itemDoDono(env, u, g.cartao_id, ['cartao']);
     if (!c) return { erro: 'Cartão não encontrado.' };
-    cartaoId = c.id; mes = await mesDaFatura(env, c.id, data);
+    cartaoId = c.id; mes = await mesDaFatura(env, c.id, data, await mesAberto(env, u));
   } else {
     const es = await entradas(env, u);
-    pagoPor = g.pago_por && es.some((e) => e.id === Number(g.pago_por)) ? Number(g.pago_por) : entradaDoDia(es, Number(data.slice(8, 10)));
-    mes = data.slice(0, 7);
+    const piso = await mesAberto(env, u);
+    mes = piso && data.slice(0, 7) < piso ? piso : data.slice(0, 7);
+    // gasto que caiu no mês aberto vindo de antes (dezembro -> janeiro): sai da 1a entrada dele
+    const dia = mes === data.slice(0, 7) ? Number(data.slice(8, 10)) : 1;
+    pagoPor = g.pago_por && es.some((e) => e.id === Number(g.pago_por)) ? Number(g.pago_por) : entradaDoDia(es, dia);
   }
   const r = await db(env).run(
     'INSERT INTO jean_fin_gastos (usuario_id, data, mes, descricao, categoria, valor, cartao_id, pago_por, origem, criada_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -314,7 +337,28 @@ export async function rotasFinanceiro({ request, env, u, partes, metodo, json })
 
   if (!recurso && metodo === 'GET') {
     const m = new URL(request.url).searchParams.get('mes');
-    return json(await estadoDoMes(env, u, mesValido(m) ? m : mesAtual()));
+    return json(await estadoDoMes(env, u, mesValido(m) ? m : await mesPadrao(env, u)));
+  }
+
+  // Fechar o mês: o que foi lançado de conta/fatura nele fica pago e o aberto passa a ser o
+  // seguinte. Reabrir: o aberto volta a ser aquele mês (o "pago" de cada conta não muda).
+  if ((recurso === 'fechar' || recurso === 'reabrir') && metodo === 'POST') {
+    if (!mesValido(corpo.mes)) return json({ erro: 'Mês inválido.' }, 400);
+    const agora = new Date().toISOString();
+    let novo;
+    if (recurso === 'fechar') {
+      await db(env).run(
+        `UPDATE jean_fin_valores SET pago = 1, pago_em = COALESCE(pago_em, ?), atualizado_em = ?
+          WHERE mes = ? AND pago = 0 AND item_id IN (SELECT id FROM jean_fin_itens WHERE usuario_id = ? AND tipo IN ('conta', 'cartao'))`,
+        agora, agora, corpo.mes, u.id);
+      novo = somaMes(corpo.mes, 1);
+      const atual = await mesAberto(env, u);
+      if (atual && atual > novo) novo = atual;
+    } else novo = corpo.mes;
+    await db(env).run('INSERT INTO jean_config (chave, valor, atualizada_em) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizada_em = excluded.atualizada_em',
+      'fin_mes_aberto:' + u.id, novo, agora);
+    await audit(recurso === 'fechar' ? 'fechar-mes' : 'reabrir-mes', 'jean_config', null, { mes: corpo.mes, aberto: novo });
+    return json({ ok: true, mes_aberto: novo });
   }
 
   if (recurso === 'modelo' && metodo === 'POST') {
@@ -502,7 +546,7 @@ async function itensAtivos(env, u) {
 export async function validarLancamento(env, u, nome, a) {
   const itens = await itensAtivos(env, u);
   if (!itens.length) return { erro: 'o Financeiro ainda não foi montado: o dono precisa abrir a página Financeiro uma vez' };
-  const mes = mesValido(a.mes) ? a.mes : mesAtual();
+  const mes = mesValido(a.mes) ? a.mes : await mesPadrao(env, u);
   if (nome === 'fin_lancar_valor' || nome === 'fin_marcar_pago') {
     // "Mercado Pago" é saldo, guardado e cartão ao mesmo tempo: o tipo desempata.
     const tipos = nome === 'fin_marcar_pago' ? ['conta', 'cartao'] : TIPOS.includes(a.tipo) ? [a.tipo] : null;
@@ -534,10 +578,11 @@ export async function validarLancamento(env, u, nome, a) {
       cartao = acharItem(itens, a.cartao || '', ['cartao']);
       if (!cartao) return { erro: `qual cartão? Os do dono: ${itens.filter((x) => x.tipo === 'cartao').map((x) => x.nome).join(', ')}` };
     } else if (a.forma !== 'pix') return { erro: 'falta saber como pagou: forma "cartao" (e qual) ou "pix" (Pix/débito/dinheiro)' };
-    const mes = cartao ? await mesDaFatura(env, cartao.id, data) : data.slice(0, 7);
+    const piso = await mesAberto(env, u);
+    const mes = cartao ? await mesDaFatura(env, cartao.id, data, piso) : (piso && data.slice(0, 7) < piso ? piso : data.slice(0, 7));
     return {
       args: { data, descricao, categoria, valor, ...(cartao ? { cartao_id: cartao.id } : {}) },
-      resumo: `Financeiro: gasto ${reais(valor)} · ${descricao} (${categoria}) · ${cartao ? cartao.nome.replace(/^fatura\s+/i, 'cartão ') + ', fatura de ' + nomeMes(mes) : 'Pix/débito'} · ${data.slice(8, 10)}/${data.slice(5, 7)}`,
+      resumo: `Financeiro: gasto ${reais(valor)} · ${descricao} (${categoria}) · ${cartao ? cartao.nome.replace(/^fatura\s+/i, 'cartão ') + ', fatura de ' + nomeMes(mes) : 'Pix/débito, conta em ' + nomeMes(mes)} · ${data.slice(8, 10)}/${data.slice(5, 7)}`,
     };
   }
   return { erro: 'lançamento desconhecido' };

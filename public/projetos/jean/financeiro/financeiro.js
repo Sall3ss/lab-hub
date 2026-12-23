@@ -47,7 +47,7 @@
     return chamar('GET', m ? '?mes=' + m : '').then(function (j) {
       estado = j; mes = j.mes;
       var url = new URL(location.href);
-      if (mes === j.hoje.slice(0, 7)) url.searchParams.delete('mes'); else url.searchParams.set('mes', mes);
+      if (mes === j.mes_padrao) url.searchParams.delete('mes'); else url.searchParams.set('mes', mes);
       history.replaceState(null, '', url.pathname + url.search);
       desenhar();
     }).catch(function (e) {
@@ -58,12 +58,12 @@
 
   function desenhar() {
     $('mes-nome').textContent = estado.nome_mes;
-    var ehHoje = mes === estado.hoje.slice(0, 7);
-    $('mes-hoje').title = ehHoje ? 'Mês atual' : 'Voltar ao mês atual';
-    $('mes-hoje').setAttribute('aria-label', estado.nome_mes + (ehHoje ? ', mês atual' : '. Voltar ao mês atual'));
+    var ehAberto = mes === estado.mes_padrao;
+    $('mes-hoje').title = ehAberto ? 'Mês aberto' : 'Voltar ao mês aberto (' + nomeMes(estado.mes_padrao) + ')';
+    $('mes-hoje').setAttribute('aria-label', estado.nome_mes + (ehAberto ? ', mês aberto' : '. Voltar ao mês aberto, ' + nomeMes(estado.mes_padrao)));
     $('novo-gasto').hidden = $('baixar').hidden = !!estado.vazio;
     if (estado.vazio) { principal.innerHTML = comeco(); ligarComeco(); return; }
-    principal.innerHTML = resumo() + alertas() + ciclos() + faturas() + guardado() + listas();
+    principal.innerHTML = faixaFechado() + resumo() + alertas() + ciclos() + faturas() + guardado() + listas();
   }
 
   function comeco() {
@@ -82,6 +82,12 @@
     $('do-zero').onclick = function () { dlgItem('entrada'); };
   }
 
+  // 23/12: mês fechado (tudo pago); o que se lança vai para o mês aberto.
+  function faixaFechado() {
+    if (!estado.fechado) return '';
+    return '<div class="faixa" role="note"><span><b>' + esc(estado.nome_mes) + ' fechado:</b> tudo pago. O que você lançar agora vai para ' + nomeMes(estado.mes_padrao) + '.</span>' +
+      '<button type="button" class="botao leve" id="reabrir">Reabrir ' + esc(estado.nome_mes) + '</button></div>';
+  }
   function resumo() {
     var entra = 0, sai = 0, temEntrada = false;
     estado.ciclos.forEach(function (c) { if (c.entrada.valor != null) { entra += c.entrada.valor; temEntrada = true; } sai += c.total; });
@@ -127,6 +133,7 @@
       return '<article class="bloco ciclo"><div class="ciclo-topo">' + topo + '</div><ul class="linhas">' + linhas + '</ul>' + pe + mais + '</article>';
     }).join('');
     return '<section class="secao" aria-labelledby="t-ciclos"><div class="secao-topo"><h2 id="t-ciclos">Quando pagar</h2><span class="dica">toque no valor para lançar; na bolinha, para marcar como paga</span>' +
+      (mes === estado.mes_padrao ? '<button type="button" class="botao" id="fechar-mes">Fechar ' + esc(estado.nome_mes) + '</button>' : '') +
       '<button type="button" class="botao" data-novo="entrada">+ Entrada</button></div><div class="ciclos">' + corpo + '</div></section>';
   }
   function linhaConta(l) {
@@ -233,6 +240,12 @@
     if (d.apagarGasto) return confirmar('Apagar este gasto?', 'Apagar', function () { return chamar('DELETE', '/gastos/' + d.apagarGasto); }, 'Gasto apagado.', b);
     if (d.tirarParcelado) return confirmar('Tirar este parcelado? As parcelas deixam de aparecer nos meses.', 'Tirar', function () { return chamar('DELETE', '/parcelados/' + d.tirarParcelado); }, 'Parcelado tirado.', b);
     if (b.id === 'mais-alertas') { alertasAbertos = true; desenhar(); var al = principal.querySelector('.alertas li:nth-child(4) button'); if (al) al.focus(); return; }
+    if (b.id === 'fechar-mes') {
+      var prox = somaMes(mes, 1);
+      return abrir('Fechar ' + estado.nome_mes + '?', '<p class="confirmar-texto">As contas e faturas lançadas em ' + esc(estado.nome_mes) + ' ficam como pagas, e o que você (ou a Jean) lançar daqui em diante vai para ' + nomeMes(prox) + '. Dá para reabrir depois.</p>',
+        CANCELAR + btn('ok', 'Fechar e ir para ' + nomeMes(prox), 'principal'), { ok: function () { return chamar('POST', '/fechar', { mes: mes }).then(function () { mes = prox; return nomeMes(somaMes(prox, -1)) + ' fechado.'; }); } }, b);
+    }
+    if (b.id === 'reabrir') return chamar('POST', '/reabrir', { mes: mes }).then(function () { aviso(estado.nome_mes + ' reaberto. As contas continuam marcadas como estavam.'); return carregar(mes); }).catch(function (e) { aviso(e.message); });
     if (b.id === 'definir-meta') return dlgMeta(b);
     if (b.id === 'novo-parcelado') return dlgParcelado(b);
     if (b.id === 'novo-combinado') return dlgCombinado(null, b);
@@ -241,7 +254,7 @@
   $('novo-gasto').onclick = function () { dlgGasto(this); };
   $('mes-ant').onclick = function () { if (mes) carregar(somaMes(mes, -1)); };
   $('mes-prox').onclick = function () { if (mes) carregar(somaMes(mes, 1)); };
-  $('mes-hoje').onclick = function () { if (estado && mes !== estado.hoje.slice(0, 7)) carregar(estado.hoje.slice(0, 7)); };
+  $('mes-hoje').onclick = function () { if (estado && mes !== estado.mes_padrao) carregar(estado.mes_padrao); };
   $('baixar').onclick = baixarPlanilha;
 
   function alternarPago(id, botao) {
@@ -367,7 +380,8 @@
     var hoje = estado.hoje;
     var corpo = campoDinheiro('valor', 'Valor', null) + campoTexto('descricao', 'O que foi', '', 'maxlength="80" placeholder="ex.: Mercado"') +
       opcoes('forma', 'Como pagou', formas, '') + opcoes('categoria', 'Categoria', estado.categorias.map(function (c) { return [c, c]; }), 'Outros') +
-      '<label class="campo"><span>Data</span><input name="data" type="date" max="' + hoje + '" value="' + hoje + '" /></label>';
+      '<label class="campo"><span>Data</span><input name="data" type="date" max="' + hoje + '" value="' + hoje + '" />' +
+      (hoje.slice(0, 7) < estado.mes_padrao ? '<small class="ajuda">' + nomeMes(hoje.slice(0, 7)) + ' está fechado: o gasto conta em ' + nomeMes(estado.mes_padrao) + '.</small>' : '') + '</label>';
     abrir('Novo gasto', corpo, CANCELAR + btn('salvar', 'Lançar', 'principal', 'submit'), {
       salvar: function () {
         var c = centavos(valorDe('valor')); exigir(c, 'Digite o valor.');
@@ -375,7 +389,7 @@
         var f = radio('forma'); exigir(f, 'Escolha como pagou.');
         var corpo2 = { valor: c, descricao: d, categoria: radio('categoria') || 'Outros', data: valorDe('data') || hoje };
         if (f !== 'pix') corpo2.cartao_id = Number(f.slice(1));
-        return chamar('POST', '/gastos', corpo2).then(function (r) { return 'Gasto lançado' + (corpo2.cartao_id ? ' na fatura de ' + nomeMes(r.mes) : '') + '.'; });
+        return chamar('POST', '/gastos', corpo2).then(function (r) { return 'Gasto lançado ' + (corpo2.cartao_id ? 'na fatura de ' : 'em ') + nomeMes(r.mes) + '.'; });
       },
     }, opener);
   }

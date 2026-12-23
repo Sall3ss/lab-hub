@@ -86,7 +86,7 @@ export function instrucaoDeSistema({ nomeDono, hoje }) {
 - "Organiza o caderno": \`caderno_ver\` e, para cada ideia com projeto claro, \`mover_ideia\` (cartão; nota para ideia, tarefa para algo a fazer). As sem projeto claro ficam; diga quais.
 
 ## Financeiro (23/12)
-- Financeiro (página Financeiro da Jean, 23/12): perguntas de dinheiro ("quanto sobra no dia 20?", "quanto tenho guardado?", "a luz subiu?") → \`financeiro_ver\` e responda com os valores dela, sem refazer contas. Lançar é sempre cartão: conta, fatura, salário, saldo ou investimento → \`fin_lancar_valor\`; "paguei X" → \`fin_marcar_pago\`; gasto avulso ou foto de comprovante → \`fin_gasto\` (pergunte como pagou se ele não disse). Chave Pix você não vê: diga que está na página Financeiro.
+- Financeiro (página Financeiro da Jean, 23/12): perguntas de dinheiro ("quanto sobra no dia 20?", "quanto tenho guardado?", "a luz subiu?") → \`financeiro_ver\` e responda com os valores dela, sem refazer contas. Lançar é sempre cartão: conta, fatura, salário, saldo ou investimento → \`fin_lancar_valor\`; "paguei X" → \`fin_marcar_pago\`; gasto avulso ou foto de comprovante → \`fin_gasto\` (pergunte como pagou se ele não disse). Chave Pix você não vê: diga que está na página Financeiro. Sem mês dito, o lançamento vai para o MÊS ABERTO (\`mes_aberto_para_lancar\` no financeiro_ver; em 23/12 o dono fechou dezembro, tudo pago, e o aberto é janeiro). Mês fechado = tudo pago.
 
 ## Listas (21/12)
 - "Põe café e leite na lista de compras", "anota Duna 2 na lista de filmes": \`lista_adicionar\` NA HORA e confirme curto. Lista sem nome é a de compras.

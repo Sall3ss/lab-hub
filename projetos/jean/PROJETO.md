@@ -1072,6 +1072,18 @@ Telegram → palavra de chamada "Jean" no tablet.
   - Fica para depois (se o dono quiser): aviso no Telegram de conta perto do vencimento,
     lembrete mensal de atualizar os saldos, Financeiro na coluna "Agora".
 
+- 23/12 - **mês aberto: dezembro fechado** (pedido do dono: "todas as contas de dezembro já
+  foram pagas, tudo que for lançado a partir de hoje é para janeiro").
+  - Mês aberto por dono (`jean_config 'fin_mes_aberto:<id>'`). A página abre nele, a Jean
+    lança nele quando o mês não é dito, e gasto (cartão ou Pix) nunca cai num mês fechado.
+  - Migration 0058: abre jan/2027 e marca pagas as contas e faturas de dez/2026.
+  - Tela: faixa "dez/2026 fechado" com "Reabrir"; botão "Fechar <mês>" em Quando pagar
+    (com confirmação), que marca tudo pago e passa para o mês seguinte; a janela de gasto
+    avisa quando o mês exibido está fechado. Rotas POST `/fechar` e `/reabrir`, auditadas.
+  - Testes locais: página em janeiro, dezembro pago e sem avisos, "gastei 20 na padaria no
+    pix" / "gastei 50 no posto no sicredi" / "a luz deu 201,30" caindo em jan/2027, fechar
+    janeiro e reabrir, tela no celular sem erro.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

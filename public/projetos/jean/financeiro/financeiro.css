@@ -69,6 +69,10 @@ main { max-width: 76rem; margin: 0 auto; padding: 1.25rem max(1rem, env(safe-are
 .secao-topo .botao { margin-left: auto; min-height: 2.5rem; font-size: .92rem; }
 .bloco { background: var(--sup); border: 1px solid var(--borda); border-radius: var(--raio-g); padding: 1rem; min-width: 0; }
 
+/* mês fechado */
+.faixa { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-bottom: 1rem; padding: .6rem .6rem .6rem 1rem; border-radius: var(--raio); border: 1px solid rgb(76 195 138 / .4); background: rgb(76 195 138 / .08); }
+.faixa b { color: var(--ok); }
+
 /* resumo do mês */
 .resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .75rem; }
 .cifra { background: var(--sup); border: 1px solid var(--borda); border-radius: var(--raio-g); padding: .85rem 1rem; min-width: 0; }

@@ -172,6 +172,7 @@
    23/12: Jean que não desiste - Gemini sobrecarregado (503) é tentado de novo com espera; no Telegram o pedido fica guardado e o despertador responde depois (botão "Tentar agora"); cota do dia diz a hora de volta.
    23/12: lembrar de conversas antigas ("o que eu falei sobre X semana passada?") com travas do plano grátis: até 5000 falas lidas por busca, 40 buscas por dia, só conversas salvas (migration 0056, índice).
    23/12: Financeiro dentro da Jean (/financeiro): contas por dia de pagamento, cartões com prévia da fatura, guardado e meta, parcelados, combinados, chaves Pix só na página; a Jean lança com cartão (atalhos sem Gemini); migration 0057.
+   23/12: Financeiro com mês aberto - dezembro fechado (tudo pago), lançamentos vão para janeiro; botão "Fechar mês" e "Reabrir" (migration 0058).
    Estado e decisões em `projetos/jean/PROJETO.md`.
 
 10. 🟡 **Cortex (14/11): central de cortes, em `/cortex`.** Sucessor da ideia do ClipStudio, refeito:

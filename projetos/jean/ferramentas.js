@@ -21,7 +21,7 @@ import { resumoDaSemana } from './semana.js';
 import { anotar, ideiasAbertas, ideiaPorId, marcarOrganizada } from './caderno.js';
 import { pesquisarNaInternet, ErroMotor } from './motor.js';
 import { somarUso, usoDoDia } from './missoes.js';
-import { estadoDoMes, mesAtual, mesValido, validarLancamento, aplicarLancamento, CATEGORIAS } from './financeiro.js';
+import { estadoDoMes, mesPadrao, mesValido, validarLancamento, aplicarLancamento, CATEGORIAS } from './financeiro.js';
 import { motivoDoNome, avisoVisitante, propostaDoVisitante, listaNoTelegram } from './telegram.js';
 import { nomeDaLista, todasAsListas, itensDaLista, adicionar, marcar, remover, limparMarcados, apagarLista, juntar } from './listas.js';
 import { ligarVisitante, FERRAMENTAS_DO_VISITANTE } from './visitante.js';
@@ -49,15 +49,15 @@ export function declaracoes({ emMissao } = {}) {
       } } },
     // 23/12: Financeiro do dono (financeiro.js). Ler é consulta; lançar é sempre cartão.
     { name: 'financeiro_ver', description: 'Lê o FINANCEIRO do dono (a página Financeiro da Jean): entradas (salário, adiantamento) e as contas/faturas que cada uma paga, com sobra; prévia e valor real das faturas dos cartões; quanto está guardado/investido e onde; saldos nas contas; FGTS; parcelados; combinados/dívidas; gastos do mês; meta; alertas de vencimento; histórico de 6 meses das contas ("a luz subiu?"). Use para qualquer pergunta sobre dinheiro do dono. Valores vêm prontos: não refaça contas de cabeça. Chaves Pix NÃO estão disponíveis para você (ficam só na página).',
-      parameters: { type: 'object', properties: { mes: txt('Mês AAAA-MM (padrão: o atual).') } } },
+      parameters: { type: 'object', properties: { mes: txt('Mês AAAA-MM (padrão: o mês aberto do Financeiro).') } } },
     { name: 'fin_lancar_valor', description: 'PROPÕE lançar no Financeiro o valor de um item num mês (cartão; só grava se o dono confirmar): conta fixa ("a luz deu 187,40"), fatura de cartão ("a fatura do Sicredi veio 1.546"), entrada ("o salário caiu 3.200"), saldo de uma conta ou quanto está guardado num investimento ("tenho 9 mil no CDB do Mercado Pago"). Foto de conta/boleto: use o valor total e o mês de vencimento. Se a conta já foi paga, pago=true.',
       parameters: { type: 'object', properties: {
         item: txt('Nome do item como está no Financeiro (ex.: "Luz", "Fatura Sicredi", "Salário", "Mercado Pago").'),
         tipo: { type: 'string', enum: ['entrada', 'conta', 'cartao', 'saldo', 'guardado', 'fgts'], description: 'Desempata itens de mesmo nome: saldo em conta x guardado/investido x cartão.' },
-        valor: txt('Valor em reais, ex.: "187.40".'), mes: txt('Mês AAAA-MM (padrão: o atual).'), pago: { type: 'boolean', description: 'true se já foi paga' },
+        valor: txt('Valor em reais, ex.: "187.40".'), mes: txt('Mês AAAA-MM (padrão: o mês aberto do Financeiro).'), pago: { type: 'boolean', description: 'true se já foi paga' },
       }, required: ['item', 'valor'] } },
     { name: 'fin_marcar_pago', description: 'PROPÕE marcar uma conta ou fatura do Financeiro como paga ("paguei a luz", "já paguei a fatura do Inter"). Se ainda não tiver valor lançado, peça o valor e use fin_lancar_valor com pago=true.',
-      parameters: { type: 'object', properties: { item: txt('Nome da conta ou fatura.'), mes: txt('Mês AAAA-MM (padrão: o atual).') }, required: ['item'] } },
+      parameters: { type: 'object', properties: { item: txt('Nome da conta ou fatura.'), mes: txt('Mês AAAA-MM (padrão: o mês aberto do Financeiro).') }, required: ['item'] } },
     { name: 'fin_gasto', description: 'PROPÕE registrar um GASTO avulso no Financeiro ("gastei 45 no mercado no cartão do MP", foto de comprovante ou nota). No cartão ele entra na prévia da fatura daquele cartão (não soma duas vezes); no Pix/débito/dinheiro sai da sobra do mês. Se o dono não disse como pagou, PERGUNTE antes (cartão e qual, ou Pix).',
       parameters: { type: 'object', properties: {
         valor: txt('Valor em reais, ex.: "45.90".'), descricao: txt('O que foi, curto (ex.: "Mercado", "Farmácia").'),
@@ -356,7 +356,7 @@ async function consultar(env, u, nome, args) {
     };
   }
   if (nome === 'buscar_conversas') return buscarConversas(env, u, args);
-  if (nome === 'financeiro_ver') return estadoDoMes(env, u, mesValido(args.mes) ? args.mes : mesAtual(), { paraJean: true });
+  if (nome === 'financeiro_ver') return estadoDoMes(env, u, mesValido(args.mes) ? args.mes : await mesPadrao(env, u), { paraJean: true });
   if (nome === 'ler_conversa') {
     const c = await db(env).first('SELECT id, titulo FROM jean_conversas WHERE id = ? AND usuario_id = ?', Number(args.conversa_id), u.id);
     if (!c) return { erro: 'conversa não encontrada' };
