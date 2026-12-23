@@ -93,7 +93,8 @@ async function carregarRanking() {
     lista.replaceChildren();
     const top = (r.lista || []).slice(0, 5);
     if (!top.length) { estado.textContent = 'Ninguém no ranking ainda. Pode ser você.'; return; }
-    estado.textContent = `${numero(r.total ?? top.length)} jogadores no ranking.`;
+    const total = r.total ?? top.length;
+    estado.textContent = `${numero(total)} ${total === 1 ? 'jogador' : 'jogadores'} no ranking.`;
     top.forEach((p, i) => {
       const li = el('li', 'posto');
       const quem = el('div', 'quem');
