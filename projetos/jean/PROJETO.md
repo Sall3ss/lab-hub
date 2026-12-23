@@ -1041,6 +1041,37 @@ Telegram → palavra de chamada "Jean" no tablet.
     período, ignora conversa não salva, lê em volta do trecho, recusa depois de 40 no dia, e a
     consulta usa o índice (EXPLAIN QUERY PLAN).
 
+- **23/12 - Financeiro dentro da Jean (pedido do dono: trocar a planilha "Financeiro" por uma
+  página, com a Jean lançando; print da planilha mandado na conversa, não guardado em lugar
+  nenhum).** Decisões do dono: dados no banco da Jean (não no Google Planilhas), com "Baixar
+  planilha"; lançar também as entradas; meta "ainda não sei" (a página sugere depois); chaves
+  Pix guardadas só para consulta; gasto no cartão como prévia da fatura (não soma duas vezes).
+  - Página `/projetos/jean/financeiro/` (atalho `/financeiro`, link na lateral da Jean):
+    resumo do mês, avisos de vencimento (3 à vista), "Quando pagar" por entrada (salário dia 10,
+    adiantamento dia 20) com cada conta/fatura, bolinha de paga, comparação com o mês passado e
+    sobra; cartões (gastos lançados x fatura real x sem lançar); guardado com gráfico de 6 meses
+    e meta; FGTS à parte; gastos do mês; saldos nas contas; parcelados; combinados; chaves Pix
+    com "Copiar". Começa com "Montar igual à minha planilha" (nomes, dias e quem paga do print;
+    SEM valores - dinheiro não vai para o código). Saldo, guardado, FGTS e entrada herdam o
+    último valor; conta e fatura são do mês. "Baixar planilha" = CSV para Excel/Google, sem Pix.
+  - Servidor `financeiro.js`, tabelas `jean_fin_*` (migration 0057), dinheiro em centavos,
+    toda escrita auditada (Pix: só banco e tipo, nunca a chave). Item tirado vira ativo = 0
+    (histórico fica). Texto livre sem MAIÚSCULAS (como no resto da Jean e na planilha dele);
+    máscara em dinheiro e na chave Pix (CPF, CNPJ, telefone, e-mail).
+  - Jean: `financeiro_ver` (consulta, sem Pix) e 3 propostas com cartão (`fin_lancar_valor`,
+    `fin_marcar_pago`, `fin_gasto`). "gastei 45 no mercado no MP", "a luz deu 187", "a fatura
+    do inter veio 1.230", "paguei a luz" viram o cartão SEM o Gemini (financeiroDireto no
+    api.js); sem a forma de pagamento, vai para a Jean normal, que pergunta. Foto no Telegram:
+    o Gemini lê e propõe. Itens com nome repetido (Mercado Pago saldo/guardado/cartão): a
+    Jean manda o tipo.
+  - Testes locais: servidor (montar, valores, herança, somas dos dois dias, prévia da fatura
+    sem contar duas vezes, guardado/FGTS, meta, recusas de valor/mês inválidos, tirar item),
+    pedidos diretos com cartão confirmado, o que a Jean vê (sem a chave Pix), e a tela em 7
+    larguras de 320 a 1920 sem rolagem lateral nem toque pequeno, janelas com foco e Esc,
+    gasto sem forma recusado, copiar Pix, troca de mês, link na lateral (PC e trilho do tablet).
+  - Fica para depois (se o dono quiser): aviso no Telegram de conta perto do vencimento,
+    lembrete mensal de atualizar os saldos, Financeiro na coluna "Agora".
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

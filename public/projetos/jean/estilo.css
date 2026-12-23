@@ -74,6 +74,9 @@ button { -webkit-tap-highlight-color: transparent; }
 .lateral-topo { display: flex; align-items: center; justify-content: space-between; }
 .voltar { color: var(--suave); text-decoration: none; font: 500 .85rem var(--fonte-mono); padding: .35rem .45rem; border-radius: .5rem; }
 .nova { display: flex; align-items: center; justify-content: center; gap: .5rem; font: 600 .9rem system-ui, sans-serif; padding: .65rem .9rem; border-radius: var(--raio); border: 0; background: var(--fogo); color: var(--tinta-fogo); cursor: pointer; white-space: nowrap; }
+.atalho { display: flex; align-items: center; gap: .55rem; min-height: 2.75rem; padding: 0 .8rem; border-radius: var(--raio); border: 1px solid var(--borda-forte); color: var(--texto); text-decoration: none; font: 600 .9rem system-ui, sans-serif; }
+.atalho svg { color: var(--ouro); }
+.atalho:hover { background: var(--sup2); }
 .busca { font: inherit; font-size: .92rem; padding: .55rem .75rem; border-radius: .65rem; border: 1px solid var(--borda); background: var(--sup2); color: var(--texto); width: 100%; }
 .busca::placeholder, textarea::placeholder, input::placeholder { color: var(--suave); opacity: 1; }
 textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -103,6 +106,8 @@ textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: el
 .app.recolhida { grid-template-columns: 3.75rem minmax(0, 1fr) 20rem; }
 .app.recolhida .lateral { padding: .8rem .45rem; align-items: center; }
 .app.recolhida .lateral-topo { flex-direction: column; gap: .4rem; }
+.app.recolhida .atalho span { display: none; }
+.app.recolhida .atalho { width: 2.75rem; padding: 0; justify-content: center; }
 .app.recolhida .voltar span, .app.recolhida .nova span, .app.recolhida .busca,
 .app.recolhida .conversas, .app.recolhida .lateral-pe { display: none; }
 .app.recolhida .nova { width: 2.75rem; height: 2.75rem; padding: 0; }
@@ -510,6 +515,10 @@ details summary { cursor: pointer; font-size: .85rem; color: var(--suave); paddi
   .lateral-topo { flex-direction: column; gap: .4rem; }
   .voltar span, .nova span, .busca, .conversas, .lateral-pe { display: none; }
   .nova { width: 2.75rem; height: 2.75rem; padding: 0; }
+  .atalho { width: 2.75rem; padding: 0; justify-content: center; }
+  .atalho span { display: none; }
+  .app.lateral-aberta .atalho { width: auto; padding: 0 .8rem; justify-content: flex-start; }
+  .app.lateral-aberta .atalho span { display: inline; }
   .recolher svg { transform: rotate(180deg); }
   .app.lateral-aberta .lateral { position: fixed; inset: 0 auto 0 0; width: 17rem; z-index: 24; align-items: stretch; padding: .9rem .7rem; box-shadow: 0 0 40px rgb(0 0 0 / .5); }
   .app.lateral-aberta .lateral-topo { flex-direction: row; }

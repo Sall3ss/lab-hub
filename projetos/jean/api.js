@@ -73,6 +73,7 @@ import { dadosDoQuadro } from './quadro.js';
 import { avisosDoCortex } from './comandos.js';
 import { visitanteAtivo, renovarVisitante, rotaLiberadaParaVisitante, FERRAMENTAS_DO_VISITANTE, INSTRUCAO_VISITANTE } from './visitante.js';
 import { rotaDespertador } from './despertador.js';
+import { rotasFinanceiro, entenderLancamento } from './financeiro.js';
 import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, entenderPedidoDeCasa, acharAparelhos, ErroCasa } from './casa.js';
 import { listarRotinas, criarRotina, pausarRotina, excluirRotina, dispararRotina } from './rotinas.js';
 import { agendaConfigurada, urlParaConectar, voltaDoGoogle, estadoDaAgenda, desconectar, eventosDaAgenda, ErroAgenda } from './agenda.js';
@@ -235,6 +236,8 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
   if (rota === 'rotinas') return await rotasRotinas({ request, env, data, u, id, sub, metodo, json });
   if (rota === 'telegram') return await rotasTelegram({ request, env, data, u, id, metodo, json });
   if (rota === 'casa') return await rotasCasa({ request, env, data, u, metodo, json });
+  // 23/12: Financeiro do dono (financeiro.js; página /projetos/jean/financeiro/)
+  if (rota === 'financeiro') return await rotasFinanceiro({ request, env, u, partes, metodo, json });
   if (rota === 'lembretes') return await rotasLembretes({ request, env, data, u, id, sub, metodo, json, waitUntil });
   if (rota === 'missoes') return await rotasMissoes({ request, env, data, u, id, sub, metodo, json });
 
@@ -610,12 +613,13 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
       visitante = pelaTela && !!(await visitanteAtivo(env));
       if (visitante) await renovarVisitante(env);
       // (com o modo visitante ligado, nada de comando direto: casa e lembrete são do dono)
-      const direto = visitante ? null : (await casaDireta(env, u, textoDono)) || await lembreteDireto(env, u, conversa.id, textoDono) || await timerDireto(env, u, conversa.id, textoDono) || await listaDireta(env, u, textoDono) || await cadernoDireto(env, u, textoDono);
+      const direto = visitante ? null : (await casaDireta(env, u, textoDono)) || await lembreteDireto(env, u, conversa.id, textoDono) || await timerDireto(env, u, conversa.id, textoDono) || await listaDireta(env, u, textoDono) || await cadernoDireto(env, u, textoDono) || await financeiroDireto(env, u, conversa.id, textoDono);
       if (direto) {
         resposta = direto.resposta;
         fim = { motor: 'comando direto', ferramentas: [direto.ferramenta || 'criar_lembrete'] };
         primeiraPalavra = Date.now() - inicioResposta;
         await enviar({ tipo: 'texto', t: resposta });
+        if (direto.acao) { acoes.push(direto.acao.id); await enviar({ tipo: 'acao', acao: direto.acao }); }
         throw PULAR;
       }
       // Fala que veio por audio: a Jean sabe disso e do tom percebido (so neste turno).
@@ -787,6 +791,16 @@ async function listaDireta(env, u, texto) {
   if (r.adicionados.length) partes.push(`Coloquei ${juntar(r.adicionados)} na lista de ${r.lista}.`);
   if (r.ja_estavam.length) partes.push(`${juntar(r.ja_estavam)} já ${r.ja_estavam.length > 1 ? 'estavam' : 'estava'} lá.`);
   return { resposta: partes.join(' ') + ` Agora são ${r.total_pendentes} ite${r.total_pendentes === 1 ? 'm' : 'ns'}.`, ferramenta: 'lista_adicionar' };
+}
+
+// 23/12: "gastei 45 no mercado no MP", "a luz deu 187", "paguei a luz": o cartão do
+// Financeiro sai sem o Gemini. Na dúvida (sem forma de pagamento etc.), segue para a Jean normal.
+async function financeiroDireto(env, u, conversaId, texto) {
+  const p = await entenderLancamento(env, u, texto).catch(() => null);
+  if (!p) return null;
+  const r = await executar(env, u, conversaId, p.nome, p.args);
+  if (!r.acao) return null; // não fechou (item ambíguo etc.): a Jean normal pergunta
+  return { resposta: 'Confere e confirme no cartão:', ferramenta: p.nome, acao: r.acao };
 }
 
 function respostaDeReserva(feitas) {

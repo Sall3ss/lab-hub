@@ -21,6 +21,7 @@ import { resumoDaSemana } from './semana.js';
 import { anotar, ideiasAbertas, ideiaPorId, marcarOrganizada } from './caderno.js';
 import { pesquisarNaInternet, ErroMotor } from './motor.js';
 import { somarUso, usoDoDia } from './missoes.js';
+import { estadoDoMes, mesAtual, mesValido, validarLancamento, aplicarLancamento, CATEGORIAS } from './financeiro.js';
 import { motivoDoNome, avisoVisitante, propostaDoVisitante, listaNoTelegram } from './telegram.js';
 import { nomeDaLista, todasAsListas, itensDaLista, adicionar, marcar, remover, limparMarcados, apagarLista, juntar } from './listas.js';
 import { ligarVisitante, FERRAMENTAS_DO_VISITANTE } from './visitante.js';
@@ -46,6 +47,25 @@ export function declaracoes({ emMissao } = {}) {
         de: txt('Começo do período, AAAA-MM-DD (opcional).'),
         ate: txt('Fim do período, AAAA-MM-DD, inclusive (opcional).'),
       } } },
+    // 23/12: Financeiro do dono (financeiro.js). Ler é consulta; lançar é sempre cartão.
+    { name: 'financeiro_ver', description: 'Lê o FINANCEIRO do dono (a página Financeiro da Jean): entradas (salário, adiantamento) e as contas/faturas que cada uma paga, com sobra; prévia e valor real das faturas dos cartões; quanto está guardado/investido e onde; saldos nas contas; FGTS; parcelados; combinados/dívidas; gastos do mês; meta; alertas de vencimento; histórico de 6 meses das contas ("a luz subiu?"). Use para qualquer pergunta sobre dinheiro do dono. Valores vêm prontos: não refaça contas de cabeça. Chaves Pix NÃO estão disponíveis para você (ficam só na página).',
+      parameters: { type: 'object', properties: { mes: txt('Mês AAAA-MM (padrão: o atual).') } } },
+    { name: 'fin_lancar_valor', description: 'PROPÕE lançar no Financeiro o valor de um item num mês (cartão; só grava se o dono confirmar): conta fixa ("a luz deu 187,40"), fatura de cartão ("a fatura do Sicredi veio 1.546"), entrada ("o salário caiu 3.200"), saldo de uma conta ou quanto está guardado num investimento ("tenho 9 mil no CDB do Mercado Pago"). Foto de conta/boleto: use o valor total e o mês de vencimento. Se a conta já foi paga, pago=true.',
+      parameters: { type: 'object', properties: {
+        item: txt('Nome do item como está no Financeiro (ex.: "Luz", "Fatura Sicredi", "Salário", "Mercado Pago").'),
+        tipo: { type: 'string', enum: ['entrada', 'conta', 'cartao', 'saldo', 'guardado', 'fgts'], description: 'Desempata itens de mesmo nome: saldo em conta x guardado/investido x cartão.' },
+        valor: txt('Valor em reais, ex.: "187.40".'), mes: txt('Mês AAAA-MM (padrão: o atual).'), pago: { type: 'boolean', description: 'true se já foi paga' },
+      }, required: ['item', 'valor'] } },
+    { name: 'fin_marcar_pago', description: 'PROPÕE marcar uma conta ou fatura do Financeiro como paga ("paguei a luz", "já paguei a fatura do Inter"). Se ainda não tiver valor lançado, peça o valor e use fin_lancar_valor com pago=true.',
+      parameters: { type: 'object', properties: { item: txt('Nome da conta ou fatura.'), mes: txt('Mês AAAA-MM (padrão: o atual).') }, required: ['item'] } },
+    { name: 'fin_gasto', description: 'PROPÕE registrar um GASTO avulso no Financeiro ("gastei 45 no mercado no cartão do MP", foto de comprovante ou nota). No cartão ele entra na prévia da fatura daquele cartão (não soma duas vezes); no Pix/débito/dinheiro sai da sobra do mês. Se o dono não disse como pagou, PERGUNTE antes (cartão e qual, ou Pix).',
+      parameters: { type: 'object', properties: {
+        valor: txt('Valor em reais, ex.: "45.90".'), descricao: txt('O que foi, curto (ex.: "Mercado", "Farmácia").'),
+        forma: { type: 'string', enum: ['cartao', 'pix'], description: 'cartao ou pix (Pix, débito ou dinheiro)' },
+        cartao: txt('Qual cartão, se forma = cartao (ex.: "Mercado Pago", "Sicredi").'),
+        categoria: { type: 'string', enum: CATEGORIAS, description: 'Categoria do gasto' },
+        data: txt('Data AAAA-MM-DD (padrão: hoje).'),
+      }, required: ['valor', 'descricao', 'forma'] } },
     { name: 'ler_conversa', description: 'Lê falas de uma conversa anterior (pelo id que buscar_conversas devolve). Com mensagem_id, lê só as falas em volta daquele trecho (prefira assim: é mais leve).',
       parameters: { type: 'object', properties: { conversa_id: { type: 'integer', description: 'Id da conversa' }, mensagem_id: { type: 'integer', description: 'Id do trecho (opcional)' } }, required: ['conversa_id'] } },
     { name: 'ver_agenda', description: 'Lê a Agenda Google do dono: compromissos de agora até N dias à frente, com horário de Brasília, local e lembretes; os que dá para mudar/desmarcar trazem "ref". Use para "o que tenho hoje/amanhã", "estou livre às 15h?", "qual o próximo compromisso".',
@@ -147,14 +167,15 @@ export function declaracoes({ emMissao } = {}) {
   ];
 }
 
-const CONSULTAS = new Set(['caderno_ver', 'pesquisar_na_internet', 'resumo_da_semana', 'lista_ver', 'resumo_do_dia', 'ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes', 'listar_rotinas', 'casa_aparelhos', ...CONSULTAS_PROJETOS]);
+const CONSULTAS = new Set(['financeiro_ver', 'caderno_ver', 'pesquisar_na_internet', 'resumo_da_semana', 'lista_ver', 'resumo_do_dia', 'ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes', 'listar_rotinas', 'casa_aparelhos', ...CONSULTAS_PROJETOS]);
 // Rotina do tipo "pedido" roda sozinha: so consulta, nunca grava nem propoe (18/12).
 // 19/12: a casa entra ("todo dia as 19h acende a fita"): comando desfazivel, que o dono pediu.
 export function declaracoesDeConsulta() { return declaracoes().filter((d) => CONSULTAS.has(d.name) || d.name === 'casa_comando'); }
 // Lembrete simples: o dono pediu e desfaz quando quiser, entao grava direto (17/12).
 const DIRETAS = new Set(['caderno_anotar', 'nao_perturbe', 'lista_adicionar', 'lista_marcar', 'lista_remover', 'lista_no_telegram', 'criar_timer', 'cronometro', 'criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina', 'casa_comando', 'motivo_do_nome', 'modo_visitante']);
 export const FERRAMENTAS_DE_LEMBRETE = ['criar_timer', 'cronometro', 'criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina'];
-export const PROPOSTAS = ['mover_ideia', 'mudar_evento', 'desmarcar_evento', 'apagar_lista', 'criar_evento', 'criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao', ...PROPOSTAS_PROJETOS];
+export const FIN_PROPOSTAS = ['fin_lancar_valor', 'fin_marcar_pago', 'fin_gasto'];
+export const PROPOSTAS = [...FIN_PROPOSTAS, 'mover_ideia', 'mudar_evento', 'desmarcar_evento', 'apagar_lista', 'criar_evento', 'criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao', ...PROPOSTAS_PROJETOS];
 const corta = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + ' [...]' : s; };
 const limpo = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 
@@ -335,6 +356,7 @@ async function consultar(env, u, nome, args) {
     };
   }
   if (nome === 'buscar_conversas') return buscarConversas(env, u, args);
+  if (nome === 'financeiro_ver') return estadoDoMes(env, u, mesValido(args.mes) ? args.mes : mesAtual(), { paraJean: true });
   if (nome === 'ler_conversa') {
     const c = await db(env).first('SELECT id, titulo FROM jean_conversas WHERE id = ? AND usuario_id = ?', Number(args.conversa_id), u.id);
     if (!c) return { erro: 'conversa não encontrada' };
@@ -437,6 +459,7 @@ function nomeDo(slug) { const p = projetoPorSlug(slug); return p ? p.titulo : sl
 
 const DIAS_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 async function validarProposta(env, u, nome, a) {
+  if (FIN_PROPOSTAS.includes(nome)) return await validarLancamento(env, u, nome, a);
   if (PROPOSTAS_PROJETOS.includes(nome)) return await validarPropostaDeProjeto(env, u, nome, a);
   if (nome === 'criar_evento') {
     if (!(await podeMarcar(env, u))) return { erro: 'a Jean ainda não tem permissão para marcar na agenda: o dono precisa conectar a Agenda Google de novo em Pulso › Agenda (uma vez)' };
@@ -627,6 +650,10 @@ export async function decidirAcao(env, u, ip, acaoId, decisao) {
     const r = await executarPropostaDeProjeto(env, u, ip, a.ferramenta, args);
     if (r.erro) return { status: r.status || 409, corpo: { erro: r.erro } };
     entidade = r.entidade; entidadeId = r.id; resultado = r.resultado;
+  } else if (FIN_PROPOSTAS.includes(a.ferramenta)) {
+    try { resultado = await aplicarLancamento(env, u, a.ferramenta, args); }
+    catch (e) { return { status: 409, corpo: { erro: 'Financeiro: ' + ((e && e.message) || 'não deu certo') } }; }
+    entidade = 'jean_fin'; entidadeId = args.item_id || resultado.gasto_id || null;
   } else if (a.ferramenta === 'propor_missao') {
     const m = await criarMissao(env, u, { objetivo: args.objetivo, titulo: args.titulo, projeto: args.projeto, conversaId: a.conversa_id });
     entidade = 'jean_missoes'; entidadeId = m.id; resultado = { missao_id: m.id };
