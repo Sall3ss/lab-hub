@@ -20,7 +20,7 @@ import { resumoDoDia } from './quadro.js';
 import { resumoDaSemana } from './semana.js';
 import { anotar, ideiasAbertas, ideiaPorId, marcarOrganizada } from './caderno.js';
 import { pesquisarNaInternet, ErroMotor } from './motor.js';
-import { somarUso } from './missoes.js';
+import { somarUso, usoDoDia } from './missoes.js';
 import { motivoDoNome, avisoVisitante, propostaDoVisitante, listaNoTelegram } from './telegram.js';
 import { nomeDaLista, todasAsListas, itensDaLista, adicionar, marcar, remover, limparMarcados, apagarLista, juntar } from './listas.js';
 import { ligarVisitante, FERRAMENTAS_DO_VISITANTE } from './visitante.js';
@@ -40,10 +40,14 @@ export function declaracoes({ emMissao } = {}) {
       parameters: { type: 'object', properties: { projeto, parte: { type: 'string', enum: ['recente', 'completa'], description: 'recente (padrão) ou completa' } }, required: ['projeto'] } },
     { name: 'listar_pendencias', description: 'Lista tarefas (abertas e feitas) e notas de um projeto, ou de todos se projeto for omitido.',
       parameters: { type: 'object', properties: { projeto } } },
-    { name: 'buscar_conversas', description: 'Procura nas conversas anteriores com o dono (título e texto). Use para "o que discutimos ontem", "aquela ideia de...".',
-      parameters: { type: 'object', properties: { termo: txt('Palavra ou trecho a procurar. Vazio = conversas mais recentes.') } } },
-    { name: 'ler_conversa', description: 'Lê as falas de uma conversa anterior (pelo id que buscar_conversas devolve).',
-      parameters: { type: 'object', properties: { conversa_id: { type: 'integer', description: 'Id da conversa' } }, required: ['conversa_id'] } },
+    { name: 'buscar_conversas', description: 'Procura nas conversas SALVAS com o dono e devolve os trechos onde o assunto aparece, com data e quem falou. Use quando ele perguntar do passado: "o que eu falei sobre o Cortex semana passada?", "aquela ideia de...", "o que conversamos ontem?". Calcule o período a partir de hoje quando ele disser (ontem, semana passada, em novembro). Uma busca bem feita basta; só busque de novo com outras palavras se não achar nada. Tem limite por dia.',
+      parameters: { type: 'object', properties: {
+        termos: txt('Até 5 palavras-chave do assunto, separadas por espaço (ex.: "cortex legenda"). Vazio = só listar as conversas do período.'),
+        de: txt('Começo do período, AAAA-MM-DD (opcional).'),
+        ate: txt('Fim do período, AAAA-MM-DD, inclusive (opcional).'),
+      } } },
+    { name: 'ler_conversa', description: 'Lê falas de uma conversa anterior (pelo id que buscar_conversas devolve). Com mensagem_id, lê só as falas em volta daquele trecho (prefira assim: é mais leve).',
+      parameters: { type: 'object', properties: { conversa_id: { type: 'integer', description: 'Id da conversa' }, mensagem_id: { type: 'integer', description: 'Id do trecho (opcional)' } }, required: ['conversa_id'] } },
     { name: 'ver_agenda', description: 'Lê a Agenda Google do dono: compromissos de agora até N dias à frente, com horário de Brasília, local e lembretes; os que dá para mudar/desmarcar trazem "ref". Use para "o que tenho hoje/amanhã", "estou livre às 15h?", "qual o próximo compromisso".',
       parameters: { type: 'object', properties: { dias: { type: 'integer', description: 'Quantos dias à frente (1 = hoje até amanhã neste horário; máximo 14). Padrão 1.' } } } },
     { name: 'criar_lembrete', description: 'Cria NA HORA um lembrete simples, de uma vez só (estilo Alexa): "me lembre de pedir marmita às 11h", "daqui a 20 minutos me avisa de tirar o bolo". Não passa por cartão: o dono pediu. Na hora marcada, a página da Jean fala o lembrete e deixa um aviso na tela. Use horario (HH:MM, horário de Brasília; sem data = hoje, ou amanhã se já passou) OU em_minutos. Não use para compromissos da Agenda Google.',
@@ -330,26 +334,103 @@ async function consultar(env, u, nome, args) {
       })),
     };
   }
-  if (nome === 'buscar_conversas') {
-    const termo = limpo(args.termo, 100);
-    const like = '%' + termo.replace(/[%_\\]/g, (c) => '\\' + c) + '%';
-    const linhas = await db(env).all(
-      `SELECT c.id, c.titulo, c.atualizada_em,
-              (SELECT m.conteudo FROM jean_mensagens m WHERE m.conversa_id = c.id ${termo ? "AND m.conteudo LIKE ?2 ESCAPE '\\'" : ''} ORDER BY m.id DESC LIMIT 1) AS trecho
-         FROM jean_conversas c
-        WHERE c.usuario_id = ?1 ${termo ? `AND (c.titulo LIKE ?2 ESCAPE '\\' OR EXISTS (SELECT 1 FROM jean_mensagens m WHERE m.conversa_id = c.id AND m.conteudo LIKE ?2 ESCAPE '\\'))` : ''}
-        ORDER BY c.atualizada_em DESC LIMIT 8`,
-      ...(termo ? [u.id, like] : [u.id]),
-    );
-    return { conversas: linhas.map((c) => ({ conversa_id: c.id, titulo: c.titulo, atualizada: c.atualizada_em.slice(0, 16).replace('T', ' '), trecho: corta(c.trecho, 300) })) };
-  }
+  if (nome === 'buscar_conversas') return buscarConversas(env, u, args);
   if (nome === 'ler_conversa') {
     const c = await db(env).first('SELECT id, titulo FROM jean_conversas WHERE id = ? AND usuario_id = ?', Number(args.conversa_id), u.id);
     if (!c) return { erro: 'conversa não encontrada' };
-    const falas = (await db(env).all('SELECT papel, conteudo, criada_em FROM jean_mensagens WHERE conversa_id = ? ORDER BY id DESC LIMIT 30', c.id)).reverse();
-    return { titulo: c.titulo, falas: falas.map((f) => ({ quem: f.papel === 'jean' ? 'Jean' : 'dono', quando: f.criada_em.slice(0, 16).replace('T', ' '), texto: corta(f.conteudo, 1500) })) };
+    const perto = Number(args.mensagem_id) || 0;
+    // Com o trecho: 6 falas antes e 6 depois dele (bem menos texto mandado ao Gemini).
+    const falas = perto
+      ? [...(await db(env).all('SELECT id, papel, conteudo, criada_em FROM jean_mensagens WHERE conversa_id = ? AND id <= ? ORDER BY id DESC LIMIT 7', c.id, perto)).reverse(),
+        ...await db(env).all('SELECT id, papel, conteudo, criada_em FROM jean_mensagens WHERE conversa_id = ? AND id > ? ORDER BY id LIMIT 6', c.id, perto)]
+      : (await db(env).all('SELECT id, papel, conteudo, criada_em FROM jean_mensagens WHERE conversa_id = ? ORDER BY id DESC LIMIT 20', c.id)).reverse();
+    return { titulo: c.titulo, falas: falas.map((f) => ({ quem: f.papel === 'jean' ? 'Jean' : 'dono', quando: horaBR(f.criada_em), texto: corta(f.conteudo, 800) })) };
   }
   return { erro: 'ferramenta desconhecida' };
+}
+
+// ------------------------------------------------------------------ busca nas conversas (23/12)
+// Ideia B do dono ("lembrar de conversas antigas"), com travas para não gastar o plano grátis:
+//  - D1: lê no máximo BUSCA_MAX_LINHAS falas por busca (as mais novas do período, pelo índice
+//    da migration 0056). Antes a busca varria TODAS as mensagens a cada pergunta.
+//  - Por dia: no máximo BUSCAS_POR_DIA buscas (contadas no Monitor, "buscas_conversas").
+//  - Gemini: volta só uns 8 trechos curtos; ler_conversa lê em volta do trecho.
+// Só conversas salvas (as "não salvas" da voz ficam de fora) e só do dono. Nada sai da Cloudflare.
+const BUSCA_MAX_LINHAS = 5000;
+const BUSCAS_POR_DIA = 40;
+const BUSCA_TRECHOS = 8;
+const PALAVRAS_VAZIAS = new Set(['que', 'qual', 'quais', 'para', 'pra', 'com', 'sem', 'sobre', 'uma', 'umas', 'uns', 'dos', 'das', 'nos', 'nas', 'pelo', 'pela', 'aquela', 'aquele', 'isso', 'esse', 'essa', 'este', 'esta', 'como', 'quando', 'onde', 'falei', 'falamos', 'conversamos', 'disse', 'você', 'voce', 'mim', 'meu', 'minha', 'ideia']);
+const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const horaBR = (iso) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+// Data de Brasília (AAAA-MM-DD) -> instante UTC do começo daquele dia (Brasília = UTC-3, sem horário de verão).
+const inicioDoDiaBR = (d) => new Date(d + 'T03:00:00.000Z');
+
+async function buscarConversas(env, u, args) {
+  const usadas = await usoDoDia(env, 'buscas_conversas');
+  if (usadas >= BUSCAS_POR_DIA) return { erro: `limite de ${BUSCAS_POR_DIA} buscas nas conversas por dia atingido (trava para não gastar o plano grátis); volta amanhã` };
+  await somarUso(env, 'buscas_conversas');
+
+  const dataOk = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(inicioDoDiaBR(d));
+  const de = limpo(args.de, 10), ate = limpo(args.ate, 10);
+  const desde = dataOk(de) ? inicioDoDiaBR(de).toISOString() : '0000';
+  const fimDia = dataOk(ate) ? new Date(inicioDoDiaBR(ate).getTime() + 864e5) : null;
+  const antes = fimDia ? fimDia.toISOString() : '9999';
+  if (desde >= antes) return { erro: 'período inválido: o começo vem depois do fim' };
+
+  const palavras = [...new Set(limpo(args.termos ?? args.termo, 200).split(/[\s,;]+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')))]
+    .filter((w) => w.length >= 3 && !PALAVRAS_VAZIAS.has(semAcento(w))).slice(0, 5);
+
+  // Sem palavras: as conversas do período (pelo índice de usuario_id, atualizada_em).
+  if (!palavras.length) {
+    const cs = await db(env).all(
+      `SELECT id, titulo, criada_em, atualizada_em FROM jean_conversas
+        WHERE usuario_id = ? AND (rapida IS NULL OR rapida != 2) AND atualizada_em >= ? AND criada_em < ?
+        ORDER BY atualizada_em DESC LIMIT 12`, u.id, desde, antes);
+    return { conversas: cs.map((c) => ({ conversa_id: c.id, titulo: c.titulo, comecou: horaBR(c.criada_em), ultima_fala: horaBR(c.atualizada_em) })),
+      dica: cs.length ? 'para ver o que foi dito, use ler_conversa' : 'nenhuma conversa salva nesse período' };
+  }
+
+  // Cada palavra vira um LIKE que aceita com ou sem acento ("nao" acha "não"): letra que pode
+  // ter acento vira "_" (um caractere qualquer). A conferência exata é feita depois, aqui.
+  const padrao = (w) => '%' + [...semAcento(w)].map((ch) => (/[aeiouc]/.test(ch) && w.length >= 4 ? '_' : ch.replace(/[%_\\]/g, '\\$&'))).join('') + '%';
+  const likes = palavras.map(() => "m.conteudo LIKE ? ESCAPE '\\'").join(' OR ');
+  const linhas = await db(env).all(
+    `SELECT m.id, m.conversa_id, m.papel, m.conteudo, m.criada_em, c.titulo
+       FROM (SELECT id, conversa_id, papel, conteudo, criada_em FROM jean_mensagens
+              WHERE criada_em >= ? AND criada_em < ? ORDER BY criada_em DESC LIMIT ${BUSCA_MAX_LINHAS}) m
+       JOIN jean_conversas c ON c.id = m.conversa_id
+      WHERE c.usuario_id = ? AND (c.rapida IS NULL OR c.rapida != 2) AND (${likes})
+      ORDER BY m.criada_em DESC LIMIT 80`,
+    desde, antes, u.id, ...palavras.map(padrao));
+
+  const alvo = palavras.map(semAcento);
+  const achados = [];
+  for (const l of linhas) {
+    const texto = semAcento(l.conteudo), titulo = semAcento(l.titulo);
+    const bate = alvo.filter((w) => texto.includes(w) || titulo.includes(w));
+    if (!bate.some((w) => texto.includes(w))) continue; // o LIKE aproximado pegou outra palavra
+    achados.push({ l, nota: bate.length, pos: Math.min(...alvo.map((w) => texto.indexOf(w)).filter((i) => i >= 0)) });
+  }
+  achados.sort((a, b) => b.nota - a.nota || (a.l.criada_em < b.l.criada_em ? 1 : -1));
+  const porConversa = new Map(), trechos = [];
+  for (const a of achados) {
+    const n = porConversa.get(a.l.conversa_id) || 0;
+    if (n >= 2 || trechos.length >= BUSCA_TRECHOS) continue; // no máximo 2 trechos por conversa
+    porConversa.set(a.l.conversa_id, n + 1);
+    const ini = Math.max(0, a.pos - 120), t = String(a.l.conteudo);
+    trechos.push({
+      conversa_id: a.l.conversa_id, mensagem_id: a.l.id, conversa: a.l.titulo, quando: horaBR(a.l.criada_em),
+      quem: a.l.papel === 'jean' ? 'Jean' : 'dono', palavras_achadas: a.nota + ' de ' + alvo.length,
+      trecho: (ini ? '…' : '') + t.slice(ini, ini + 320) + (ini + 320 < t.length ? '…' : ''),
+    });
+  }
+  return {
+    procurei: palavras.join(', '), trechos,
+    ...(trechos.length ? {} : { nada: 'nada encontrado com essas palavras nesse período' }),
+    // Sem contar de novo (dobraria as leituras): o aviso vale sempre que não achou o bastante.
+    ...(trechos.length < 3 ? { obs: `a busca olha até ${BUSCA_MAX_LINHAS} falas, as mais recentes do período; para algo antigo, informe o período (de/ate)` } : {}),
+    buscas_hoje: `${usadas + 1} de ${BUSCAS_POR_DIA}`,
+  };
 }
 
 function nomeDo(slug) { const p = projetoPorSlug(slug); return p ? p.titulo : slug; }

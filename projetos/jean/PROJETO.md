@@ -1025,6 +1025,22 @@ Telegram → palavra de chamada "Jean" no tablet.
     8,9 s), botão ainda fora (agenda 3 min), botão com o Google de volta (resposta), botão sem
     nada esperando, despertador entregando, cota do dia com a hora de volta, conversa pela tela.
 
+- **23/12 - lembrar de conversas antigas (ideia B; dono: "quero uma segurança para não bater o
+  plano grátis à toa").** A ferramenta `buscar_conversas` já existia (etapa 3), mas varria TODAS
+  as mensagens a cada busca (risco ao limite diário de leituras do D1, o mesmo que parou o
+  Cortex em 20/11), não tinha período e não achava "nao" em "não". Refeita em `ferramentas.js`:
+  - Pede `termos` (até 5 palavras) e período `de`/`ate` (a Jean calcula "semana passada").
+    Volta até 8 trechos curtos (2 por conversa) com data, quem falou e o id da fala; acento não
+    importa. Sem palavras, lista as conversas do período. `ler_conversa` com `mensagem_id` lê só
+    as falas em volta do trecho (menos texto para o Gemini) e corta cada fala em 800 caracteres.
+  - Travas: no máximo 5000 falas lidas por busca (as mais novas do período, pelo índice novo da
+    migration 0056 em `jean_mensagens(criada_em)`, índice comum para o export do D1 continuar
+    funcionando); 40 buscas por dia (`buscas_conversas` no Monitor); só conversas salvas (as
+    "não salvas" da voz ficam de fora); visitante não usa. Nada sai da Cloudflare; a VPS não entra.
+  - Testado no banco local, chamando a ferramenta direto: acha com e sem acento, respeita o
+    período, ignora conversa não salva, lê em volta do trecho, recusa depois de 40 no dia, e a
+    consulta usa o índice (EXPLAIN QUERY PLAN).
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

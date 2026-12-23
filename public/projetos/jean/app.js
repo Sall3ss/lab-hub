@@ -1496,6 +1496,8 @@
       '<section class="projeto"><div class="projeto-topo"><h3>Gemini da Jean hoje</h3><span class="fase">' + totalGemini + ' pedido' + (totalGemini === 1 ? '' : 's') + '</span></div>' +
       linhasUso +
       '<div class="mon-linha"><span>Pedidos resolvidos sem o Gemini (lembretes)</span><strong>' + (u.comandos_diretos || 0) + '</strong></div>' +
+      // 23/12: busca nas conversas antigas, com teto por dia (ferramentas.js, BUSCAS_POR_DIA)
+      (u.buscas_conversas ? '<div class="mon-linha"><span>Buscas nas conversas antigas (limite 40 por dia)</span><strong>' + u.buscas_conversas + '</strong></div>' : '') +
       ((u.escuta_chamadas || u.escuta_descartada) ? '<div class="mon-linha"><span>Chamadas pelo nome (atendidas · alarme falso descartado)</span><strong>' + (u.escuta_chamadas || 0) + ' · ' + (u.escuta_descartada || 0) + '</strong></div>' : '') +
       (limite ? '<p class="erro">O Google recusou ' + limite + ' pedido' + (limite === 1 ? '' : 's') + ' hoje por limite da cota grátis. A cota diária volta por volta das 05:00.</p>' : '') +
       '<p class="painel-dica">Chave própria da Jean, separada do Cortex. O Google não mostra o saldo da cota grátis: aqui é o que a Jean pediu.</p>' +
