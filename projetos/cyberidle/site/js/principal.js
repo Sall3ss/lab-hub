@@ -136,7 +136,7 @@ function escolherClasse() {
     const c = CLASSES[id];
     const li = document.createElement('li');
     li.innerHTML = `<button type="button" data-classe="${id}">
-      <span class="retrato"><img src="assets/personagens/${c.arte}.png" alt=""></span>
+      <span class="retrato"><img src="/assets/personagens/${c.arte}.png" alt=""></span>
       <span><b>${c.nome} · ${c.papel}</b><small>${c.descricao} Especial: ${c.especial.nome}.</small></span></button>`;
     return li;
   }));
@@ -271,7 +271,7 @@ function pintarTime() {
       li.className = 'membro';
       li.dataset.indice = String(i);
       li.innerHTML = `
-        <span class="retrato"><img src="assets/personagens/${c.arte}.png" alt=""></span>
+        <span class="retrato"><img src="/assets/personagens/${c.arte}.png" alt=""></span>
         <div class="membro-info">
           <b>${c.nome}</b>
           <small>${c.papel} · <span class="nivel"></span></small>
@@ -327,7 +327,7 @@ function pintarRecruta() {
       const li = document.createElement('li');
       li.className = 'recruta';
       li.innerHTML = `
-        <span class="retrato"><img src="assets/personagens/${c.arte}.png" alt=""></span>
+        <span class="retrato"><img src="/assets/personagens/${c.arte}.png" alt=""></span>
         <div><b>${c.nome}</b><span class="papel">${c.papel}</span><p>${c.descricao} Especial: ${c.especial.nome} (${c.especial.texto.charAt(0).toLowerCase()}${c.especial.texto.slice(1, -1)}).</p>
           <button type="button" class="btn recrutar" data-classe="${id}">Recrutar <small class="recruta-custo"></small></button></div>`;
       return li;
@@ -371,7 +371,7 @@ function pintarColecao() {
       if (!c) {
         const onde = ondeAparece(forma);
         li.className = 'comp desconhecido';
-        li.innerHTML = `<span class="retrato"><img src="assets/monstros/${forma}.png" alt=""></span>
+        li.innerHTML = `<span class="retrato"><img src="/assets/monstros/${forma}.png" alt=""></span>
           <div><b>Ainda não hackeado</b>
           <span class="linha"><span class="tipo ${f.tipo}">${TIPOS[f.tipo].nome}</span>
           ${onde.length > 1 ? 'Aparece nos distritos' : 'Aparece no distrito'} ${listaNatural(onde)}</span></div>`;
@@ -380,7 +380,7 @@ function pintarColecao() {
       const emCampo = s.campo.includes(forma);
       li.className = `comp${emCampo ? ' em-campo' : ''}`;
       const cheio = !emCampo && s.campo.length >= vagas;
-      li.innerHTML = `<span class="retrato"><img src="assets/monstros/${forma}.png" alt=""></span>
+      li.innerHTML = `<span class="retrato"><img src="/assets/monstros/${forma}.png" alt=""></span>
         <div>
           <b>${nomeComp(forma, c.estagio)}</b>
           <span class="linha"><span class="tipo ${f.tipo}">${TIPOS[f.tipo].nome}</span>

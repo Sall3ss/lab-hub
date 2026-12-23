@@ -78,6 +78,9 @@ publica o hub e, no mesmo job, o jogo no projeto Pages `cyberidle-game`.
   novo") e chamada final. Classes e distritos saem de `dados.js`: nunca ficam desatualizados.
 - Arquivos: `site/index.html`, `site/home.css`, `site/js/home.js`; `cena.js` ganhou o modo
   vitrine (`opcoes.vitrine`, `frenteTime`).
+- Correção (23/12, dono viu no ar): retratos do Time, Recrutar, Coleção e escolha de classe
+  sumiram com a mudança para `/jogar/` (caminho `assets/` relativo). Agora `/assets/`; teste novo
+  de imagem quebrada em todas as abas.
 - Conferido: PC 1280, tablet 768, celular 390 e 320 (com reduzir movimento), link "Pular para o
   conteúdo", ranking cheio/vazio/erro, "Continuar" levando ao jogo; varredura de larguras ok nas
   duas páginas; testes do jogo em `/jogar/` ok.
