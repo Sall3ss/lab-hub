@@ -18,6 +18,7 @@
 // 22/12/2026: saíram as rotas de ranking, mercado e entregas do jogo antigo (estilo Tibia),
 // a pedido do dono; guardadas na tag arquivo/cyberidle-tibia. As tabelas 0003 ficam (vazias).
 // 22/12/2026 (etapa 4): placar novo, calculado aqui a partir do save a cada PUT. Claude (Opus 5.5).
+// 22/12/2026 (etapa 5): placar pela fase recorde (o renascimento zera a fase da volta).
 
 const USUARIO = /^[a-zA-Z0-9_-]{3,20}$/;
 
@@ -66,8 +67,10 @@ function numerosDoSave(texto) {
   try { s = JSON.parse(texto); } catch { return null; }
   if (!s || s.jogo !== 'cyberidle' || !Array.isArray(s.time) || !s.time.length) return null;
   const problemas = [];
-  const faseMax = s.faseMax, chefes = s.chefes, hacks = s.hacks || 0;
-  if (!inteiro(faseMax, 1e6) || faseMax < 1) return null;
+  // Etapa 5: o Reinício de rede zera a fase da volta; o placar usa o recorde (faseRecorde).
+  const chefes = s.chefes, hacks = s.hacks || 0;
+  if (!inteiro(s.faseMax, 1e6) || s.faseMax < 1) return null;
+  const faseMax = inteiro(s.faseRecorde, 1e6) ? Math.max(s.faseRecorde, s.faseMax) : s.faseMax;
   if (!inteiro(chefes, 1e8)) problemas.push('chefes inválidos');
   if (!inteiro(hacks, 1e8)) problemas.push('hacks inválidos');
   const classe = CLASSES_JOGO.includes(s.time[0]?.classe) ? s.time[0].classe : CLASSES_JOGO[0];

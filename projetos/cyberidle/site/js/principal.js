@@ -5,6 +5,7 @@ import {
   numero, duracao, TEMPO_CHEFE,
   FORMAS, ORDEM_FORMAS, TIPOS, COPIAS_EVOLUIR, FASE_2O_CAMPO, atributosCompanheiro, ondeAparece,
   RARIDADES, CHANCES_BAU, ENCAIXES, FUNDIR, atributosMembro, bonusChips, lerChip,
+  CHIPS, CHIPS_EFEITO, CHANCE_CHIP_EFEITO, REGRAS, DRONE, RENASCER_FASE, BONUS_NUCLEO, nucleosDaVolta, fatorNucleos,
 } from './dados.js';
 import { Jogo, PASSO, novoSalvo, salvoValido } from './jogo.js';
 import { Cena, carregarArte } from './cena.js';
@@ -45,7 +46,15 @@ function lerSalvoTexto(texto) {
     return null;
   }
 }
-const progresso = (s) => (s ? s.faseMax * 1e15 + s.edinhoTotal : -1);
+/** a está mais avançado que b? Recorde, depois Núcleos, depois fase atual e Edinho ganho. */
+function maisAvancado(a, b) {
+  if (!b) return Boolean(a);
+  if (!a) return false;
+  const chave = (s) => [Math.max(s.faseRecorde || 0, s.faseMax), s.nucleos || 0, s.faseMax, s.edinhoTotal || 0];
+  const x = chave(a), y = chave(b);
+  for (let i = 0; i < x.length; i += 1) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+}
 
 // ---------- estado da página ----------
 let jogo = null;
@@ -97,7 +106,7 @@ async function resolverConflito() {
 
 function perguntarConflito(remoto, local) {
   const dlg = $('dlg-conflito');
-  const rot = (s) => `Fase ${rotuloFase(s.faseMax)} · ${numero(s.edinhoTotal)} Edinho ganhos`;
+  const rot = (s) => `Recorde ${rotuloFase(Math.max(s.faseRecorde || 0, s.faseMax))}${s.nucleos ? ` · ${numero(s.nucleos)} Núcleos` : ''} · ${numero(s.edinhoTotal)} Edinho ganhos`;
   $('usar-nuvem').textContent = `Usar o da nuvem (${rot(remoto)})`;
   $('usar-local').textContent = `Manter o deste aparelho (${rot(local)})`;
   return new Promise((ok) => {
@@ -128,7 +137,7 @@ function escolherClasse() {
     const li = document.createElement('li');
     li.innerHTML = `<button type="button" data-classe="${id}">
       <span class="retrato"><img src="assets/personagens/${c.arte}.png" alt=""></span>
-      <span><b>${c.nome} · ${c.papel}</b><small>${c.descricao}</small></span></button>`;
+      <span><b>${c.nome} · ${c.papel}</b><small>${c.descricao} Especial: ${c.especial.nome}.</small></span></button>`;
     return li;
   }));
   return new Promise((ok) => {
@@ -175,6 +184,7 @@ function receberEventos(eventos) {
     if (e.tipo === 'fase') {
       const d = distritoDaFase(e.fase);
       if (ehChefe(e.fase)) avisar(`Chefe do distrito ${d.indice + 1}! Vença em ${TEMPO_CHEFE / 1000} s.`);
+      else if (e.fase % 10 === 1 && d.regra && e.fase === jogo.s.faseMax) avisar(`${d.nome}: ${REGRAS[d.regra].nome}. ${REGRAS[d.regra].texto}`);
     } else if (e.tipo === 'chefeVencido') {
       avisar(`Chefe vencido! Distrito ${distritoDaFase(e.fase + 1).indice + 1}: ${distritoDaFase(e.fase + 1).nome} liberado.`, 'bom');
       alterado = true;
@@ -189,6 +199,14 @@ function receberEventos(eventos) {
       if (e.bau === 'chefe') avisar('Baú de chefe! Abra na aba Chips para ganhar um chip Incomum ou melhor.', 'bom');
       else avisar('Você achou um baú de chips! Abra na aba Chips.', 'bom');
       marcarNovidade('chips');
+    } else if (e.tipo === 'objetivo') {
+      alterado = true;
+      avisar(`Objetivo cumprido: ${e.texto.replace(/ \(aba [^)]*\)$/, '')}. Ganhou 1 baú comum (aba Chips).`, 'bom');
+      marcarNovidade('chips');
+    } else if (e.tipo === 'boostFim') {
+      avisar('O Edinho em dobro do drone acabou.');
+    } else if (e.tipo === 'renasceu') {
+      alterado = true;
     } else if (e.tipo === 'hack') {
       alterado = true;
       if (e.novo) {
@@ -206,7 +224,16 @@ function receberEventos(eventos) {
 function pintarHud() {
   const s = jogo.s;
   const d = distritoDaFase(s.fase);
-  $('distrito').textContent = `Distrito ${d.indice + 1} · ${d.nome}${d.volta ? ` (volta ${d.volta + 1})` : ''}`;
+  $('distrito').textContent = `Distrito ${d.indice + 1} · ${d.nome}${d.volta ? ` (volta ${d.volta + 1})` : ''}${d.regra ? ` · ${REGRAS[d.regra].nome}` : ''}`;
+  $('distrito').title = d.regra ? REGRAS[d.regra].texto : '';
+  const o = jogo.objetivoAtual();
+  $('objetivo-texto').textContent = o.texto;
+  $('objetivo-num').textContent = o.alvo > 1 ? (o.recruta ? `${numero(o.atual)}/${numero(o.alvo)} Edinho` : `${o.atual}/${o.alvo}`) : '';
+  if (o.recruta && o.atual >= o.alvo) $('objetivo-num').textContent = 'Edinho suficiente!';
+  $('objetivo-barra').style.transform = `scaleX(${o.alvo ? Math.min(1, o.atual / o.alvo) : 0})`;
+  $('objetivo').classList.toggle('renascer', Boolean(o.renascer));
+  $('dobro').hidden = !(jogo.boost > 0);
+  if (jogo.boost > 0) $('dobro').textContent = `2x por ${Math.ceil(jogo.boost / 1000)} s`;
   $('fase').textContent = `Fase ${rotuloFase(s.fase)}`;
   $('fase-rotulo').textContent = rotuloFase(s.fase);
   $('edinho').textContent = numero(s.edinho);
@@ -250,6 +277,7 @@ function pintarTime() {
           <small>${c.papel} · <span class="nivel"></span></small>
           <div class="numeros-membro"><span>Vida <strong class="v"></strong></span><span>Ataque <strong class="a"></strong></span></div>
           <small class="chips-membro"></small>
+          <small class="especial-membro"></small>
           <div class="vida-mini" aria-hidden="true"><i></i></div>
         </div>
         <button type="button" class="btn subir" data-indice="${i}"><span class="subir-txt"></span><small class="subir-custo"></small></button>`;
@@ -265,8 +293,11 @@ function pintarTime() {
     const chips = m.chips.filter(Boolean).map((c) => lerChip(c).nome);
     li.querySelector('.chips-membro').textContent = chips.length ? `Chips: ${chips.join(', ')}` : 'Sem chips (aba Chips)';
     li.querySelector('.v').textContent = numero(a.vida);
-    li.querySelector('.a').textContent = numero(a.ataque * 1000 / a.intervalo);
+    li.querySelector('.a').textContent = numero(a.ataque * jogo.fator() * 1000 / a.intervalo);
     li.querySelector('.a').parentElement.title = 'Dano por segundo';
+    const esp = CLASSES[m.classe].especial;
+    li.querySelector('.especial-membro').textContent = `Especial: ${esp.nome} · ${Math.floor(jogo.carga(m.classe) * 100)}%`;
+    li.querySelector('.especial-membro').title = esp.texto;
     li.classList.toggle('caido', Boolean(h?.caido));
     li.querySelector('.vida-mini i').style.transform = `scaleX(${h ? Math.max(0, h.vida / h.vidaMax) : 1})`;
     const compra = compraNiveis(m.nivel, vezes, s.edinho);
@@ -297,7 +328,7 @@ function pintarRecruta() {
       li.className = 'recruta';
       li.innerHTML = `
         <span class="retrato"><img src="assets/personagens/${c.arte}.png" alt=""></span>
-        <div><b>${c.nome}</b><span class="papel">${c.papel}</span><p>${c.descricao}</p>
+        <div><b>${c.nome}</b><span class="papel">${c.papel}</span><p>${c.descricao} Especial: ${c.especial.nome} (${c.especial.texto.charAt(0).toLowerCase()}${c.especial.texto.slice(1, -1)}).</p>
           <button type="button" class="btn recrutar" data-classe="${id}">Recrutar <small class="recruta-custo"></small></button></div>`;
       return li;
     }));
@@ -326,7 +357,7 @@ function pintarColecao() {
   $('colecao-resumo').textContent = `Hackeados: ${conhecidos.length} de ${ORDEM_FORMAS.length} · Em campo: ${s.campo.length} de ${vagas}`
     + `${vagas < 2 ? ` (a 2ª vaga abre na fase ${rotuloFase(FASE_2O_CAMPO)})` : ''} · Chance de hackear: ${String(Math.round(jogo.chanceHack() * 1000) / 10).replace('.', ',')}% por inimigo`;
   const d = distritoDaFase(s.fase);
-  $('colecao-distrito').textContent = `Neste distrito: ${d.formas.map((f) => `${FORMAS[f].nome} (${TIPOS[FORMAS[f].tipo].nome})`).join(', ')}; chefe: ${FORMAS[d.chefe].nome} (${TIPOS[FORMAS[d.chefe].tipo].nome}).`;
+  $('colecao-distrito').textContent = `Neste distrito: ${d.formas.map((f) => `${FORMAS[f].nome} (${TIPOS[FORMAS[f].tipo].nome})`).join(', ')}; chefe: ${FORMAS[d.chefe].nome} (${TIPOS[FORMAS[d.chefe].tipo].nome}).${d.regra ? ` Regra: ${REGRAS[d.regra].nome}. ${REGRAS[d.regra].texto}` : ''}`;
 
   const lista = $('lista-colecao');
   const chave = ORDEM_FORMAS.map((f) => (s.colecao[f] ? `${f}${s.colecao[f].estagio}` : '-')).join(',') + '|' + s.campo.join(',') + '|' + vagas;
@@ -372,7 +403,7 @@ function pintarColecao() {
     const a = atributosCompanheiro(forma, c.estagio, c.nivel);
     li.querySelector('.nivel').textContent = `Nível ${c.nivel}`;
     li.querySelector('.v').textContent = numero(a.vida);
-    li.querySelector('.a').textContent = numero(a.ataque * 1000 / a.intervalo);
+    li.querySelector('.a').textContent = numero(a.ataque * jogo.fator() * 1000 / a.intervalo);
     const precisa = c.estagio <= COPIAS_EVOLUIR.length ? COPIAS_EVOLUIR[c.estagio - 1] : null;
     li.querySelector('.copias-txt').textContent = precisa
       ? `Cópias: ${c.copias} de ${precisa} para evoluir`
@@ -397,6 +428,7 @@ const textoBonus = (b) => {
   if (b.ataque) partes.push(`+${Math.round(b.ataque * 100)}% de ataque`);
   if (b.vida) partes.push(`+${Math.round(b.vida * 100)}% de vida`);
   if (b.velocidade) partes.push(`+${Math.round(b.velocidade * 100)}% de velocidade`);
+  for (const tipo of Object.keys(CHIPS_EFEITO)) if (b[tipo]) partes.push(CHIPS_EFEITO[tipo].texto(b[tipo]));
   return partes.length ? `Bônus: ${partes.join(', ')}` : 'Sem bônus';
 };
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
@@ -412,7 +444,7 @@ function pintarChips() {
   $('custo-bau').textContent = s.edinho < custo ? `faltam ${numero(custo - s.edinho)} Edinho` : `${numero(custo)} Edinho`;
   if (!$('chances-texto').textContent) {
     const linha = (tipo) => RARIDADES.map((r, i) => (CHANCES_BAU[tipo][i] ? `${r.nome} ${CHANCES_BAU[tipo][i]}%` : '')).filter(Boolean).join(', ');
-    $('chances-texto').textContent = `Baú comum: ${linha('comum')}. Baú de chefe: ${linha('chefe')}. O chefe dá um baú de chefe na primeira vitória; os inimigos às vezes deixam um baú comum.`;
+    $('chances-texto').textContent = `Baú comum: ${linha('comum')}. Baú de chefe: ${linha('chefe')}. Chip Raro ou melhor tem ${Math.round(CHANCE_CHIP_EFEITO * 100)}% de chance de vir com efeito (Vampiro, Ricochete ou Sobrecarga). O chefe dá um baú de chefe na primeira vitória de cada volta; os inimigos às vezes deixam um baú comum; cada objetivo cumprido dá um baú comum.`;
   }
 
   const chave = JSON.stringify([s.chips, s.time.map((m) => [m.classe, m.chips])]);
@@ -472,7 +504,7 @@ function pintarChips() {
     return li;
   }));
 }
-const CHIPS_NOME = (tipo) => lerChip(`${tipo}:0`).nome.replace(/ Comum$/, '');
+const CHIPS_NOME = (tipo) => (CHIPS[tipo] ?? CHIPS_EFEITO[tipo]).nome;
 
 function mensagemChip(texto, cor = '') {
   const el = $('bau-resultado');
@@ -560,9 +592,92 @@ function pintarConta() {
   }
   if (jogo) {
     const s = jogo.s;
-    const linhas = [['Fase mais longe', rotuloFase(s.faseMax)], ['Inimigos derrotados', numero(s.abates)], ['Chefes vencidos', numero(s.chefes)], ['Inimigos hackeados', numero(s.hacks)], ['Edinho ganho no total', numero(s.edinhoTotal)]];
+    const linhas = [['Recorde de fase', rotuloFase(s.faseRecorde)], ['Fase mais longe nesta volta', rotuloFase(s.faseMax)], ['Núcleos', `${numero(s.nucleos)} (+${numero(Math.round(s.nucleos * BONUS_NUCLEO * 100))}% de ataque e Edinho)`], ['Reinícios de rede', numero(s.renascimentos)], ['Inimigos derrotados', numero(s.abates)], ['Chefes vencidos', numero(s.chefes)], ['Inimigos hackeados', numero(s.hacks)], ['Edinho ganho no total', numero(s.edinhoTotal)]];
     $('numeros').innerHTML = linhas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
   }
+}
+
+// ---------- Reinício de rede (renascimento, etapa 5) ----------
+function pintarRenascer() {
+  const s = jogo.s;
+  const ganho = nucleosDaVolta(s.faseMax);
+  const bonus = (n) => `+${numero(Math.round(n * BONUS_NUCLEO * 100))}%`;
+  const b = $('renascer-btn');
+  b.disabled = !jogo.podeRenascer() || ganho < 1;
+  if (!jogo.podeRenascer()) {
+    $('renascer-texto').textContent = `Abre ao chegar na fase ${rotuloFase(RENASCER_FASE)} (nesta volta: ${rotuloFase(s.faseMax)}). Reiniciar a rede volta o time para a fase 1-1 e zera Edinho e níveis, mas dá Núcleos: cada um vale ${bonus(1)} de ataque e de Edinho para sempre. Time, coleção e chips ficam.`;
+  } else {
+    $('renascer-texto').textContent = `Reiniciar agora rende ${numero(ganho)} Núcleo${ganho === 1 ? '' : 's'} (você tem ${numero(s.nucleos)}: ${bonus(s.nucleos)} de ataque e Edinho; ficaria ${bonus(s.nucleos + ganho)}). Quanto mais longe nesta volta, mais Núcleos.`;
+  }
+  b.textContent = jogo.podeRenascer() ? `Reiniciar a rede (+${numero(ganho)} Núcleos)` : 'Reiniciar a rede';
+}
+
+function ligarRenascer() {
+  const dlg = $('dlg-renascer');
+  $('renascer-btn').addEventListener('click', () => {
+    if (!jogo.podeRenascer()) return;
+    const ganho = nucleosDaVolta(jogo.s.faseMax);
+    const total = jogo.s.nucleos + ganho;
+    $('renascer-pergunta').textContent = `Você ganha ${numero(ganho)} Núcleos e passa a ter ${numero(total)}: +${numero(Math.round(total * BONUS_NUCLEO * 100))}% de ataque e de Edinho para sempre.`;
+    dlg.showModal();
+    $('renascer-nao').focus();
+  });
+  $('renascer-nao').addEventListener('click', () => dlg.close());
+  $('renascer-sim').addEventListener('click', () => {
+    dlg.close();
+    const ganho = jogo.renascer();
+    if (!ganho) return;
+    estruturaTime = '';
+    estruturaColecao = '';
+    alterado = true;
+    avisar(`Rede reiniciada! +${numero(ganho)} Núcleos: agora +${numero(Math.round(jogo.s.nucleos * BONUS_NUCLEO * 100))}% de ataque e Edinho.`, 'bom');
+    salvarLocal();
+    pintarTudo();
+    if (nuvem.contaNuvem()) void enviarNuvem();
+    $('titulo-renascer').focus(); // o botão fica desativado depois de reiniciar
+  });
+}
+
+// ---------- drone de dados (etapa 5): passa de vez em quando, tocar dá Edinho em dobro ----------
+// ?qa=1 no endereço: o primeiro drone vem em 3 s (para testar; não muda mais nada).
+let proximoDrone = new URLSearchParams(location.search).has('qa') ? 3000 : DRONE.primeiro;
+let droneVisivel = 0;
+function sortearProximoDrone() {
+  const [a, b] = DRONE.entre;
+  proximoDrone = a + Math.random() * (b - a);
+}
+function andarDrone(dt) {
+  const drone = $('drone');
+  if (droneVisivel > 0) {
+    // parado enquanto o mouse está em cima ou com o foco do teclado: alvo que foge é ruim de pegar
+    if (drone.matches(':hover, :focus-visible')) return;
+    droneVisivel -= dt;
+    if (droneVisivel <= 0) { drone.hidden = true; sortearProximoDrone(); return; }
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const caixa = drone.parentElement.clientWidth;
+      const k = 1 - droneVisivel / DRONE.visivel;
+      drone.style.transform = `translateX(${Math.round((caixa + 10) * (1 - k) - drone.offsetWidth * k)}px)`;
+    } else {
+      drone.style.transform = '';
+    }
+    return;
+  }
+  if (jogo.boost > 0 || document.hidden) return;
+  proximoDrone -= dt;
+  if (proximoDrone > 0) return;
+  droneVisivel = DRONE.visivel;
+  drone.hidden = false;
+}
+function ligarDrone() {
+  $('drone').addEventListener('click', () => {
+    if (!(droneVisivel > 0)) return;
+    droneVisivel = 0;
+    $('drone').hidden = true;
+    sortearProximoDrone();
+    jogo.pegarDrone();
+    avisar(`Drone hackeado! Edinho em dobro por ${DRONE.duracao / 1000} s.`, 'bom');
+    pintarHud();
+  });
 }
 
 // ---------- ranking (etapa 4) ----------
@@ -691,6 +806,7 @@ function pintarTudo() {
   pintarColecao();
   pintarChips();
   pintarConta();
+  pintarRenascer();
 }
 
 // ---------- abas (setas do teclado mudam de aba) ----------
@@ -824,9 +940,9 @@ async function juntarComNuvem() {
   nuvem.marcarVersao(remoto.versao);
   const s = remoto.dados ? lerSalvoTexto(remoto.dados) : null;
   if (s && jogo) {
-    const novoAqui = jogo.s.faseMax <= 1 && jogo.s.edinhoTotal < 50;
+    const novoAqui = jogo.s.faseRecorde <= 1 && jogo.s.edinhoTotal < 50 && !jogo.s.renascimentos;
     if (novoAqui) trocarSalvo(s);
-    else if (progresso(s) !== progresso(jogo.s)) {
+    else if (maisAvancado(s, jogo.s) || maisAvancado(jogo.s, s)) {
       const escolha = await perguntarConflito(s, jogo.s);
       if (escolha === 'nuvem') trocarSalvo(s);
     }
@@ -846,10 +962,11 @@ function quadro(agora) {
   const eventos = jogo.eventos.splice(0);
   if (eventos.length) { cena.receber(jogo, eventos); receberEventos(eventos); }
   cena.desenhar(jogo, Math.min(dt, 100));
+  andarDrone(Math.min(dt, 100));
   if (agora - ultimaPintura > 200) {
     ultimaPintura = agora;
     pintarHud();
-    if (!$('p-time').hidden) { pintarTime(); pintarRecruta(); }
+    if (!$('p-time').hidden) { pintarTime(); pintarRecruta(); pintarRenascer(); }
     if (!$('p-chips').hidden) pintarChips();
     if (!$('p-colecao').hidden) pintarColecao();
   }
@@ -899,7 +1016,7 @@ async function iniciar() {
       const remoto = await nuvem.baixar();
       nuvem.marcarVersao(remoto.versao);
       const s = remoto.dados ? lerSalvoTexto(remoto.dados) : null;
-      if (s && progresso(s) > progresso(salvo)) salvo = s;
+      if (s && maisAvancado(s, salvo)) salvo = s;
     } catch (erro) {
       estadoSinc = erro.message;
     }
@@ -911,6 +1028,8 @@ async function iniciar() {
   ligarControles();
   ligarChips();
   ligarRanking();
+  ligarRenascer();
+  ligarDrone();
   const fora = Date.now() - (salvo.salvoEm || Date.now());
   if (fora > AUSENCIA_MIN) mostrarAusencia(jogo.aplicarAusencia(fora));
   salvarLocal();

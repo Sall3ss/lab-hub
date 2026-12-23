@@ -7,26 +7,31 @@ export const CLASSES = {
     nome: 'Street Samurai', papel: 'Tanque', arte: 'samurai',
     descricao: 'Segura a linha de frente: os inimigos atacam ele primeiro.',
     vida: 130, ataque: 7, intervalo: 1100, tipo: 'perto', provoca: true,
+    especial: { nome: 'Corte em linha', golpes: 8, texto: 'Corte que atravessa a fila: 2,5x o ataque em todos os inimigos.' },
   },
   monk: {
     nome: 'Cyber Monk', papel: 'Lutador', arte: 'monk',
     descricao: 'Socos rápidos; 1 em cada 4 golpes é crítico (dano em dobro).',
     vida: 95, ataque: 8, intervalo: 850, tipo: 'perto', critico: 0.25,
+    especial: { nome: 'Rajada de punhos', golpes: 10, texto: '5 socos seguidos no mesmo inimigo, o último sempre crítico.' },
   },
   gunslinger: {
     nome: 'Gunslinger', papel: 'Atirador', arte: 'gunslinger',
     descricao: 'Tiros de longe, os mais rápidos do time.',
     vida: 70, ataque: 6, intervalo: 650, tipo: 'longe',
+    especial: { nome: 'Ricochete', golpes: 12, texto: '3 tiros de 2x o ataque que pulam de um inimigo para outro.' },
   },
   netrunner: {
     nome: 'Netrunner', papel: 'Hacker', arte: 'netrunner',
     descricao: 'Pulso de dados que acerta todos os inimigos de uma vez. No time, hackeia inimigos com mais facilidade.',
     vida: 65, ataque: 6, intervalo: 1500, tipo: 'area', fatorArea: 0.6,
+    especial: { nome: 'Curto-circuito', golpes: 6, texto: 'Trava todos os inimigos por 3 s; quem cair travado tem o triplo de chance de ser hackeado.' },
   },
   biohacker: {
     nome: 'Biohacker', papel: 'Suporte', arte: 'biohacker',
     descricao: 'Cura quem estiver mais ferido; sem ninguém ferido, atira.',
     vida: 75, ataque: 4, intervalo: 1300, tipo: 'longe', cura: 2.4,
+    especial: { nome: 'Reinício vital', golpes: 7, texto: 'Levanta quem caiu com metade da vida; sem ninguém caído, cura 40% de todos.' },
   },
 };
 export const ORDEM_CLASSES = ['samurai', 'monk', 'gunslinger', 'netrunner', 'biohacker'];
@@ -96,12 +101,23 @@ export function ondeAparece(forma) {
 
 /** Distritos: 10 fases cada, a 10ª é o chefe. Depois do 5º, repetem mais fortes. */
 export const DISTRITOS = [
-  { nome: 'Neon Baixo', ceu: ['#0a0620', '#2a0a3a'], neon: '#ff3cd2', neon2: '#00e5ff', formas: ['inseto', 'bolha', 'ciborgue'], chefe: 'mech' },
-  { nome: 'Doca Ácida', ceu: ['#03110f', '#0b3a2c'], neon: '#39ff88', neon2: '#ffd23c', formas: ['bolha', 'fera', 'esqueleto'], chefe: 'fera' },
-  { nome: 'Torre Cromo', ceu: ['#05081a', '#13254a'], neon: '#00e5ff', neon2: '#7a5cff', formas: ['holograma', 'ciborgue', 'mech'], chefe: 'tita' },
-  { nome: 'Mercado Fantasma', ceu: ['#14060a', '#3a0f1c'], neon: '#ff5a5a', neon2: '#ffb03c', formas: ['esqueleto', 'daemon', 'holograma'], chefe: 'daemon' },
-  { nome: 'Núcleo', ceu: ['#0b0614', '#26104a'], neon: '#c06bff', neon2: '#00e5ff', formas: ['daemon', 'mech', 'tita'], chefe: 'tita' },
+  { nome: 'Neon Baixo', ceu: ['#0a0620', '#2a0a3a'], neon: '#ff3cd2', neon2: '#00e5ff', formas: ['inseto', 'bolha', 'ciborgue'], chefe: 'mech', regra: null },
+  { nome: 'Doca Ácida', ceu: ['#03110f', '#0b3a2c'], neon: '#39ff88', neon2: '#ffd23c', formas: ['bolha', 'fera', 'esqueleto'], chefe: 'fera', regra: 'acida' },
+  { nome: 'Torre Cromo', ceu: ['#05081a', '#13254a'], neon: '#00e5ff', neon2: '#7a5cff', formas: ['holograma', 'ciborgue', 'mech'], chefe: 'tita', regra: 'escudo' },
+  { nome: 'Mercado Fantasma', ceu: ['#14060a', '#3a0f1c'], neon: '#ff5a5a', neon2: '#ffb03c', formas: ['esqueleto', 'daemon', 'holograma'], chefe: 'daemon', regra: 'camuflagem' },
+  { nome: 'Núcleo', ceu: ['#0b0614', '#26104a'], neon: '#c06bff', neon2: '#00e5ff', formas: ['daemon', 'mech', 'tita'], chefe: 'tita', regra: 'sobrecarga' },
 ];
+
+/**
+ * Regras dos distritos (etapa 5, 22/12/2026): cada distrito muda o jeito de lutar, não só o visual.
+ * Os números ficam aqui para ajustar sem mexer no motor.
+ */
+export const REGRAS = {
+  acida: { nome: 'Chuva ácida', texto: 'A cada 5 s a chuva tira 4% da vida de todo o time (nunca derruba ninguém). Cura ajuda.', cada: 5000, fracao: 0.04 },
+  escudo: { nome: 'Escudos', texto: 'Inimigos chegam com escudo de 40% da vida, que só leva metade do dano. Companheiro com vantagem de tipo quebra o escudo 3x mais rápido.', fracao: 0.4, contra: 0.5, vantagem: 3 },
+  camuflagem: { nome: 'Camuflagem', texto: 'Inimigos chegam invisíveis por 3 s: só ataque em área acerta. Com Netrunner no time, aparecem na hora.', tempo: 3000 },
+  sobrecarga: { nome: 'Sobrecarga', texto: 'A cada 8 s de luta os inimigos ganham +15% de ataque. Vença rápido.', cada: 8000, ganho: 0.15 },
+};
 
 export const ONDAS_POR_FASE = 3;
 export const TEMPO_CHEFE = 30_000;
@@ -183,6 +199,18 @@ export const CHIPS = {
   velocidade: { nome: 'Chip de Reflexo', efeito: 'de velocidade', valores: [0.03, 0.06, 0.1, 0.16, 0.25] },
 };
 export const ORDEM_CHIPS = ['ataque', 'vida', 'velocidade'];
+/**
+ * Chips com efeito (etapa 5, 22/12/2026): mudam o jeito de lutar, não só um número. Só existem de
+ * Raro para cima (os valores das raridades abaixo de Raro ficam null). Num baú, raridade Rara ou
+ * melhor tem CHANCE_CHIP_EFEITO de vir com efeito.
+ */
+export const CHIPS_EFEITO = {
+  vampiro: { nome: 'Chip Vampiro', valores: [null, null, 0.08, 0.14, 0.22], texto: (v) => `cura ${Math.round(v * 100)}% do dano causado` },
+  ricochete: { nome: 'Chip de Ricochete', valores: [null, null, 0.2, 0.35, 0.55], texto: (v) => `${Math.round(v * 100)}% de chance de o golpe pular para outro inimigo` },
+  sobrecarga: { nome: 'Chip de Sobrecarga', valores: [null, null, 0.25, 0.45, 0.75], texto: (v) => `especial carrega ${Math.round(v * 100)}% mais rápido` },
+};
+export const ORDEM_CHIPS_EFEITO = ['vampiro', 'ricochete', 'sobrecarga'];
+export const CHANCE_CHIP_EFEITO = 0.4;
 export const ENCAIXES = 2;               // chips por membro do time
 export const FUNDIR = 3;                 // 3 iguais viram 1 da raridade acima
 /** Chance de cada raridade (em %) por tipo de baú. */
@@ -197,16 +225,24 @@ export const BAU_CHEFE_REPETIDO = 0.15;  // chefe já vencido: chance de baú co
 export function chipValido(chave) {
   if (typeof chave !== 'string') return false;
   const [tipo, r] = chave.split(':');
-  return Boolean(CHIPS[tipo]) && /^[0-4]$/.test(r ?? '');
+  if (!/^[0-4]$/.test(r ?? '')) return false;
+  if (CHIPS[tipo]) return true;
+  return Boolean(CHIPS_EFEITO[tipo]) && CHIPS_EFEITO[tipo].valores[Number(r)] !== null;
 }
 export function lerChip(chave) {
   const [tipo, r] = chave.split(':');
   const raridade = Number(r);
+  const e = CHIPS_EFEITO[tipo];
+  if (e) {
+    const v = e.valores[raridade];
+    return { tipo, raridade, efeito: true, nome: `${e.nome} ${RARIDADES[raridade].nome}`, bonus: v, texto: e.texto(v), cor: RARIDADES[raridade].cor };
+  }
   const c = CHIPS[tipo];
-  return { tipo, raridade, nome: `${c.nome} ${RARIDADES[raridade].nome}`, bonus: c.valores[raridade], texto: `+${Math.round(c.valores[raridade] * 100)}% ${c.efeito}`, cor: RARIDADES[raridade].cor };
+  return { tipo, raridade, efeito: false, nome: `${c.nome} ${RARIDADES[raridade].nome}`, bonus: c.valores[raridade], texto: `+${Math.round(c.valores[raridade] * 100)}% ${c.efeito}`, cor: RARIDADES[raridade].cor };
 }
+/** Soma dos chips encaixados: atributos (ataque, vida, velocidade) e efeitos (vampiro...). */
 export function bonusChips(chips = []) {
-  const b = { ataque: 0, vida: 0, velocidade: 0 };
+  const b = { ataque: 0, vida: 0, velocidade: 0, vampiro: 0, ricochete: 0, sobrecarga: 0 };
   for (const chave of chips) if (chave && chipValido(chave)) { const c = lerChip(chave); b[c.tipo] += c.bonus; }
   return b;
 }
@@ -229,6 +265,48 @@ export function sortearRaridade(tipoBau, sorte = Math.random()) {
   }
   return chances.length - 1;
 }
+
+// ---------- etapa 5 (22/12/2026): objetivos, drone, renascimento ----------
+
+/** Drone de dados: passa de vez em quando; tocar dá Edinho em dobro por um tempo. */
+export const DRONE = { primeiro: 90_000, entre: [180_000, 300_000], visivel: 14_000, duracao: 60_000, fator: 2 };
+
+/** Reinício de rede (renascimento): abre ao chegar na fase 4-1. */
+export const RENASCER_FASE = 31;
+export const BONUS_NUCLEO = 0.1;         // cada Núcleo: +10% de ataque e de Edinho, para sempre
+/**
+ * Núcleos que a volta atual renderia ao reiniciar. Cresce em potência (não exponencial) com a fase:
+ * 4-1 → 3, 5-1 → 9, 6-1 → 17, 8-1 → 39, 11-1 → 84. Com crescimento exponencial a simulação
+ * disparava (fase 200 em 4 h); assim cada volta rende menos que a anterior e o ritmo freia.
+ */
+export function nucleosDaVolta(faseMax) {
+  if (faseMax < RENASCER_FASE) return 0;
+  return Math.floor(((faseMax - 21) / 5) ** 1.6);
+}
+export const fatorNucleos = (nucleos) => 1 + BONUS_NUCLEO * (nucleos || 0);
+
+/**
+ * Objetivos fixos, na ordem (o primeiro ainda não feito aparece na tela). Cada um cumprido dá 1 baú
+ * comum. Depois deles, o objetivo vira "vencer o próximo chefe" e, com o renascimento aberto, renascer.
+ * Cada um tem `progresso(s)` ([atual, alvo]) ou `recruta` (tamanho do time pedido).
+ */
+export const OBJETIVOS = [
+  { texto: 'Chegue à fase 1-5', progresso: (s) => [Math.min(s.faseRecorde, 5), 5] },
+  { texto: 'Recrute o 2º membro do time (aba Time)', recruta: 2 },
+  { texto: 'Vença o chefe do distrito 1 (fase 1-10)', progresso: (s) => [Math.min(s.faseRecorde - 1, 10), 10] },
+  { texto: 'Encaixe um chip num membro (aba Chips)', progresso: (s) => [s.time.some((m) => m.chips.some(Boolean)) ? 1 : 0, 1] },
+  { texto: 'Recrute o 3º membro do time', recruta: 3 },
+  { texto: 'Chegue à fase 3-1 para abrir a 2ª vaga de companheiro', progresso: (s) => [Math.min(s.faseRecorde, FASE_2O_CAMPO), FASE_2O_CAMPO] },
+  { texto: 'Evolua um companheiro (aba Coleção)', progresso: (s) => [Object.values(s.colecao).some((c) => c.estagio >= 2) ? 1 : 0, 1] },
+  { texto: 'Recrute o 4º membro do time', recruta: 4 },
+  { texto: 'Chegue à fase 4-1 para abrir o Reinício de rede', progresso: (s) => [Math.min(s.faseRecorde, RENASCER_FASE), RENASCER_FASE] },
+];
+/** Progresso [atual, alvo] do objetivo. Recrutar: o Edinho juntado para o custo (cumprido só ao recrutar). */
+export function progressoObjetivo(o, s) {
+  if (o.recruta) return s.time.length >= o.recruta ? [1, 1] : [Math.min(s.edinho, CUSTO_RECRUTA[o.recruta - 1]), CUSTO_RECRUTA[o.recruta - 1]];
+  return o.progresso(s);
+}
+export const objetivoFeito = (o, s) => (o.recruta ? s.time.length >= o.recruta : progressoObjetivo(o, s)[0] >= progressoObjetivo(o, s)[1]);
 
 /** Números curtos com vírgula (1,2K, 3,4M…), sempre do mesmo jeito. */
 const SUFIXOS = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi'];

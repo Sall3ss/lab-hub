@@ -3,7 +3,11 @@
 // leem o estado e os eventos daqui. Lab Hub, Claude (Opus 5.5), 22/12/2026.
 // Etapa 2 (22/12/2026): companheiros hackeados dos inimigos, tipos e evolução.
 // Etapa 3 (22/12/2026): chips com raridade nos membros do time, baús e forja.
+// Etapa 5 (22/12/2026): objetivos, drone (Edinho em dobro), especiais das classes, regras dos
+// distritos, chips com efeito e Reinício de rede (renascimento com Núcleos).
 import {
+  REGRAS, OBJETIVOS, objetivoFeito, progressoObjetivo, DRONE, RENASCER_FASE, nucleosDaVolta, fatorNucleos, bonusChips,
+  CHIPS_EFEITO, ORDEM_CHIPS_EFEITO, CHANCE_CHIP_EFEITO,
   CLASSES, ORDEM_CLASSES, TIME_MAX, CUSTO_RECRUTA, ONDAS_POR_FASE, TEMPO_CHEFE, OFFLINE_MAX, OFFLINE_FATOR,
   atributos, compraNiveis, inimigo, chefe, distritoDaFase, ehChefe,
   ENCAIXES, FUNDIR, ORDEM_CHIPS, BAU_INIMIGO, BAU_CHEFE_REPETIDO, chipValido, atributosMembro, sortearRaridade, custoBau,
@@ -23,6 +27,7 @@ export function novoSalvo(classeInicial) {
     renda: 0, abates: 0, chefes: 0,
     colecao: {}, campo: [], ritmo: 0, hacks: 0,
     chips: {}, baus: { comum: 0, chefe: 0 },
+    faseRecorde: 1, nucleos: 0, renascimentos: 0, objetivo: 0,
   };
 }
 
@@ -44,6 +49,15 @@ export function normalizarSalvo(s) {
     const lista = Array.isArray(m.chips) ? m.chips : [];
     m.chips = Array.from({ length: ENCAIXES }, (_, i) => (chipValido(lista[i]) ? lista[i] : null));
   }
+  // etapa 5: recorde (o renascimento zera a fase, o recorde fica), Núcleos e objetivos
+  s.faseRecorde = Math.max(Number(s.faseRecorde) || 0, s.faseMax);
+  s.nucleos = Math.max(0, Math.floor(Number(s.nucleos) || 0));
+  s.renascimentos = Math.max(0, Math.floor(Number(s.renascimentos) || 0));
+  if (!Number.isInteger(s.objetivo)) {
+    // salvo antigo: pula os objetivos já cumpridos sem dar baú por eles
+    s.objetivo = 0;
+    while (s.objetivo < OBJETIVOS.length && objetivoFeito(OBJETIVOS[s.objetivo], s)) s.objetivo += 1;
+  }
   return s;
 }
 
@@ -62,6 +76,9 @@ export class Jogo {
     this.janelaGanho = 0;
     this.janelaTempo = 0;
     this.proximoId = 1;
+    this.cargas = {};        // carga do especial de cada classe (passa de uma fase para a outra)
+    this.boost = 0;          // ms restantes de Edinho em dobro (drone)
+    this.relogioObjetivo = 0;
     this.iniciarFase();
   }
 
@@ -75,16 +92,35 @@ export class Jogo {
     this.s.time.sort((a, b) => ORDEM_CLASSES.indexOf(a.classe) - ORDEM_CLASSES.indexOf(b.classe));
   }
 
+  /** Multiplicador dos Núcleos (renascimento) no ataque e no Edinho. */
+  fator() {
+    return fatorNucleos(this.s.nucleos);
+  }
+
   montarHeroi(membro) {
     const a = atributosMembro(membro);
-    return { id: this.proximoId++, classe: membro.classe, vida: a.vida, vidaMax: a.vida, ataque: a.ataque, intervalo: a.intervalo, recarga: a.intervalo * Math.random(), caido: false };
+    const b = bonusChips(membro.chips);
+    return {
+      id: this.proximoId++, classe: membro.classe, vida: a.vida, vidaMax: a.vida, ataque: a.ataque * this.fator(), intervalo: a.intervalo,
+      recarga: a.intervalo * Math.random(), caido: false, vampiro: b.vampiro, ricochete: b.ricochete, sobrecarga: b.sobrecarga,
+    };
   }
 
   montarCompanheiro(forma) {
     const c = this.s.colecao[forma];
     const f = FORMAS[forma];
     const a = atributosCompanheiro(forma, c.estagio, c.nivel);
-    return { id: this.proximoId++, comp: true, forma, tipo: f.tipo, alcance: f.alcance, estagio: c.estagio, vida: a.vida, vidaMax: a.vida, ataque: a.ataque, intervalo: a.intervalo, recarga: a.intervalo * Math.random(), caido: false };
+    return { id: this.proximoId++, comp: true, forma, tipo: f.tipo, alcance: f.alcance, estagio: c.estagio, vida: a.vida, vidaMax: a.vida, ataque: a.ataque * this.fator(), intervalo: a.intervalo, recarga: a.intervalo * Math.random(), caido: false };
+  }
+
+  /** Carga do especial (0 a 1) da classe. */
+  carga(classe) {
+    return this.cargas[classe] || 0;
+  }
+
+  regra() {
+    const r = distritoDaFase(this.s.fase).regra;
+    return r ? { id: r, ...REGRAS[r] } : null;
   }
 
   /** Lutadores: o time (tanques na frente) e, atrás, os companheiros em campo. */
@@ -121,7 +157,15 @@ export class Jogo {
         return { id: this.proximoId++, ...e, vidaMax: e.vida, recarga: 600 + Math.random() * e.intervalo };
       });
     }
-    for (const e of this.inimigos) e.vidaMax = e.vida;
+    const regra = this.regra();
+    const netrunner = this.s.time.some((m) => m.classe === 'netrunner');
+    for (const e of this.inimigos) {
+      e.vidaMax = e.vida;
+      e.travado = 0;
+      if (regra?.id === 'escudo') { e.escudo = Math.round(e.vida * regra.fracao); e.escudoMax = e.escudo; }
+      if (regra?.id === 'camuflagem' && !netrunner) e.oculto = regra.tempo;
+    }
+    this.tempoRegra = 0;
     this.etapa = 'luta';
     this.emitir({ tipo: 'onda', onda: this.onda, total: this.totalOndas() });
   }
@@ -129,6 +173,12 @@ export class Jogo {
   passo(dt = PASSO) {
     this.relogio += dt;
     this.medirRenda(dt);
+    if (this.boost > 0) {
+      this.boost = Math.max(0, this.boost - dt);
+      if (!this.boost) this.emitir({ tipo: 'boostFim' });
+    }
+    this.relogioObjetivo += dt;
+    if (this.relogioObjetivo >= 1000) { this.relogioObjetivo = 0; this.verificarObjetivos(); }
     if (this.etapa === 'andando') {
       this.tempoEtapa -= dt;
       for (const h of this.herois) if (!h.caido) h.vida = Math.min(h.vidaMax, h.vida + h.vidaMax * 0.0015 * dt / 10);
@@ -140,13 +190,19 @@ export class Jogo {
       this.chefeRestante -= dt;
       if (this.chefeRestante <= 0) { this.derrota('tempo'); return; }
     }
+    this.aplicarRegra(dt);
     for (const h of this.herois) {
       if (h.caido) continue;
       h.recarga -= dt;
-      if (h.recarga <= 0) { h.recarga += h.intervalo; this.heroiAge(h); }
+      if (h.recarga <= 0) {
+        h.recarga += h.intervalo;
+        if (this.heroiAge(h) && !h.comp) this.carregarEspecial(h);
+      }
     }
     for (const e of this.inimigos) {
       if (e.vida <= 0) continue;
+      if (e.oculto > 0) e.oculto = Math.max(0, e.oculto - dt);
+      if (e.travado > 0) { e.travado = Math.max(0, e.travado - dt); continue; }
       e.recarga -= dt;
       if (e.recarga <= 0) { e.recarga += e.intervalo; this.inimigoAge(e); }
     }
@@ -162,25 +218,156 @@ export class Jogo {
     }
   }
 
-  alvoInimigo() {
-    return this.inimigos.find((e) => e.vida > 0) ?? null;
+  /** Primeiro inimigo vivo e visível (camuflado não pode ser alvo de golpe único). */
+  alvoInimigo(exceto = null) {
+    return this.inimigos.find((e) => e.vida > 0 && !(e.oculto > 0) && e !== exceto) ?? null;
+  }
+
+  // ---- regras dos distritos -------------------------------------------------------
+  aplicarRegra(dt) {
+    const regra = this.regra();
+    if (!regra || !regra.cada) return;
+    this.tempoRegra += dt;
+    if (this.tempoRegra < regra.cada) return;
+    this.tempoRegra -= regra.cada;
+    if (regra.id === 'acida') {
+      for (const h of this.herois) if (!h.caido) h.vida = Math.max(1, Math.round(h.vida - h.vidaMax * regra.fracao));
+      this.emitir({ tipo: 'regra', regra: 'acida' });
+    } else if (regra.id === 'sobrecarga') {
+      for (const e of this.inimigos) if (e.vida > 0) e.ataque *= 1 + regra.ganho;
+      this.emitir({ tipo: 'regra', regra: 'sobrecarga' });
+    }
   }
 
   ferir(e, dano, h, extra = {}) {
-    const real = Math.max(1, Math.round(dano));
+    let restante = dano;
+    if (e.escudo > 0) {
+      // Torre Cromo: o escudo leva metade do dano; vantagem de tipo quebra 3x mais rápido.
+      const r = REGRAS.escudo;
+      const mult = extra.vantagem ? r.contra * r.vantagem : r.contra;
+      const noEscudo = restante * mult;
+      if (noEscudo < e.escudo) {
+        e.escudo -= noEscudo;
+        this.emitir({ tipo: 'dano', alvo: e.id, de: h.id, dano: Math.max(1, Math.round(noEscudo)), escudo: true, ...extra });
+        return;
+      }
+      restante = (noEscudo - e.escudo) / mult;
+      e.escudo = 0;
+      this.emitir({ tipo: 'escudoQuebrado', alvo: e.id });
+    }
+    const real = Math.max(1, Math.round(restante));
     e.vida -= real;
     this.emitir({ tipo: 'dano', alvo: e.id, de: h.id, dano: real, ...extra });
+    if (h.vampiro && !h.caido) {
+      const cura = Math.round(real * h.vampiro);
+      if (cura > 0 && h.vida < h.vidaMax) h.vida = Math.min(h.vidaMax, h.vida + cura);
+    }
     if (e.vida <= 0) {
       e.vida = 0;
-      this.s.edinho += e.recompensa;
-      this.s.edinhoTotal += e.recompensa;
-      this.janelaGanho += e.recompensa;
+      const base = Math.round(e.recompensa * this.fator());
+      const ganho = this.boost > 0 ? base * DRONE.fator : base;
+      this.s.edinho += ganho;
+      this.s.edinhoTotal += ganho;
+      this.janelaGanho += base; // o dobro do drone não entra na renda da aba fechada
       this.s.abates += 1;
       this.janelaAbates += 1;
-      this.emitir({ tipo: 'abate', alvo: e.id, recompensa: e.recompensa, chefe: e.chefe });
+      this.emitir({ tipo: 'abate', alvo: e.id, recompensa: ganho, chefe: e.chefe, dobro: this.boost > 0 });
       this.tentarHack(e);
       this.tentarBau(e);
     }
+  }
+
+  // ---- drone e objetivos ----------------------------------------------------------
+  pegarDrone() {
+    this.boost = DRONE.duracao;
+    this.emitir({ tipo: 'drone' });
+  }
+
+  /** Objetivo que aparece na tela: { texto, atual, alvo, fixo }. */
+  objetivoAtual() {
+    const s = this.s;
+    if (s.objetivo < OBJETIVOS.length) {
+      const o = OBJETIVOS[s.objetivo];
+      const [atual, alvo] = progressoObjetivo(o, s);
+      return { texto: o.texto, atual, alvo, fixo: true, recruta: Boolean(o.recruta) };
+    }
+    const ganho = nucleosDaVolta(s.faseMax);
+    if (ganho >= Math.max(3, s.nucleos)) {
+      return { texto: `Reinicie a rede para ganhar ${ganho} Núcleos (aba Time)`, atual: 1, alvo: 1, fixo: false, renascer: true };
+    }
+    const chefeFase = Math.floor((s.faseMax - 1) / 10) * 10 + 10;
+    const feitas = Math.max(0, s.faseMax - 1 - (chefeFase - 10));
+    return { texto: `Vença o chefe da fase ${Math.floor(chefeFase / 10)}-10`, atual: feitas, alvo: 10, fixo: false };
+  }
+
+  verificarObjetivos() {
+    const s = this.s;
+    while (s.objetivo < OBJETIVOS.length && objetivoFeito(OBJETIVOS[s.objetivo], s)) {
+      const texto = OBJETIVOS[s.objetivo].texto;
+      s.objetivo += 1;
+      s.baus.comum += 1;
+      this.emitir({ tipo: 'objetivo', texto });
+    }
+  }
+
+  // ---- especiais das classes --------------------------------------------------------
+  carregarEspecial(h) {
+    const c = CLASSES[h.classe];
+    const atual = this.carga(h.classe) + (1 + (h.sobrecarga || 0)) / c.especial.golpes;
+    if (atual < 1) { this.cargas[h.classe] = atual; return; }
+    this.cargas[h.classe] = this.especial(h) ? 0 : 1; // sem alvo: fica cheio e tenta no próximo golpe
+  }
+
+  especial(h) {
+    const c = CLASSES[h.classe];
+    const vivos = this.inimigos.filter((e) => e.vida > 0);
+    const visiveis = vivos.filter((e) => !(e.oculto > 0));
+    const evento = { tipo: 'especial', de: h.id, classe: h.classe, nome: c.especial.nome };
+    if (h.classe === 'samurai') {
+      if (!vivos.length) return false;
+      this.emitir(evento);
+      for (const e of vivos) this.ferir(e, h.ataque * 2.5 * varia(), h, { estilo: 'especial' });
+    } else if (h.classe === 'monk') {
+      if (!visiveis.length) return false;
+      this.emitir(evento);
+      for (let i = 0; i < 5; i += 1) {
+        const alvo = this.alvoInimigo();
+        if (!alvo) break;
+        const critico = i === 4;
+        this.ferir(alvo, h.ataque * varia() * (critico ? 2 : 1), h, { estilo: 'especial', critico });
+      }
+    } else if (h.classe === 'gunslinger') {
+      if (!visiveis.length) return false;
+      this.emitir(evento);
+      let anterior = null;
+      for (let i = 0; i < 3; i += 1) {
+        const opcoes = this.inimigos.filter((e) => e.vida > 0 && !(e.oculto > 0));
+        if (!opcoes.length) break;
+        const alvo = opcoes.find((e) => e !== anterior) ?? opcoes[0];
+        this.emitir({ tipo: 'golpe', de: h.id, para: alvo.id, estilo: 'longe' });
+        this.ferir(alvo, h.ataque * 2 * varia(), h, { estilo: 'especial' });
+        anterior = alvo;
+      }
+    } else if (h.classe === 'netrunner') {
+      if (!vivos.length) return false;
+      this.emitir(evento);
+      for (const e of vivos) { e.travado = 3000; e.oculto = 0; e.marcado = true; }
+      for (const e of vivos) this.ferir(e, h.ataque * varia(), h, { estilo: 'area' });
+    } else if (h.classe === 'biohacker') {
+      const caidos = this.herois.filter((x) => x.caido);
+      this.emitir(evento);
+      if (caidos.length) {
+        for (const x of caidos) { x.caido = false; x.vida = Math.round(x.vidaMax * 0.5); this.emitir({ tipo: 'cura', de: h.id, alvo: x.id, valor: x.vida, levantou: true }); }
+      } else {
+        for (const x of this.herois) {
+          if (x.caido) continue;
+          const cura = Math.round(x.vidaMax * 0.4);
+          x.vida = Math.min(x.vidaMax, x.vida + cura);
+          this.emitir({ tipo: 'cura', de: h.id, alvo: x.id, valor: cura });
+        }
+      }
+    }
+    return true;
   }
 
   // ---- baús e chips -------------------------------------------------------------------
@@ -211,7 +398,10 @@ export class Jogo {
   abrirBau(tipo) {
     if (!(this.s.baus[tipo] > 0)) return null;
     this.s.baus[tipo] -= 1;
-    const chip = `${ORDEM_CHIPS[Math.floor(Math.random() * ORDEM_CHIPS.length)]}:${sortearRaridade(tipo)}`;
+    const raridade = sortearRaridade(tipo);
+    const comEfeito = raridade >= 2 && Math.random() < CHANCE_CHIP_EFEITO;
+    const lista = comEfeito ? ORDEM_CHIPS_EFEITO : ORDEM_CHIPS;
+    const chip = `${lista[Math.floor(Math.random() * lista.length)]}:${raridade}`;
     this.s.chips[chip] = (this.s.chips[chip] || 0) + 1;
     return chip;
   }
@@ -221,10 +411,14 @@ export class Jogo {
     const h = this.herois.find((x) => !x.comp && x.classe === membro.classe);
     if (!h) return;
     const a = atributosMembro(membro);
+    const b = bonusChips(membro.chips);
     const fracao = h.vidaMax ? h.vida / h.vidaMax : 1;
     h.vidaMax = a.vida;
-    h.ataque = a.ataque;
+    h.ataque = a.ataque * this.fator();
     h.intervalo = a.intervalo;
+    h.vampiro = b.vampiro;
+    h.ricochete = b.ricochete;
+    h.sobrecarga = b.sobrecarga;
     if (!h.caido) h.vida = Math.max(1, Math.round(a.vida * fracao));
   }
 
@@ -272,7 +466,7 @@ export class Jogo {
   tentarHack(e) {
     // Chefe: cópia garantida na primeira vitória daquela fase; repetindo, chance x5.
     const garantido = e.chefe && this.s.fase >= this.s.faseMax;
-    const chance = e.chefe ? this.chanceHack() * 5 : this.chanceHack();
+    const chance = (e.chefe ? this.chanceHack() * 5 : this.chanceHack()) * (e.marcado ? 3 : 1);
     if (garantido || Math.random() < chance) this.hackear(e.forma, e.id);
   }
 
@@ -291,7 +485,7 @@ export class Jogo {
   }
 
   vagasCampo() {
-    return this.s.faseMax >= FASE_2O_CAMPO ? CAMPO_MAX : 1;
+    return this.s.faseRecorde >= FASE_2O_CAMPO ? CAMPO_MAX : 1;
   }
 
   porEmCampo(forma) {
@@ -318,7 +512,7 @@ export class Jogo {
     const fracao = h.vidaMax ? h.vida / h.vidaMax : 1;
     h.estagio = c.estagio;
     h.vidaMax = a.vida;
-    h.ataque = a.ataque;
+    h.ataque = a.ataque * this.fator();
     if (!h.caido) h.vida = Math.max(1, Math.round(a.vida * fracao));
   }
 
@@ -349,38 +543,47 @@ export class Jogo {
     return true;
   }
 
+  /** Ação normal do lutador. Devolve true se fez algo (para carregar o especial). */
   heroiAge(h) {
-    if (h.comp) { this.companheiroAge(h); return; }
+    if (h.comp) return this.companheiroAge(h);
     const c = CLASSES[h.classe];
     if (c.cura) {
       const ferido = this.herois.filter((x) => !x.caido && x.vida / x.vidaMax < 0.7).sort((a, b) => a.vida / a.vidaMax - b.vida / b.vidaMax)[0];
       if (ferido) {
-        const cura = Math.round(h.ataque * c.cura * varia());
+        // a cura não usa o bônus dos Núcleos (senão cura demais nas voltas altas)
+        const cura = Math.round((h.ataque / this.fator()) * c.cura * varia());
         ferido.vida = Math.min(ferido.vidaMax, ferido.vida + cura);
         this.emitir({ tipo: 'cura', de: h.id, alvo: ferido.id, valor: cura });
-        return;
+        return true;
       }
     }
     if (c.tipo === 'area') {
       const vivos = this.inimigos.filter((e) => e.vida > 0);
-      if (!vivos.length) return;
+      if (!vivos.length) return false;
       this.emitir({ tipo: 'golpe', de: h.id, estilo: 'area' });
       for (const e of vivos) this.ferir(e, h.ataque * c.fatorArea * varia(), h, { estilo: 'area' });
-      return;
+      return true;
     }
     const alvo = this.alvoInimigo();
-    if (!alvo) return;
+    if (!alvo) return false;
     const critico = Boolean(c.critico && Math.random() < c.critico);
+    const dano = h.ataque * varia() * (critico ? 2 : 1);
     this.emitir({ tipo: 'golpe', de: h.id, para: alvo.id, estilo: c.tipo });
-    this.ferir(alvo, h.ataque * varia() * (critico ? 2 : 1), h, { estilo: c.tipo, critico });
+    this.ferir(alvo, dano, h, { estilo: c.tipo, critico });
+    if (h.ricochete && Math.random() < h.ricochete) {
+      const outro = this.alvoInimigo(alvo);
+      if (outro) this.ferir(outro, dano * 0.5, h, { estilo: 'longe', ricochete: true });
+    }
+    return true;
   }
 
   companheiroAge(h) {
     const alvo = this.alvoInimigo();
-    if (!alvo) return;
+    if (!alvo) return false;
     const fator = fatorTipo(h.tipo, alvo.tipo);
     this.emitir({ tipo: 'golpe', de: h.id, para: alvo.id, estilo: h.alcance, comp: true });
     this.ferir(alvo, h.ataque * varia() * fator, h, { estilo: h.alcance, vantagem: fator > 1, desvantagem: fator < 1 });
+    return true;
   }
 
   inimigoAge(e) {
@@ -402,6 +605,7 @@ export class Jogo {
     const fase = this.s.fase;
     if (ehChefe(fase)) { this.s.chefes += 1; this.emitir({ tipo: 'chefeVencido', fase }); }
     this.s.faseMax = Math.max(this.s.faseMax, fase + 1);
+    this.s.faseRecorde = Math.max(this.s.faseRecorde, this.s.faseMax);
     if (this.s.autoAvancar) this.s.fase = fase + 1;
     this.emitir({ tipo: 'venceu', fase });
     this.iniciarFase();
@@ -479,7 +683,33 @@ export class Jogo {
     const ordem = (x) => (x.comp ? 100 : ORDEM_CLASSES.indexOf(x.classe));
     this.herois.sort((a, b) => ordem(a) - ordem(b));
     this.emitir({ tipo: 'recruta', classe });
+    this.verificarObjetivos();
     return true;
+  }
+
+  // ---- Reinício de rede (renascimento) ---------------------------------------------
+  podeRenascer() {
+    return this.s.faseMax >= RENASCER_FASE;
+  }
+
+  /** Zera fase, Edinho e níveis; time, coleção (estágios e cópias), chips e baús ficam. */
+  renascer() {
+    if (!this.podeRenascer()) return 0;
+    const s = this.s;
+    const ganho = nucleosDaVolta(s.faseMax);
+    s.nucleos += ganho;
+    s.renascimentos += 1;
+    s.fase = 1;
+    s.faseMax = 1;
+    s.edinho = 0;
+    s.autoAvancar = true;
+    for (const m of s.time) m.nivel = 1;
+    for (const c of Object.values(s.colecao)) c.nivel = 1;
+    this.boost = 0;
+    this.cargas = {};
+    this.emitir({ tipo: 'renasceu', ganho, nucleos: s.nucleos });
+    this.iniciarFase();
+    return ganho;
   }
 
   irParaFase(fase) {

@@ -58,6 +58,7 @@ automáticos, sem servidor extra, sem instrução escondida, scripts lidos.
 | game-detail-bar | Xyloforge | Régua de qualidade de jogo (resposta a cada ação, conteúdo variado, equilíbrio, saves, desempenho no celular) e guias por gênero, entre eles idle/economia. Traz `phone_perf.mjs` (mede o jogo num celular simulado) |
 | game-asset-pipeline | Xyloforge | Como pedir e processar arte, efeitos, sons e música (sem o script de baixar sons, ver o bloco de adaptação) |
 | game-feel | gamedev-skills | "Peso" dos golpes: tremida de tela, congelamento curto, impacto, recuo |
+| game-visuals | gamedev-skills | Atmosfera e luz (neon, ruas molhadas, névoa, profundidade), traduzidas para canvas 2D (trazida em 23/12/2026) |
 
 Ficaram de fora de propósito: o resto da coleção gamedev-skills (≈80 skills, quase todas de
 motores que não usamos, mais um "roteador" e um modo que constrói o jogo sozinho em rodadas) e o

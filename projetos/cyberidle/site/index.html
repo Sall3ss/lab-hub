@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="/assets/icone/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800&family=Silkscreen:wght@700&family=Tiny5&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="estilo.css">
   <!-- Cyberidle recomeçado em 22/12/2026: idle cyberpunk lateral. Lab Hub, Claude (Opus 5.5). -->
 </head>
@@ -40,6 +40,7 @@
       </div>
       <div class="tela-caixa">
         <canvas id="tela" role="img" aria-label="Seu time lutando na rua contra os inimigos"></canvas>
+        <button type="button" class="drone" id="drone" hidden aria-label="Drone de dados passando: toque para ganhar Edinho em dobro por 60 segundos"><span class="drone-corpo" aria-hidden="true"></span><span class="drone-txt">2x</span></button>
         <div class="carregando" id="carregando">Carregando a cidade…</div>
       </div>
       <div class="chefe-tempo" id="chefe-tempo" hidden>
@@ -48,6 +49,10 @@
         <b id="chefe-seg">30 s</b>
       </div>
       <p class="aviso" id="aviso" role="status" aria-live="polite"></p>
+      <div class="objetivo" id="objetivo">
+        <p><span class="objetivo-rotulo">Objetivo</span> <span id="objetivo-texto"></span> <span class="objetivo-num" id="objetivo-num"></span></p>
+        <div class="medidor-mini" aria-hidden="true"><i id="objetivo-barra"></i></div>
+      </div>
     </section>
 
     <section class="controles" aria-label="Fases">
@@ -60,7 +65,7 @@
         <input type="checkbox" id="auto">
         <span>Avançar sozinho</span>
       </label>
-      <p class="renda"><span id="renda">0</span> Edinho/s</p>
+      <p class="renda"><span id="renda">0</span> Edinho/s<span class="dobro" id="dobro" hidden></span></p>
     </section>
 
     <section class="painel" id="painel" aria-label="Painel do time">
@@ -83,6 +88,11 @@
         <h2 class="secao" id="titulo-recrutar">Recrutar</h2>
         <p class="lede" id="recruta-resumo"></p>
         <ul class="lista-recruta" id="lista-recruta" aria-labelledby="titulo-recrutar"></ul>
+        <h2 class="secao" id="titulo-renascer" tabindex="-1">Reinício de rede</h2>
+        <p class="lede" id="renascer-texto"></p>
+        <div class="acoes">
+          <button type="button" class="btn" id="renascer-btn">Reiniciar a rede</button>
+        </div>
       </div>
 
       <div role="tabpanel" id="p-colecao" aria-labelledby="aba-colecao" class="aba-corpo" hidden>
@@ -188,6 +198,19 @@
     <p id="equipar-texto"></p>
     <ul class="escolha-encaixe" id="escolha-encaixe"></ul>
     <form method="dialog" class="acoes"><button class="btn">Cancelar</button></form>
+  </dialog>
+
+  <dialog id="dlg-renascer" class="janela" aria-labelledby="renascer-titulo">
+    <h2 id="renascer-titulo">Reiniciar a rede?</h2>
+    <p id="renascer-pergunta"></p>
+    <ul class="lista-renascer">
+      <li><b>Volta ao começo:</b> fase (para a 1-1), Edinho e o nível do time e dos companheiros.</li>
+      <li><b>Fica com você:</b> o time recrutado, a coleção (estágios e cópias), os chips, os baús e o seu recorde no ranking.</li>
+    </ul>
+    <div class="acoes">
+      <button type="button" class="btn primario" id="renascer-sim">Reiniciar</button>
+      <button type="button" class="btn" id="renascer-nao">Cancelar</button>
+    </div>
   </dialog>
 
   <dialog id="dlg-conflito" class="janela" aria-labelledby="conflito-titulo">

@@ -64,6 +64,79 @@ publica o hub e, no mesmo job, o jogo no projeto Pages `cyberidle-game`.
 
 ## Estado
 
+**23/12/2026 - visual v2 "cyberpunk de jogo" (pedido do dono: "mais bonito tipo o Valor Idle, só que cyberpunk"). AINDA NÃO PUBLICADO (vai junto com a etapa 5).**
+
+Do Valor Idle (valoridle.com.br) só foram tomadas as qualidades: fundo vivo, fonte pixelada,
+painéis emoldurados, botões grossos. Nada de nome, arte ou tela dele. Tudo desenhado por código.
+
+- **Cena (`site/js/cena.js`):** cidade em camadas: céu com lua e estrelas, prédios ao longe
+  com antenas piscando, holo-painéis flutuando (com falha de imagem), carros voadores, prédios
+  perto com letreiros de escrita inventada (alguns com mau contato), fios, névoa da cor do
+  distrito, rua molhada refletindo a cidade e um primeiro plano escuro embaixo. Cada distrito
+  tem peça própria: Neon Baixo (placas verticais), Doca Ácida (guindastes, contêineres, chuva
+  verde), Torre Cromo (megatorre e holofotes), Mercado Fantasma (varais de lanternas, toldos),
+  Núcleo (anel gigante pulsando, pilares de dados). Chuva fina em todos.
+- **Personagens:** respiração (estica e encolhe a partir dos pés), passo com balanço, golpe com
+  preparo antes do avanço, recuo ao apanhar, clarão branco com separação de cor (ciano/magenta),
+  inimigo chegando "digitalizado" e morte em fatias que escorregam. Luz colorida no chão.
+- **Efeitos:** faíscas no acerto, meia-lua nos golpes de perto, tiro com brilho e clarão do cano,
+  anéis hexagonais, cruzes de cura, pedaços de dados e Edinho voando para o canto do saldo,
+  números que estouram e assentam, faixa amarela e preta "ALERTA: CHEFE DO DISTRITO".
+- **Site (`estilo.css`, bloco "Visual v2"):** fontes Silkscreen (logo e títulos) e Tiny5
+  (abas, botões, nomes); a Pixelify Sans foi testada e recusada (o 5 parecia S). Logo em
+  degradê com uma "falha" rápida a cada 7 s. Painéis de vidro escuro com cantoneiras
+  ciano/magenta, botões com relevo que afundam no toque (ciano = ação principal, magenta =
+  baú de chefe e reinício, amarelo = evoluir), abas com brilho, títulos de seção com losango,
+  janelas com moldura e entrada suave, tela do jogo como monitor (vinheta e varredura no CSS).
+  Fundo da página: cidade em silhueta (SVG de 2 KB) e chão em grade em perspectiva. Cartão do
+  time com o botão de subir embaixo, largo (o nome não quebra mais); painel com 420 px em telas
+  de 1200 px ou mais.
+- **Reduzir movimento:** sem tremida, sem chuva, sem carros andando, sem esticar, sem fatias,
+  faixa do chefe parada; só o essencial pisca.
+- **Desempenho (skill game-detail-bar, celular simulado 4x mais lento e sem placa de vídeo):**
+  a primeira versão fazia 83 ms por quadro (o jogo antigo, 50 ms). Medido camada por camada:
+  pesavam girar os personagens, os brilhos grandes embaixo deles e camadas de tela cheia. Agora
+  a cidade fica pronta em 2 camadas e só é refeita quando o time anda; sem giro; luz do chão
+  em elipses; vinheta no CSS. Resultado: **33 ms, mais leve que o jogo antigo**.
+- Conferido: 5 distritos e chefe em print, PC 1280, celular 390 e 320, reduzir movimento,
+  janelas, abas; varredura de larguras ok; testes da etapa 5, chips, ranking e jogo novo ok,
+  sem erro e sem rolagem lateral.
+- Skill nova: `game-visuals` (gamedev-skills, Apache-2.0). `game-ui-ux` ficou de fora (feita
+  para Godot/Roblox e repete as skills de interface).
+- Próximo, se o dono quiser: arte pintada (prompts para gerar fundos e personagens na IA).
+
+**22/12/2026 - etapa 5: ideias tiradas das skills de jogo (pedido do dono). AINDA NÃO PUBLICADA.**
+Som ficou para depois (dono). Tudo conferido local no PC, 390 e 320, com "reduzir movimento", sem erro:
+- **Objetivo à vista** (linha "Objetivo" embaixo da luta, com barra): 9 objetivos em ordem (fase 1-5,
+  recrutar, chefe 1-10, chip, ..., fase 4-1); cada um cumprido dá 1 baú comum. Depois deles: o próximo
+  chefe, ou "reinicie a rede" quando render pelo menos o que já tem de Núcleos. Salvo antigo pula os
+  já cumpridos sem dar baú.
+- **Drone de dados**: passa pela cena a cada 3-5 min (o 1º com 90 s; `?qa=1` traz em 3 s para teste);
+  tocar ou Enter dá Edinho em dobro por 60 s ("2x por N s" ao lado da renda). Ignorar não custa nada.
+  Para quando o mouse está em cima ou com foco; com reduzir movimento fica parado no canto.
+  O dobro não entra na renda da aba fechada.
+- **Peso nos grandes momentos**: tremida e zoom curto na cena (nunca nos painéis) ao vencer chefe,
+  especial, evolução e hack novo; clarão no chefe e no renascimento. Nada com reduzir movimento.
+- **Especiais das classes** (barra amarela fina sob a vida, % no cartão do Time): Corte em linha
+  (Samurai, 2,5x em todos), Rajada de punhos (Monk, 5 socos, último crítico), Ricochete (Gunslinger, 3
+  tiros 2x pulando), Curto-circuito (Netrunner, trava todos 3 s e triplica a chance de hack de quem cair
+  travado), Reinício vital (Biohacker, levanta caídos com 50% ou cura 40% de todos).
+- **Regras dos distritos** (nome no topo, texto na Coleção e aviso ao chegar): Doca Ácida - chuva ácida
+  (4% da vida a cada 5 s, nunca derruba; chuva verde na cena); Torre Cromo - escudos (40% da vida, leva
+  metade do dano, vantagem de tipo quebra 3x mais rápido; barra azul); Mercado Fantasma - camuflagem (3 s
+  invisíveis, só área acerta; Netrunner revela); Núcleo - sobrecarga (+15% de ataque dos inimigos a cada 8 s).
+- **Chips com efeito** (só Raro para cima; 40% dos chips Raro+ dos baús): Vampiro (cura parte do dano),
+  Ricochete (chance de o golpe pular para outro inimigo), Sobrecarga (especial carrega mais rápido). Forja vale.
+- **Reinício de rede** (seção no fim da aba Time, com janela de confirmação): abre na fase 4-1; zera
+  fase, Edinho e níveis (time e companheiros); ficam time, coleção (estágios e cópias), chips, baús e o
+  **recorde** (`faseRecorde`, usado pelo ranking, pela 2ª vaga de companheiro e pelos objetivos). Rende
+  Núcleos = ((fase - 21) / 5)^1,6 (4-1: 3, 5-1: 9, 6-1: 17); cada Núcleo +10% de ataque e Edinho.
+  Escolha medida em simulação de 6 h (robô ganancioso): com Núcleos exponenciais e +25% o jogo
+  disparava (fase 200 em 4 h); assim o 1º renascimento vem ~45 min, fase ~110 em 2 h e o ritmo freia
+  (171 em 5h30), abaixo do limite do ranking. A escolha entre nuvem e aparelho agora compara recorde,
+  depois Núcleos.
+- A nuvem (placar) passou a usar `faseRecorde`; testado com banco de teste.
+
 **22/12/2026 - etapa 4: ranking na nuvem (pedido do dono).** Aba **Ranking**
 (entre Chips e Conta) com 3 placares: **Mais longe** (fase mais longe; empate, quem chegou antes),
 **Coleção** (estrelas de evolução; empate, mais formas) e **Chefes** (vencidos, contando
