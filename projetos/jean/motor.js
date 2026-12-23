@@ -27,7 +27,8 @@
 //
 // Autoria: Claude (Opus 5.5), Lab Hub, 13/11/2026.
 
-const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
+// JEAN_GEMINI_API: so para teste local (um Gemini de mentira que devolve 503); em producao fica vazio.
+const urlBase = (env) => (env.JEAN_GEMINI_API || 'https://generativelanguage.googleapis.com/') + 'v1beta/models/';
 const MAX_RODADAS = 6;
 const PRAZO_INICIO_MS = 90000;   // para o Google comecar a responder
 const PRAZO_SILENCIO_MS = 60000; // sem nenhum byte no meio da resposta
@@ -44,6 +45,38 @@ export function chaveDaJean(env) {
 
 export class ErroMotor extends Error {
   constructor(mensagem, status) { super(mensagem); this.status = status; }
+}
+
+// 22/12 no ar: dois "O Gemini não respondeu (erro 503)", às 14:48 e às 19:17 (Telegram). O
+// Google estava sobrecarregado e a Jean desistia depois de UMA tentativa em cada modelo. Agora,
+// em erro passageiro (sobrecarga, limite por minuto), espera um pouco e repete a mesma
+// sequência, até 2 vezes (uns 8 s a mais no pior caso). Demora (504/524) não repete: já esperou
+// demais. Cota do DIA acabada também não: só volta na virada do dia do Google. (Claude, 23/12)
+const ESPERAS_MS = [2500, 6000];
+const ehPassageiro = (status) => [429, 500, 502, 503].includes(status);
+async function comPaciencia(tentar) {
+  for (let i = 0; ; i++) {
+    try { return await tentar(); }
+    catch (e) {
+      if (!e || !e.passageiro) throw e;
+      if (i >= ESPERAS_MS.length) {
+        e.message = e.message.replace(/ Tente de novo em instantes\.$/, '') + ` Tentei ${i + 1} vezes; o Google está sobrecarregado.`;
+        throw e;
+      }
+      console.error('[jean/motor] erro passageiro', e.status, '- nova tentativa em', ESPERAS_MS[i], 'ms');
+      await new Promise((ok) => setTimeout(ok, ESPERAS_MS[i]));
+    }
+  }
+}
+
+// A cota gratuita do dia vira à meia-noite do Pacífico (05:00 ou 04:00 em Brasília, conforme o
+// horário de verão de lá). Devolve a hora em Brasília, "05:00".
+export function voltaDaCotaDoDia(agora = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    .formatToParts(agora).map((x) => [x.type, x.value]));
+  const passou = (Number(p.hour) * 3600 + Number(p.minute) * 60 + Number(p.second)) * 1000;
+  const volta = new Date(agora.getTime() + 864e5 - passou + 60e3);
+  return volta.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 }
 
 /**
@@ -164,7 +197,11 @@ async function* cobrarProposta(env, modelo, base, contents, propostas, executar,
   if (!cartoes) yield { texto: falhou };
 }
 
-async function chamar(env, modelos, corpo, rodada) {
+function chamar(env, modelos, corpo, rodada) {
+  return comPaciencia(() => chamarUmaVez(env, modelos, corpo, rodada));
+}
+
+async function chamarUmaVez(env, modelos, corpo, rodada) {
   let ultimoErro = null;
   for (const modelo of modelos) {
     const inicio = Date.now();
@@ -172,7 +209,7 @@ async function chamar(env, modelos, corpo, rodada) {
     // sem prazo: 90 s para o Google comecar a responder.
     let r;
     try {
-      r = await fetch(`${URL_BASE}${encodeURIComponent(modelo)}:streamGenerateContent?alt=sse`, {
+      r = await fetch(`${urlBase(env)}${encodeURIComponent(modelo)}:streamGenerateContent?alt=sse`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': chaveDaJean(env) },
         body: corpo,
@@ -193,8 +230,19 @@ async function chamar(env, modelos, corpo, rodada) {
 }
 
 async function erroDoGoogle(r, modelo, segundos, rodada) {
+  const e = await erroDoGoogleSemMarca(r, modelo, segundos, rodada);
+  e.passageiro = ehPassageiro(r.status) && !e.diario;
+  return e;
+}
+
+async function erroDoGoogleSemMarca(r, modelo, segundos, rodada) {
   const corpo = await r.text().catch(() => '');
   console.error('[jean/motor]', modelo, r.status, `${segundos}s rodada ${rodada}`, corpo.slice(0, 500));
+  if (r.status === 429 && /PerDay/i.test(corpo)) {
+    const e = new ErroMotor(`A cota gratuita do dia do Gemini da Jean acabou (${modelo}). Volta por volta das ${voltaDaCotaDoDia()}.`, 429);
+    e.diario = true;
+    return e;
+  }
   if (r.status === 429) return new ErroMotor('O limite gratuito do Gemini foi atingido. Espere um minuto e tente de novo (se persistir, o limite do dia acabou e volta amanhã).', 429);
   if (r.status === 400 && /API key/i.test(corpo)) return new ErroMotor('A chave do Gemini foi recusada pelo Google. Confira o secret JEAN_GEMINI_API_KEY no Pages.', 502);
   if (r.status === 403) return new ErroMotor('O Google recusou o acesso com esta chave (403). Confira se a chave é do Google AI Studio e está ativa.', 502);
@@ -348,35 +396,37 @@ export async function transcrever(env, bytes, mime, nomes = [], { chamada = fals
   });
   // Modelo leve primeiro (mais rapido para so transcrever); o principal fica de reserva.
   const modelos = [env.JEAN_MODELO_TRANSCRICAO || 'gemini-3.5-flash-lite', env.JEAN_MODELO || 'gemini-3.8-flash'];
-  let ultimoErro = null, semPensamento = null;
-  for (let k = 0; k < modelos.length; k++) {
-    const modelo = modelos[k];
-    const inicio = Date.now();
-    let r;
-    try {
-      r = await fetch(`${URL_BASE}${encodeURIComponent(modelo)}:generateContent`, {
-        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: semPensamento || corpo,
-        signal: AbortSignal.timeout(PRAZO_INICIO_MS),
-      });
-    } catch (e) {
-      ultimoErro = new ErroMotor(`O Gemini não ouviu o áudio em ${PRAZO_INICIO_MS / 1000} s (${modelo}). Tente de novo.`, 504);
-      continue;
+  return comPaciencia(async () => {
+    let ultimoErro = null, semPensamento = null;
+    for (let k = 0; k < modelos.length; k++) {
+      const modelo = modelos[k];
+      const inicio = Date.now();
+      let r;
+      try {
+        r = await fetch(`${urlBase(env)}${encodeURIComponent(modelo)}:generateContent`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: semPensamento || corpo,
+          signal: AbortSignal.timeout(PRAZO_INICIO_MS),
+        });
+      } catch (e) {
+        ultimoErro = new ErroMotor(`O Gemini não ouviu o áudio em ${PRAZO_INICIO_MS / 1000} s (${modelo}). Tente de novo.`, 504);
+        continue;
+      }
+      if (r.ok) {
+        const j = await r.json();
+        const texto = (j.candidates?.[0]?.content?.parts || []).filter((p) => p.text && !p.thought).map((p) => p.text).join('');
+        let saida = {};
+        try { saida = JSON.parse(texto); } catch { saida = { transcricao: texto }; }
+        return { transcricao: semRepeticao(saida.transcricao), tom: String(saida.tom || '').trim(), motor: modelo, ms: Date.now() - inicio };
+      }
+      ultimoErro = await erroDoGoogle(r, modelo, Math.round((Date.now() - inicio) / 1000), 1);
+      // Modelo que nao aceita o nivel de pensamento: repete o mesmo sem ele.
+      if (ultimoErro.recusouPensamento && !semPensamento) {
+        const c = JSON.parse(corpo); delete c.generationConfig.thinkingConfig; semPensamento = JSON.stringify(c); k--; continue;
+      }
+      if (![404, 429, 500, 502, 503, 504, 524].includes(r.status)) break;
     }
-    if (r.ok) {
-      const j = await r.json();
-      const texto = (j.candidates?.[0]?.content?.parts || []).filter((p) => p.text && !p.thought).map((p) => p.text).join('');
-      let saida = {};
-      try { saida = JSON.parse(texto); } catch { saida = { transcricao: texto }; }
-      return { transcricao: semRepeticao(saida.transcricao), tom: String(saida.tom || '').trim(), motor: modelo, ms: Date.now() - inicio };
-    }
-    ultimoErro = await erroDoGoogle(r, modelo, Math.round((Date.now() - inicio) / 1000), 1);
-    // Modelo que nao aceita o nivel de pensamento: repete o mesmo sem ele.
-    if (ultimoErro.recusouPensamento && !semPensamento) {
-      const c = JSON.parse(corpo); delete c.generationConfig.thinkingConfig; semPensamento = JSON.stringify(c); k--; continue;
-    }
-    if (![404, 429, 500, 502, 503, 504, 524].includes(r.status)) break;
-  }
-  throw ultimoErro;
+    throw ultimoErro;
+  });
 }
 
 // 20/12 (dono: "Jean, que horas são?" virou "Que horas são?, que horas são?"): o mesmo
@@ -412,21 +462,23 @@ export function semRepeticao(texto) {
 async function geminiSimples(env, corpo, { leve = false } = {}) {
   const chave = chaveDaJean(env);
   const modelos = leve ? [env.JEAN_MODELO_TRANSCRICAO || 'gemini-3.5-flash-lite', env.JEAN_MODELO || 'gemini-3.8-flash'] : [env.JEAN_MODELO || 'gemini-3.8-flash', env.JEAN_MODELO_RESERVA || 'gemini-3.5-flash-lite'];
-  let ultimoErro = null;
-  for (const modelo of modelos) {
-    const inicio = Date.now();
-    let r;
-    try {
-      r = await fetch(`${URL_BASE}${encodeURIComponent(modelo)}:generateContent`, {
-        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: JSON.stringify(corpo),
-        signal: AbortSignal.timeout(PRAZO_INICIO_MS),
-      });
-    } catch (e) { ultimoErro = new ErroMotor(`O Gemini não respondeu em ${PRAZO_INICIO_MS / 1000} s (${modelo}).`, 504); continue; }
-    if (r.ok) return { j: await r.json(), modelo };
-    ultimoErro = await erroDoGoogle(r, modelo, Math.round((Date.now() - inicio) / 1000), 1);
-    if (![404, 429, 500, 502, 503, 504, 524].includes(r.status)) break;
-  }
-  throw ultimoErro;
+  return comPaciencia(async () => {
+    let ultimoErro = null;
+    for (const modelo of modelos) {
+      const inicio = Date.now();
+      let r;
+      try {
+        r = await fetch(`${urlBase(env)}${encodeURIComponent(modelo)}:generateContent`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: JSON.stringify(corpo),
+          signal: AbortSignal.timeout(PRAZO_INICIO_MS),
+        });
+      } catch (e) { ultimoErro = new ErroMotor(`O Gemini não respondeu em ${PRAZO_INICIO_MS / 1000} s (${modelo}).`, 504); continue; }
+      if (r.ok) return { j: await r.json(), modelo };
+      ultimoErro = await erroDoGoogle(r, modelo, Math.round((Date.now() - inicio) / 1000), 1);
+      if (![404, 429, 500, 502, 503, 504, 524].includes(r.status)) break;
+    }
+    throw ultimoErro;
+  });
 }
 const textoDe = (j) => (j.candidates?.[0]?.content?.parts || []).filter((p) => p.text && !p.thought).map((p) => p.text).join('').trim();
 

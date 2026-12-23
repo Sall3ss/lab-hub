@@ -1007,6 +1007,24 @@ Telegram → palavra de chamada "Jean" no tablet.
     (antes 394); lista aberta no tablet sem deslocar colunas; aviso de lembrete; conversa por voz;
     quadro do modo painel com as cores novas; sem erro na página.
 
+- **23/12 - Jean que não desiste (ideia A; dono mandou o Monitor com dois "O Gemini não respondeu
+  (erro 503)" de 22/12, às 14:48 e às 19:17 pelo Telegram).** Era o Google sobrecarregado (503) e
+  a Jean desistia depois de UMA tentativa no modelo principal e uma no reserva.
+  - `motor.js` (`comPaciencia`): erro passageiro (429 por minuto, 500, 502, 503) espera 2,5 s e
+    repete a sequência, depois 6 s e repete de novo (3 voltas, uns 8 s a mais no pior caso). Vale
+    para a conversa, a transcrição de áudio, a pesquisa e a foto. Demora (504/524) não repete. A
+    mensagem final diz "Tentei 3 vezes; o Google está sobrecarregado".
+  - Cota do DIA acabada (429 com "PerDay"): não repete e diz a hora em que volta (meia-noite do
+    Pacífico, ~05:00 em Brasília; `voltaDaCotaDoDia`).
+  - Telegram: se ainda assim falhar sem resposta, guarda o pedido (`telegram_pendente` em
+    jean_config) e responde "⏳ ... tento de novo sozinha em 1 minuto" com o botão "🔁 Tentar
+    agora". O despertador tenta em 1, 3 e 10 min e manda a resposta lá; depois disso só o botão
+    (até 6 h). Mensagem nova do dono substitui o pedido guardado. Entregue = "info" no Monitor.
+  - `JEAN_GEMINI_API` (só teste local, como o `JEAN_TELEGRAM_API`): aponta para um Gemini de
+    mentira. Testes: 2 falhas (o motor resolve, 2,9 s), Google fora (6 falhas, pedido guardado,
+    8,9 s), botão ainda fora (agenda 3 min), botão com o Google de volta (resposta), botão sem
+    nada esperando, despertador entregando, cota do dia com a hora de volta, conversa pela tela.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

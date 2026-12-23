@@ -453,15 +453,20 @@ async function rotasRotinas({ request, env, data, u, id, sub, metodo, json }) {
 // ------------------------------------------------------------------ Telegram (17/12)
 // Rotas de maquina: o Telegram chama sem sessao (a porta unica so encaminha; quem confere a
 // senha e telegram.js).
+function falaDoTelegram() {
+  return {
+    registrarFala, responderEmStreaming, decidirAcao, contar, anotarErro, registrarEvento,
+    transcrever: (e, bytes, mime) => transcrever(e, bytes, mime, ['Jean', 'Lab Hub', 'Pulso', ...todosOsProjetos().map((p) => p.titulo)]),
+    verImagem,
+  };
+}
+
 export async function maquina({ request, env, partes, metodo, json }) {
   if (partes[0] === 'telegram' && metodo === 'POST') {
-    return Telegram.webhook({ request, env, json }, {
-      registrarFala, responderEmStreaming, decidirAcao, contar, anotarErro, registrarEvento,
-      transcrever: (e, bytes, mime) => transcrever(e, bytes, mime, ['Jean', 'Lab Hub', 'Pulso', ...todosOsProjetos().map((p) => p.titulo)]),
-      verImagem,
-    });
+    return Telegram.webhook({ request, env, json }, falaDoTelegram());
   }
-  if (partes[0] === 'despertador' && (metodo === 'POST' || metodo === 'GET')) return rotaDespertador({ request, env, json, metodo });
+  // o despertador também entrega a resposta do Telegram que o Gemini sobrecarregado deixou (23/12)
+  if (partes[0] === 'despertador' && (metodo === 'POST' || metodo === 'GET')) return rotaDespertador({ request, env, json, metodo }, falaDoTelegram());
   return json({ erro: 'rota nao encontrada' }, 404);
 }
 
@@ -679,7 +684,8 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
       }
     }
     const linha = await db(env).first('SELECT rapida FROM jean_conversas WHERE id = ?', conversa.id);
-    if (erro) await enviar({ tipo: 'erro', erro });
+    // passageiro: o Telegram guarda o pedido e tenta de novo pelo despertador (23/12)
+    if (erro) await enviar({ tipo: 'erro', erro, passageiro: !!(erroOriginal && erroOriginal.passageiro) });
     else await enviar({
       tipo: 'fim', mensagem_id: mensagemId, motor: fim?.motor || null, rapida, nao_salva: !!linha && linha.rapida === 2, visitante,
       tempos: { transcricao: ouvido?.ms ?? null, primeira_palavra: primeiraPalavra || null, resposta: Date.now() - inicioResposta, ferramentas: fim?.ferramentas || [] },

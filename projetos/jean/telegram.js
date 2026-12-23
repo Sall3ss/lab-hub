@@ -17,7 +17,9 @@
 // Estado em jean_config: telegram_par (codigo pendente), telegram_chat (o dono),
 // (updates ja tratados: tabela jean_telegram_recebidas, migration 0048)
 // telegram_conversa,
-// telegram_lembretes ('0' = nao mandar lembretes).
+// telegram_lembretes ('0' = nao mandar lembretes),
+// telegram_pendente (23/12: pedido que o Gemini sobrecarregado deixou sem resposta; o
+// despertador tenta de novo em 1, 3 e 10 min e o botao "Tentar agora" tenta na hora).
 
 import { db } from '../../lib/db.js';
 import { desligarVisitante } from './visitante.js';
@@ -345,6 +347,8 @@ async function mensagem(env, msg, fala) {
     falaDono = (texto || '(mandou uma foto sem texto)') + '\n\n[Foto que o dono mandou - o que tem nela, descrito por você: ' + visto + ']';
   }
 
+  // Mensagem nova substitui o pedido que esperava o Gemini (a resposta leva a conversa toda).
+  await apagar(env, 'telegram_pendente');
   // Continua a conversa do Telegram (ate 6 h parada) ou comeca outra.
   const atual = await ler(env, 'telegram_conversa');
   const continuar = atual && atual.id && Date.now() - new Date(atual.ultima).getTime() < CONVERSA_PARADA_MS ? atual.id : null;
@@ -353,11 +357,12 @@ async function mensagem(env, msg, fala) {
   await gravar(env, 'telegram_conversa', { id: conversa.id, ultima: new Date().toISOString() });
 
   const resposta = fala.responderEmStreaming({ env, u, conversa, waitUntil: null, de: null, pagina: 'Telegram (celular do dono)', voz: false, ouvido });
-  const { texto: dito, acoes, erro } = await lerRespostaSse(resposta);
+  const { texto: dito, acoes, erro, passageiro } = await lerRespostaSse(resposta);
 
   if (ouvido) await enviarTexto(env, chatId, '🎤 <i>' + escapar(ouvido.transcricao.slice(0, 500)) + '</i>', true);
   if (dito.trim()) await enviarTexto(env, chatId, dito);
   for (const a of acoes) await enviarProposta(env, chatId, a);
+  if (erro && passageiro && !dito.trim() && !acoes.length) return guardarPendente(env, chatId, u, conversa);
   if (erro) await tg(env, 'sendMessage', { chat_id: chatId, text: '⚠️ ' + erro });
   if (!dito.trim() && !acoes.length && !erro) await tg(env, 'sendMessage', { chat_id: chatId, text: 'Não tenho uma resposta agora. Tente de novo.' });
 }
@@ -365,7 +370,7 @@ async function mensagem(env, msg, fala) {
 // Le a resposta em streaming (o mesmo caminho da tela) ate o fim.
 async function lerRespostaSse(resposta) {
   const leitor = resposta.body.getReader(), dec = new TextDecoder();
-  let resto = '', texto = '', erro = null;
+  let resto = '', texto = '', erro = null, passageiro = false;
   const acoes = [];
   for (;;) {
     const p = await leitor.read();
@@ -380,10 +385,76 @@ async function lerRespostaSse(resposta) {
       try { ev = JSON.parse(linha.slice(5)); } catch { continue; }
       if (ev.tipo === 'texto') texto += ev.t;
       else if (ev.tipo === 'acao') acoes.push(ev.acao);
-      else if (ev.tipo === 'erro') erro = ev.erro;
+      else if (ev.tipo === 'erro') { erro = ev.erro; passageiro = !!ev.passageiro; }
     }
   }
-  return { texto, acoes, erro };
+  return { texto, acoes, erro, passageiro };
+}
+
+// ------------------------------------------------------------------ pedido esperando (23/12)
+// 22/12 no ar: "O Gemini não respondeu (erro 503)" no Telegram, às 19:17. O motor já espera e
+// repete (motor.js, comPaciencia); se o Google seguir sobrecarregado, o pedido fica guardado
+// e o despertador tenta de novo em 1, 3 e 10 min, respondendo aqui. Um só por vez: mensagem
+// nova do dono substitui (a resposta dela já leva a conversa toda em conta).
+const ESPERAS_PENDENTE_MIN = [1, 3, 10];
+const VALIDADE_PENDENTE_MS = 6 * 3600e3;
+const BOTAO_TENTAR = { inline_keyboard: [[{ text: '🔁 Tentar agora', callback_data: 'r:t' }]] };
+
+async function guardarPendente(env, chatId, u, conversa) {
+  const agora = Date.now();
+  await gravar(env, 'telegram_pendente', {
+    chat_id: chatId, usuario_id: u.id, conversa_id: conversa.id, tentativas: 0,
+    proxima: new Date(agora + ESPERAS_PENDENTE_MIN[0] * 60e3).toISOString(), tentando: null, criada: new Date(agora).toISOString(),
+  });
+  await tg(env, 'sendMessage', { chat_id: chatId, text: '⏳ O Gemini (Google) está sobrecarregado agora. Guardei seu pedido: tento de novo sozinha em 1 minuto e te respondo aqui.', reply_markup: BOTAO_TENTAR });
+}
+
+// pelo: 'relogio' (despertador, só na hora marcada) ou 'botao' (na hora). Devolve um resumo
+// para o despertador, 'ocupado' se já há uma tentativa rodando, ou null se não há nada.
+export async function tentarPendente(env, fala, { pelo = 'relogio' } = {}) {
+  if (!telegramConfigurado(env)) return null;
+  const linha = await db(env).first("SELECT valor FROM jean_config WHERE chave = 'telegram_pendente'");
+  if (!linha) return null;
+  let p;
+  try { p = JSON.parse(linha.valor); } catch { await apagar(env, 'telegram_pendente'); return null; }
+  if (!p || Date.now() - new Date(p.criada).getTime() > VALIDADE_PENDENTE_MS) { await apagar(env, 'telegram_pendente'); return null; }
+  if (p.tentando && Date.now() - new Date(p.tentando).getTime() < 3 * 60e3) return pelo === 'botao' ? 'ocupado' : null;
+  if (pelo === 'relogio' && (!p.proxima || new Date(p.proxima).getTime() > Date.now() + 30e3)) return null;
+  // Trava: o relógio e o botão não tentam ao mesmo tempo.
+  const pegou = await db(env).run("UPDATE jean_config SET valor = ?, atualizada_em = ? WHERE chave = 'telegram_pendente' AND valor = ?",
+    JSON.stringify({ ...p, tentando: new Date().toISOString() }), new Date().toISOString(), linha.valor);
+  if (!pegou.meta.changes) return pelo === 'botao' ? 'ocupado' : null;
+
+  const u = await db(env).first('SELECT id, email, nome, perfil, ativo FROM usuarios WHERE id = ?', p.usuario_id);
+  const conv = await db(env).first('SELECT id, titulo FROM jean_conversas WHERE id = ?', p.conversa_id);
+  if (!u || !u.ativo || !conv) { await apagar(env, 'telegram_pendente'); return null; }
+  await tg(env, 'sendChatAction', { chat_id: p.chat_id, action: 'typing' }).catch(() => {});
+  const resposta = fala.responderEmStreaming({ env, u, conversa: { id: conv.id, titulo: conv.titulo, nova: false }, waitUntil: null, de: null, pagina: 'Telegram (celular do dono)', voz: false, ouvido: null });
+  const { texto: dito, acoes, erro, passageiro } = await lerRespostaSse(resposta);
+  const n = (p.tentativas || 0) + 1;
+
+  if (dito.trim() || acoes.length) {
+    await apagar(env, 'telegram_pendente');
+    if (dito.trim()) await enviarTexto(env, p.chat_id, dito);
+    for (const a of acoes) await enviarProposta(env, p.chat_id, a);
+    await fala.registrarEvento(env, 'info', 'telegram', `Pedido do Telegram respondido depois de ${n} nova${n > 1 ? 's' : ''} tentativa${n > 1 ? 's' : ''} (o Gemini estava sobrecarregado)`);
+    return 'resposta do Telegram entregue';
+  }
+  if (erro && passageiro && n < ESPERAS_PENDENTE_MIN.length) {
+    const min = ESPERAS_PENDENTE_MIN[n];
+    await gravar(env, 'telegram_pendente', { ...p, tentativas: n, tentando: null, proxima: new Date(Date.now() + min * 60e3).toISOString() });
+    if (pelo === 'botao') await tg(env, 'sendMessage', { chat_id: p.chat_id, text: `⏳ Ainda sobrecarregado. Tento de novo sozinha em ${min} minutos.`, reply_markup: BOTAO_TENTAR });
+    return 'Telegram: Gemini ainda sobrecarregado';
+  }
+  if (erro && passageiro) {
+    // Acabaram as tentativas sozinha: o botão continua valendo (até 6 h do pedido).
+    await gravar(env, 'telegram_pendente', { ...p, tentativas: n, tentando: null, proxima: null });
+    await tg(env, 'sendMessage', { chat_id: p.chat_id, text: '⚠️ O Gemini continua sobrecarregado e parei de tentar sozinha. Quando quiser, toque em "Tentar agora" ou mande o pedido de novo.', reply_markup: BOTAO_TENTAR });
+    return 'Telegram: parei de tentar';
+  }
+  await apagar(env, 'telegram_pendente');
+  await tg(env, 'sendMessage', { chat_id: p.chat_id, text: '⚠️ ' + (erro || 'Não tenho uma resposta agora. Tente de novo.') });
+  return 'Telegram: pedido esperando não deu certo';
 }
 
 async function enviarProposta(env, chatId, a) {
@@ -406,6 +477,14 @@ async function botao(env, cb, fala) {
   }
   const li = String(cb.data || '').match(/^(l|lc):(\d+)$/);
   if (u && li) return botaoLista(env, cb, u, chatId, li[1], Number(li[2]));
+  if (u && cb.data === 'r:t') {
+    await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Tentando de novo…' }).catch(() => {});
+    await tg(env, 'editMessageReplyMarkup', { chat_id: chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
+    const t = await tentarPendente(env, fala, { pelo: 'botao' });
+    if (t === 'ocupado') return tg(env, 'sendMessage', { chat_id: chatId, text: 'Já estou tentando; a resposta chega aqui.' });
+    if (t === null) return tg(env, 'sendMessage', { chat_id: chatId, text: 'Não tenho pedido esperando. Pode mandar de novo.' });
+    return null;
+  }
   const m = String(cb.data || '').match(/^a:(\d+):([cr])$/);
   if (!u || !m) return tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Não reconheci este botão.' });
   const decisao = m[2] === 'c' ? 'confirmar' : 'recusar';

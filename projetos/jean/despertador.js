@@ -8,13 +8,14 @@
 //      continua 'ativo' para a tela avisar quando abrir.
 //   2. rotinas vencidas -> dispararRotina (a mesma da tela; trava para nao disparar em dobro).
 //   3. missoes na vez -> UMA etapa (avancarFila), so com "Trabalhando sozinha" ligado.
+//   4. (23/12) pedido do Telegram que o Gemini sobrecarregado deixou sem resposta -> tenta de novo.
 // A tela aberta continua fazendo o mesmo a cada 15 s; quem pegar primeiro faz, o outro nao.
 //
 // Senha: o Worker le `despertador_chave` em jean_config (ele cria na primeira vez, com
 // numero aleatorio) e manda no cabecalho. Ninguem digita nem ve essa chave.
 
 import { db } from '../../lib/db.js';
-import { lembreteNoTelegram } from './telegram.js';
+import { lembreteNoTelegram, tentarPendente } from './telegram.js';
 import { rotinasVencidas, dispararRotina } from './rotinas.js';
 import { avancarFila, lerConfig, registrarEvento } from './missoes.js';
 
@@ -34,7 +35,7 @@ async function senhaCerta(env, request) {
   return dif === 0;
 }
 
-export async function rotaDespertador({ request, env, json, metodo }) {
+export async function rotaDespertador({ request, env, json, metodo }, fala) {
   // 19/12: so HORARIOS (nenhum dado do dono), para conferir de fora se o relogio esta
   // instalado e batendo, sem login: quando o Worker acordou e quando a batida chegou aqui.
   if (metodo === 'GET') {
@@ -44,10 +45,10 @@ export async function rotaDespertador({ request, env, json, metodo }) {
     return json({ relogio_acordou: w ? w.quando : null, relogio_ok: w ? !!w.ok : null, batida_chegou: b ? b.quando : null, agora: new Date().toISOString() });
   }
   if (!(await senhaCerta(env, request))) return json({ erro: 'nao autorizado' }, 401);
-  return json(await acordar(env));
+  return json(await acordar(env, fala));
 }
 
-export async function acordar(env) {
+export async function acordar(env, fala) {
   const agora = new Date(), fez = [];
   const erro = async (origem, e) => {
     console.error('[jean/despertador]', origem, e && e.stack);
@@ -102,6 +103,14 @@ export async function acordar(env) {
       if (ok) fez.push(`${ok} etapa de missão`);
     }
   } catch (e) { await erro('missões', e); }
+
+  // 4. Pedido do Telegram esperando o Gemini voltar (23/12)
+  try {
+    if (fala) {
+      const t = await tentarPendente(env, fala, { pelo: 'relogio' });
+      if (t) fez.push(t);
+    }
+  } catch (e) { await erro('Telegram pendente', e); }
 
   const resumo = fez.length ? fez.join(', ') : 'nada na vez';
   await db(env).run(

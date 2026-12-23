@@ -169,6 +169,7 @@
    21/12: continuar a conversa sem o nome, timer e cronômetro, parar a fala, listas (Telegram com botões), resumo da semana só quando pedido, mudar/desmarcar compromissos com cartão (migrations 0051-0052).
    21/12: pesquisa na internet, foto pelo Telegram, não perturbe, avisos do Cortex só na tela (sem fala), caderno de ideias (migration 0053) e quadro noturno no tablet.
    21/12: visual novo - conversa no meio e coluna "Agora" (clima, timers, hoje, lembretes, Cortex) com a esfera de presença; cores grafite/ouro/fogo; aba Ajustes no Pulso; lista agrupada por dia.
+   23/12: Jean que não desiste - Gemini sobrecarregado (503) é tentado de novo com espera; no Telegram o pedido fica guardado e o despertador responde depois (botão "Tentar agora"); cota do dia diz a hora de volta.
    Estado e decisões em `projetos/jean/PROJETO.md`.
 
 10. 🟡 **Cortex (14/11): central de cortes, em `/cortex`.** Sucessor da ideia do ClipStudio, refeito:
