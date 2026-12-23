@@ -37,8 +37,15 @@ export const CLASSES = {
 export const ORDEM_CLASSES = ['samurai', 'monk', 'gunslinger', 'netrunner', 'biohacker'];
 export const TIME_MAX = 4;
 
-/** Custo para recrutar o 2º, 3º e 4º membro do time. */
-export const CUSTO_RECRUTA = [0, 100, 1_000, 8_000];
+/**
+ * Vagas do time (23/12/2026, pedido do dono: o time enchia rápido demais, antes da fase 5-7).
+ * Cada vaga nova pede chegar a uma fase (pelo recorde, então o Reinício de rede não tira a vaga)
+ * E pagar Edinho. Antes era só Edinho: 100, 1.000 e 8.000.
+ */
+export const VAGAS_TIME = [null, { fase: 11, custo: 1_000 }, { fase: 21, custo: 15_000 }, { fase: 51, custo: 400_000 }];
+export const CUSTO_RECRUTA = VAGAS_TIME.map((v) => (v ? v.custo : 0));
+/** A vaga de número `n` (2, 3 ou 4) já abriu pela fase? */
+export const vagaAberta = (n, s) => Boolean(VAGAS_TIME[n - 1]) && s.faseRecorde >= VAGAS_TIME[n - 1].fase;
 
 /**
  * Tipos (etapa 2, 22/12/2026): triângulo de vantagem. Quem vence causa 1,5x e recebe 0,7x.
@@ -292,18 +299,26 @@ export const fatorNucleos = (nucleos) => 1 + BONUS_NUCLEO * (nucleos || 0);
  */
 export const OBJETIVOS = [
   { texto: 'Chegue à fase 1-5', progresso: (s) => [Math.min(s.faseRecorde, 5), 5] },
-  { texto: 'Recrute o 2º membro do time (aba Time)', recruta: 2 },
   { texto: 'Vença o chefe do distrito 1 (fase 1-10)', progresso: (s) => [Math.min(s.faseRecorde - 1, 10), 10] },
+  { texto: 'Recrute o 2º membro do time (aba Time)', recruta: 2 },
   { texto: 'Encaixe um chip num membro (aba Chips)', progresso: (s) => [s.time.some((m) => m.chips.some(Boolean)) ? 1 : 0, 1] },
+  { texto: 'Chegue à fase 3-1: abre a 3ª vaga do time e a 2ª de companheiro', progresso: (s) => [Math.min(s.faseRecorde, FASE_2O_CAMPO), FASE_2O_CAMPO] },
   { texto: 'Recrute o 3º membro do time', recruta: 3 },
-  { texto: 'Chegue à fase 3-1 para abrir a 2ª vaga de companheiro', progresso: (s) => [Math.min(s.faseRecorde, FASE_2O_CAMPO), FASE_2O_CAMPO] },
   { texto: 'Evolua um companheiro (aba Coleção)', progresso: (s) => [Object.values(s.colecao).some((c) => c.estagio >= 2) ? 1 : 0, 1] },
-  { texto: 'Recrute o 4º membro do time', recruta: 4 },
   { texto: 'Chegue à fase 4-1 para abrir o Reinício de rede', progresso: (s) => [Math.min(s.faseRecorde, RENASCER_FASE), RENASCER_FASE] },
+  { texto: 'Recrute o 4º membro do time', recruta: 4 },
 ];
-/** Progresso [atual, alvo] do objetivo. Recrutar: o Edinho juntado para o custo (cumprido só ao recrutar). */
+/**
+ * Progresso [atual, alvo] do objetivo. Recrutar: primeiro a fase que abre a vaga (recorde), depois o
+ * Edinho juntado para o custo (cumprido só ao recrutar).
+ */
 export function progressoObjetivo(o, s) {
-  if (o.recruta) return s.time.length >= o.recruta ? [1, 1] : [Math.min(s.edinho, CUSTO_RECRUTA[o.recruta - 1]), CUSTO_RECRUTA[o.recruta - 1]];
+  if (o.recruta) {
+    if (s.time.length >= o.recruta) return [1, 1];
+    const v = VAGAS_TIME[o.recruta - 1];
+    if (!vagaAberta(o.recruta, s)) return [Math.min(s.faseRecorde, v.fase), v.fase];
+    return [Math.min(s.edinho, v.custo), v.custo];
+  }
   return o.progresso(s);
 }
 export const objetivoFeito = (o, s) => (o.recruta ? s.time.length >= o.recruta : progressoObjetivo(o, s)[0] >= progressoObjetivo(o, s)[1]);

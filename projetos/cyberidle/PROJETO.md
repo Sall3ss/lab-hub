@@ -64,6 +64,21 @@ publica o hub e, no mesmo job, o jogo no projeto Pages `cyberidle-game`.
 
 ## Estado
 
+**23/12/2026 - vagas do time por fase + Edinho (pedido do dono: o time enchia antes da 5-7). PUBLICADO em 23/12.**
+
+- Cada vaga nova pede o recorde de fase E Edinho (`VAGAS_TIME` em `dados.js`): 2ª na fase 2-1
+  (venceu o 1º chefe) + 1.000; 3ª na 3-1 (2º chefe) + 15.000; 4ª na 6-1 (5º chefe) + 400.000.
+  Antes era só Edinho: 100, 1.000 e 8.000. Pelo recorde, o Reinício de rede não tira a vaga.
+- Tela: "A 2ª vaga abre ao chegar na fase 2-1 (seu recorde: 1-8) e custa 1,00K Edinho"; botão
+  "Recrutar · abre na fase 2-1" desativado. Objetivo de recrutar mostra primeiro a fase que
+  falta, depois o Edinho. Objetivos reordenados para seguir as vagas.
+- Quem já tem o time cheio fica com ele (nada é tirado).
+- Robô de equilíbrio (jogando sem parar e guardando Edinho para a vaga): 2ª aos 6 min, 3ª aos
+  36 min, 4ª aos 112 min na fase 6-4 (antes: 2, 29 e 71 min, na 5-1). Testada e recusada a 3ª
+  vaga na 4-1: com 2 no time o robô ficou mais de 1 h preso no chefe da 3-10.
+- Observação para depois: os Núcleos ainda disparam depois da 2ª hora (≈195 Núcleos em 2h30 no
+  robô); se o jogo ficar fácil demais no fim, o ajuste é ali.
+
 **23/12/2026 - página inicial (pedido do dono: "não abrir o site sempre direto no game"). PUBLICADA em 23/12 (commits 3ba237a e 3696c0c), conferida no ar no PC e no celular.**
 
 - `/` agora é a página inicial e o jogo mudou para `/jogar/` (`site/jogar/index.html`, caminhos

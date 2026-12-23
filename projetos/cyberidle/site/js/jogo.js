@@ -6,7 +6,7 @@
 // Etapa 5 (22/12/2026): objetivos, drone (Edinho em dobro), especiais das classes, regras dos
 // distritos, chips com efeito e Reinício de rede (renascimento com Núcleos).
 import {
-  REGRAS, OBJETIVOS, objetivoFeito, progressoObjetivo, DRONE, RENASCER_FASE, nucleosDaVolta, fatorNucleos, bonusChips,
+  REGRAS, VAGAS_TIME, vagaAberta, OBJETIVOS, objetivoFeito, progressoObjetivo, DRONE, RENASCER_FASE, nucleosDaVolta, fatorNucleos, bonusChips,
   CHIPS_EFEITO, ORDEM_CHIPS_EFEITO, CHANCE_CHIP_EFEITO,
   CLASSES, ORDEM_CLASSES, TIME_MAX, CUSTO_RECRUTA, ONDAS_POR_FASE, TEMPO_CHEFE, OFFLINE_MAX, OFFLINE_FATOR,
   atributos, compraNiveis, inimigo, chefe, distritoDaFase, ehChefe,
@@ -289,7 +289,9 @@ export class Jogo {
     if (s.objetivo < OBJETIVOS.length) {
       const o = OBJETIVOS[s.objetivo];
       const [atual, alvo] = progressoObjetivo(o, s);
-      return { texto: o.texto, atual, alvo, fixo: true, recruta: Boolean(o.recruta) };
+      // recrutar: `vaga` diz se ainda falta chegar à fase ('fase') ou só juntar o Edinho ('edinho')
+      const vaga = o.recruta ? (vagaAberta(o.recruta, s) ? 'edinho' : 'fase') : null;
+      return { texto: o.texto, atual, alvo, fixo: true, recruta: Boolean(o.recruta), vaga };
     }
     const ganho = nucleosDaVolta(s.faseMax);
     if (ganho >= Math.max(3, s.nucleos)) {
@@ -672,9 +674,16 @@ export class Jogo {
     return this.s.time.length < TIME_MAX ? CUSTO_RECRUTA[this.s.time.length] : null;
   }
 
+  /** Próxima vaga do time: { fase, custo, aberta } ou null com o time completo (23/12). */
+  proximaVaga() {
+    const n = this.s.time.length + 1;
+    if (n > TIME_MAX) return null;
+    return { ...VAGAS_TIME[n - 1], aberta: vagaAberta(n, this.s) };
+  }
+
   recrutar(classe) {
     const custo = this.custoRecruta();
-    if (custo === null || !CLASSES[classe] || this.s.time.some((m) => m.classe === classe) || this.s.edinho < custo) return false;
+    if (custo === null || !this.proximaVaga()?.aberta || !CLASSES[classe] || this.s.time.some((m) => m.classe === classe) || this.s.edinho < custo) return false;
     this.s.edinho -= custo;
     const membro = { classe, nivel: 1, chips: Array(ENCAIXES).fill(null) };
     this.s.time.push(membro);

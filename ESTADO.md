@@ -108,6 +108,7 @@
    22/12: etapa 5 (ideias das skills de jogo) - objetivos com baú, drone de Edinho em dobro, tremida nos grandes momentos, especiais das 5 classes, regra própria em cada distrito, chips com efeito e Reinício de rede (Núcleos); publicada em 23/12. Som fica para depois.
    23/12: visual v2 cyberpunk (cidade em camadas por distrito, personagens animados, efeitos, faixa do chefe, fontes pixeladas, painéis e botões de jogo, fundo da página); mais leve que o antigo. Publicado com a etapa 5 (bc69693).
    23/12: página inicial em `/` (cidade andando, Jogar/Continuar, classes, distritos, top 5); o jogo foi para `/jogar/`; no ar (3ba237a).
+   23/12: vagas do time pedem fase + Edinho (2ª na 2-1, 3ª na 3-1, 4ª na 6-1); no ar.
    Estado e próximos passos na ficha dele.
 8. Regra do dono (26/10): nenhum projeto do hub pode rodar na VPS ou pesar nela - tudo no
    navegador ou na Cloudflare.

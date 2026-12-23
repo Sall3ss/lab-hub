@@ -228,8 +228,10 @@ function pintarHud() {
   $('distrito').title = d.regra ? REGRAS[d.regra].texto : '';
   const o = jogo.objetivoAtual();
   $('objetivo-texto').textContent = o.texto;
-  $('objetivo-num').textContent = o.alvo > 1 ? (o.recruta ? `${numero(o.atual)}/${numero(o.alvo)} Edinho` : `${o.atual}/${o.alvo}`) : '';
-  if (o.recruta && o.atual >= o.alvo) $('objetivo-num').textContent = 'Edinho suficiente!';
+  let num = o.alvo > 1 ? `${o.atual}/${o.alvo}` : '';
+  if (o.vaga === 'fase') num = `vaga abre na fase ${rotuloFase(o.alvo)} (recorde ${rotuloFase(o.atual)})`;
+  else if (o.vaga === 'edinho') num = o.atual >= o.alvo ? 'Edinho suficiente!' : `${numero(o.atual)}/${numero(o.alvo)} Edinho`;
+  $('objetivo-num').textContent = num;
   $('objetivo-barra').style.transform = `scaleX(${o.alvo ? Math.min(1, o.atual / o.alvo) : 0})`;
   $('objetivo').classList.toggle('renascer', Boolean(o.renascer));
   $('dobro').hidden = !(jogo.boost > 0);
@@ -314,10 +316,13 @@ function pintarTime() {
 function pintarRecruta() {
   const s = jogo.s;
   const custo = jogo.custoRecruta();
+  const vaga = jogo.proximaVaga();
   const livres = ORDEM_CLASSES.filter((id) => !s.time.some((m) => m.classe === id));
-  $('recruta-resumo').textContent = custo === null
+  $('recruta-resumo').textContent = !vaga
     ? `Time completo (${TIME_MAX} de ${TIME_MAX}). Em breve: trocar quem luta.`
-    : `Vagas no time: ${s.time.length} de ${TIME_MAX}. O próximo recruta custa ${numero(custo)} Edinho.`;
+    : vaga.aberta
+      ? `Vagas no time: ${s.time.length} de ${TIME_MAX}. A ${s.time.length + 1}ª vaga está aberta: o recruta custa ${numero(custo)} Edinho.`
+      : `Vagas no time: ${s.time.length} de ${TIME_MAX}. A ${s.time.length + 1}ª vaga abre ao chegar na fase ${rotuloFase(vaga.fase)} (seu recorde: ${rotuloFase(s.faseRecorde)}) e custa ${numero(custo)} Edinho.`;
   const lista = $('lista-recruta');
   const chave = `${livres.join(',')}|${custo}`;
   if (chave !== estruturaRecruta) {
@@ -334,8 +339,9 @@ function pintarRecruta() {
     }));
   }
   lista.querySelectorAll('.recrutar').forEach((b) => {
-    b.disabled = custo === null || s.edinho < custo;
-    b.querySelector('.recruta-custo').textContent = b.disabled ? `faltam ${numero(custo - s.edinho)} Edinho` : `${numero(custo)} Edinho`;
+    b.disabled = !vaga || !vaga.aberta || s.edinho < custo;
+    b.querySelector('.recruta-custo').textContent = !vaga ? '' : !vaga.aberta ? `abre na fase ${rotuloFase(vaga.fase)}`
+      : s.edinho < custo ? `faltam ${numero(custo - s.edinho)} Edinho` : `${numero(custo)} Edinho`;
   });
 }
 
