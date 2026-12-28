@@ -1118,6 +1118,62 @@ Telegram → palavra de chamada "Jean" no tablet.
     pelo despertador com Telegram de mentira, botão Paguei, resposta dos saldos), o que a
     Jean vê (sem Pix) e a tela em 5 larguras (320 a 1920) sem rolagem lateral nem erro.
 
+- 28/12 - **Agente pessoal e da casa: ideias 1 a 4, 6 a 10 e 12** (pedido do dono: "De 1 a 4
+  pode fazer..., 6 seria legal..., 7 a 10 pode fazer também e a 12"; a 5, consumo de energia,
+  ficou de fora; os aparelhos Smart Life e o controle IR ele ainda vai comprar). Migration 0061.
+  - **1. Cenas** (`cenas.js`, `jean_cenas`): nome + passos {aparelho, ação, valor}, cada passo
+    pelo comando de sempre (luz/tomada ou TV/ar). "Jean, modo cinema" / "ativa a cena boa
+    noite" sem Gemini; `cena_salvar` (direto), `casa_cena`, `cena_apagar` (cartão). Tela: Pulso ›
+    Ajustes › Casa › Cenas (Rodar, Editar, apagar com confirmação). Dá para montar antes de ter
+    os aparelhos.
+  - **2. TV e ar pelo controle infravermelho** (`casa.js`): hub IR Smart Life (categoria
+    `wnykq`), controles cadastrados no app (TV = categoria 2, ar = 5), API v2.0 "IR Control Hub"
+    da Tuya: teclas da TV por `/keys` + `/raw/command`; ar por `/scenes/command` com inteiros
+    (texto a Tuya aceita e não manda nada; erro 30100 tenta pelo índice do controle). "liga a
+    TV", "ar em 23 graus", "ar no modo seco", "aumenta o volume 3 vezes", "canal 12" sem Gemini.
+    TV IR não sabe se está ligada: a Jean diz "apertei o botão de ligar". Tela: botões rápidos
+    (Liga/desliga, Vol −/+, Mudo; ar: Ligar, Desligar, °C). **Falta o dono:** comprar o controle
+    IR Smart Life, cadastrar a TV e o ar dentro dele no app e, no projeto da Tuya, autorizar o
+    serviço **"IR Control Hub Open Service"** (Cloud › projeto › Service API › Go to Authorize).
+    Testado com Tuya de mentira; o primeiro teste de verdade é com ele.
+  - **3. Chegando e saindo de casa** (`cenas.js`): o dono compartilha a localização EM TEMPO REAL
+    com o bot ("Até eu desativar"); a primeira pergunta "Estou em casa?" marca o ponto da casa.
+    Até 150 m = em casa, mais de 400 m = fora (folga para não ficar trocando). Mudou: roda a
+    cena escolhida (ao chegar / ao sair, no Pulso) e avisa no Telegram. Guarda só o ponto da casa
+    e o estado; por onde ele anda não fica guardado. O webhook do Telegram passou a receber
+    `edited_message` (a localização ao vivo chega assim): o bot se ajusta sozinho quando o
+    Pulso › Ajustes abre (`situacao`).
+  - **4. Previsão só quando ele pergunta** (`quadro.js`, `previsao`): 7 dias, chuva hora a hora
+    de hoje e amanhã, UV. "vai chover amanhã?", "previsão da semana", "como vai estar o tempo
+    sábado?" sem Gemini; `previsao_do_tempo`. Nada de aviso de chuva por conta própria (dono:
+    "minhas roupas não ficam no tempo").
+  - **6 e 9. Datas** (`dia-a-dia.js`, `jean_datas`): prazos (uma vez ou repetindo a cada N
+    meses) e aniversários (com ano de nascimento, opcional). Ele diz o que é e a data e ela marca
+    (`data_marcar`, direto). Telegram às 9h: prazo 7 dias antes, 1 antes e no dia, atrasado uma
+    vez; aniversário na véspera e no dia, com uma sugestão de mensagem (modelo local, sem
+    Gemini). Botões "Resolvi" (repete = próxima data) e "Lembrar amanhã". Tela: Pulso › Dia a dia.
+  - **7. Cobrar o combinado**: quando ele diz que VAI fazer algo com prazo, a Jean propõe
+    (`combinar_cobranca`, cartão) perguntar depois. Vira lembrete tipo `cobranca`: na tela "Você
+    já conseguiu X?" e no Telegram com "Fiz" / "Ainda não, amanhã" / "Esquece".
+  - **8. Rotina que insiste** (`jean_rotinas.insistir`, `jean_rotina_vezes`): "Insistir até eu
+    confirmar" (tela) ou `insistir: true`; repete no Telegram a cada 15 min (até 4 vezes) até o
+    "Feito" (botão no Telegram, "Feito" no aviso da tela, "tomei o remédio"/"feito" na
+    conversa). Histórico de 7 dias na rotina (✓ / ✗).
+  - **10. Cardápio**: a Jean monta na conversa e propõe salvar (`cardapio_salvar`, cartão); ao
+    confirmar, os ingredientes vão para a lista de compras. `cardapio_ver`. "Acabou o café" põe
+    na lista sem Gemini (com uma lista do que não é compra: "acabou a reunião" não entra).
+  - **12. Hábitos** (`jean_habitos`, `jean_habitos_dias`): meta de vezes por semana, toque no dia
+    para marcar (últimos 7 dias), semanas seguidas batidas. "fui na academia" (se o hábito
+    existe) sem Gemini; `habito_criar`, `habito_marcar`, `habitos_ver`, `habito_apagar` (cartão).
+  - Pulso ganhou a aba **Dia a dia** (Datas, Hábitos, Cardápio). Cópia de segurança leva datas,
+    hábitos, cenas e cardápio (a presença não).
+  - Testes locais: 50 conferências pela API e pelo Telegram de mentira (datas e avisos, botões,
+    hábitos, lista, rotina que insiste e para quando confirma, cenas, presença indo e voltando,
+    zona de folga, nada da rota guardado, cópia), 24 das ferramentas (cartões, cobrança e
+    "amanhã", cardápio na lista, TV/ar) e a tela em 320, 390, 962 e 1280 sem rolagem lateral
+    nem erro. Corrigido no teste: "desliga o ar" achava a "Luz do qu-ar-to" (nome por pedaço
+    agora só com 3+ letras, e TV/ar vão direto ao controle).
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer
@@ -1126,7 +1182,9 @@ Telegram → palavra de chamada "Jean" no tablet.
   Cortex). Despertador no ar em 19/12: falta conferir no Monitor se ele bate (depende da
   permissão Workers Scripts: Edit no token do deploy).
 - Casa (Smart Life/Tuya) pronta e testada com uma Tuya de mentira (19/12): falta o dono comprar
-  um controlador Smart Life para a fita e seguir o passo a passo acima.
+  um controlador Smart Life para a fita e seguir o passo a passo acima. 28/12: cenas, TV/ar
+  (controle IR; autorizar "IR Control Hub Open Service" na Tuya) e chegar/sair de casa
+  (localização em tempo real no Telegram) prontos, esperando os aparelhos.
 - Agenda Google: falta o dono conectar (Pulso › Agenda) e o primeiro lembrete real.
 - Futuro: segundo fator (TOTP) no login do hub (dono, 18/12).
 - Pendente: botão da Jean no Cyberidle (dono pediu para não mexer agora).

@@ -135,7 +135,8 @@ export function acharAparelhos(aparelhos, nome) {
   if (/^(tudo|todas?|todos?)( as luzes| as fitas| os aparelhos)?$|^(as )?luzes$/.test(n)) return controlaveis.filter((a) => LUZ.has(a.tipo));
   const exato = controlaveis.filter((a) => semAcento(a.nome) === n);
   if (exato.length) return exato;
-  const contem = controlaveis.filter((a) => semAcento(a.nome).includes(n) || n.includes(semAcento(a.nome)));
+  // 28/12: pedaço de nome só com 3+ letras ("ar" achava "Luz do qu-ar-to")
+  const contem = n.length >= 3 ? controlaveis.filter((a) => semAcento(a.nome).includes(n) || n.includes(semAcento(a.nome))) : [];
   if (contem.length) return contem;
   // "fita" / "luz" / "ventilador": pelo tipo, se só houver um daquele tipo
   const porTipo = controlaveis.filter((a) => a.tipo === n || (n === 'led' && a.tipo === 'fita') || (n === 'lampada' && a.tipo === 'luz'));
@@ -262,5 +263,211 @@ export function entenderPedidoDeCasa(original) {
   if ((m = t.match(/^(?:deixa|deixe|coloca|coloque|poe|muda|mude)?\s*(?:o brilho d[ao]s?\s+)?(.{2,40}?)\s+(?:em|no|na|com|pra|para)\s+(?:brilho\s+)?(\d{1,3})\s*(%|por cento)?$/))) {
     return { acao: 'brilho', aparelho: m[1], valor: m[2] };
   }
+  return null;
+}
+
+// ================================================================== controle infravermelho (28/12)
+// Ideia 2 do dono: com um controle universal IR do Smart Life (categoria "wnykq"), a Jean manda
+// os botões da TV e do ar pela mesma nuvem da Tuya (API v2.0 "IR Control Hub"). A TV/ar
+// precisa estar cadastrada como controle dentro do app Smart Life. Ainda sem aparelho: testado
+// com uma Tuya de mentira; o primeiro teste de verdade é com o dono.
+const HUBS_IR = new Set(['wnykq', 'hwktwkq', 'wsdcg_ir']);
+const CATEGORIA_IR = { 1: 'tvbox', 2: 'tv', 3: 'tvbox', 5: 'ar', 6: 'projetor', 7: 'som', 8: 'ventilador' };
+const NOME_TIPO_IR = { tv: 'TV', tvbox: 'TV box', ar: 'Ar-condicionado', projetor: 'Projetor', som: 'Som', ventilador: 'Ventilador (IR)', outro: 'Controle IR' };
+const CONTROLES_MS = 10 * 60 * 1000;
+
+async function lerConfigCasa(env, chave) {
+  const l = await db(env).first('SELECT valor, atualizada_em FROM jean_config WHERE chave = ?', chave).catch(() => null);
+  if (!l) return null;
+  try { return { valor: JSON.parse(l.valor), em: l.atualizada_em }; } catch { return null; }
+}
+async function gravarConfigCasa(env, chave, valor) {
+  await db(env).run('INSERT INTO jean_config (chave, valor, atualizada_em) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizada_em = excluded.atualizada_em',
+    chave, JSON.stringify(valor), new Date().toISOString());
+}
+
+/** Controles IR (TV, ar...) cadastrados nos hubs infravermelhos. Guardado 10 min. */
+export async function listarControles(env, { forcar = false, aparelhos = null } = {}) {
+  if (!casaConfigurada(env)) return [];
+  const g = !forcar && await lerConfigCasa(env, 'casa_controles');
+  if (g && Date.now() - new Date(g.em).getTime() < CONTROLES_MS) return g.valor;
+  const todos = aparelhos || await listarAparelhos(env);
+  const hubs = todos.filter((a) => HUBS_IR.has(a.categoria));
+  const lista = [];
+  for (const h of hubs.slice(0, 5)) {
+    let r;
+    try { r = await pedir(env, 'GET', `/v2.0/infrareds/${encodeURIComponent(h.id)}/remotes`); } catch { continue; }
+    for (const c of (Array.isArray(r) ? r : (r && (r.remotes || r.list)) || [])) {
+      const cat = Number(c.category_id);
+      lista.push({
+        id: `${h.id}:${c.remote_id}`, hub: h.id, remote_id: String(c.remote_id), nome: String(c.remote_name || NOME_TIPO_IR[CATEGORIA_IR[cat]] || 'Controle').slice(0, 60),
+        tipo: CATEGORIA_IR[cat] || 'outro', category_id: cat, remote_index: c.remote_index != null ? Number(c.remote_index) : null, online: h.online,
+      });
+    }
+  }
+  await gravarConfigCasa(env, 'casa_controles', lista);
+  return lista;
+}
+
+/** "tv", "televisão", "ar", "ar condicionado", ou o nome do controle no app. */
+export function acharControle(controles, nome) {
+  const n = semAcento(nome).replace(/^(a|o|minha|meu)\s+/, '').replace(/-/g, ' ');
+  if (!n) return null;
+  const porId = controles.find((c) => c.id === String(nome).trim());
+  if (porId) return porId;
+  const exato = controles.find((c) => semAcento(c.nome) === n);
+  if (exato) return exato;
+  const contem = n.length >= 3 ? controles.filter((c) => semAcento(c.nome).includes(n) || n.includes(semAcento(c.nome))) : [];
+  if (contem.length === 1) return contem[0];
+  const tipo = /^(tv|televisao|televisor)( da sala| do quarto)?$/.test(n) ? 'tv' : /^(ar|ar condicionado|arcondicionado|split)( da sala| do quarto)?$/.test(n) ? 'ar' : /^(tv ?box|box|decodificador)$/.test(n) ? 'tvbox' : null;
+  if (!tipo) return contem[0] || null;
+  const doTipo = controles.filter((c) => c.tipo === tipo);
+  if (doTipo.length === 1) return doTipo[0];
+  // mais de um do tipo: o que tiver o cômodo no nome
+  const comodo = n.split(' ').slice(-1)[0];
+  return doTipo.find((c) => semAcento(c.nome).includes(comodo)) || doTipo[0] || null;
+}
+
+// Botões da TV: sinônimos para achar a tecla que o controle cadastrado tem.
+const TECLAS = {
+  energia: ['power', 'power_on', 'poweron', 'power on', 'liga/desliga', 'on/off'],
+  volume_mais: ['volume_up', 'vol+', 'volume+', 'volumeup', 'vol_up', 'volume up', 'v+'],
+  volume_menos: ['volume_down', 'vol-', 'volume-', 'volumedown', 'vol_down', 'volume down', 'v-'],
+  mudo: ['mute', 'mudo', 'silence'],
+  canal_mais: ['channel_up', 'ch+', 'channel+', 'channelup', 'ch_up', 'channel up', 'p+'],
+  canal_menos: ['channel_down', 'ch-', 'channel-', 'channeldown', 'ch_down', 'channel down', 'p-'],
+  ok: ['ok', 'enter', 'confirm', 'select'],
+  voltar: ['back', 'return', 'voltar', 'exit'],
+  inicio: ['home', 'menu'],
+  entrada: ['input', 'source', 'av/tv', 'tv/av', 'fonte'],
+};
+async function teclasDo(env, c) {
+  const chave = 'casa_teclas:' + c.id;
+  const g = await lerConfigCasa(env, chave);
+  if (g && Date.now() - new Date(g.em).getTime() < 7 * 864e5) return g.valor;
+  const r = await pedir(env, 'GET', `/v2.0/infrareds/${encodeURIComponent(c.hub)}/remotes/${encodeURIComponent(c.remote_id)}/keys`);
+  const l = ((r && (r.key_list || r.keys)) || (Array.isArray(r) ? r : [])).map((k) => ({ key: String(k.key || ''), key_id: k.key_id != null ? Number(k.key_id) : null, nome: String(k.key_name || k.key || '') }));
+  await gravarConfigCasa(env, chave, l);
+  return l;
+}
+function acharTecla(teclas, botao) {
+  const quer = (TECLAS[botao] || [botao]).map((x) => semAcento(x));
+  return teclas.find((t) => quer.includes(semAcento(t.key)) || quer.includes(semAcento(t.nome))) || null;
+}
+async function apertar(env, c, botao) {
+  const teclas = await teclasDo(env, c).catch(() => []);
+  const t = acharTecla(teclas, botao);
+  const caminho = `/v2.0/infrareds/${encodeURIComponent(c.hub)}/remotes/${encodeURIComponent(c.remote_id)}`;
+  if (t) return pedir(env, 'POST', caminho + '/raw/command', { category_id: c.category_id, key: t.key, ...(t.key_id != null ? { key_id: t.key_id } : {}) });
+  // sem a lista de teclas: tenta o comando padrão da Tuya pelo nome
+  const padrao = { energia: 'Power', volume_mais: 'Volume+', volume_menos: 'Volume-', mudo: 'Mute', canal_mais: 'Channel+', canal_menos: 'Channel-', ok: 'OK', voltar: 'Back', inicio: 'Home', entrada: 'Input' }[botao] || botao;
+  return pedir(env, 'POST', caminho + '/command', { category_id: c.category_id, ...(c.remote_index != null ? { remote_index: c.remote_index } : {}), key: padrao });
+}
+
+const MODOS_AR = { frio: 0, gelar: 0, resfriar: 0, quente: 1, aquecer: 1, esquentar: 1, auto: 2, automatico: 2, ventilar: 3, ventilacao: 3, ventilador: 3, seco: 4, desumidificar: 4 };
+const NOME_MODO_AR = ['frio', 'quente', 'automático', 'ventilar', 'seco'];
+const VENTO_AR = { auto: 0, automatico: 0, baixo: 1, fraco: 1, minimo: 1, medio: 2, alto: 3, forte: 3, maximo: 3 };
+const NOME_VENTO_AR = ['automático', 'baixo', 'médio', 'alto'];
+
+async function comandarAr(env, c, acao, valor) {
+  const caminho = `/v2.0/infrareds/${encodeURIComponent(c.hub)}`;
+  let st = { power: 0, mode: 0, temp: 24, wind: 0 };
+  try {
+    const s = await pedir(env, 'GET', `${caminho}/remotes/${encodeURIComponent(c.remote_id)}/ac/status`);
+    if (s) st = { power: Number(s.power) || 0, mode: Number(s.mode) || 0, temp: Number(s.temp) || 24, wind: Number(s.wind) || 0 };
+  } catch { /* sem estado: usa o padrão */ }
+  const v = semAcento(valor);
+  let frase;
+  if (acao === 'desligar') { st.power = 0; frase = `Desliguei ${c.nome}.`; }
+  else {
+    st.power = 1;
+    if (acao === 'ligar') frase = `Liguei ${c.nome} (${NOME_MODO_AR[st.mode] || 'frio'}, ${st.temp} graus).`;
+    else if (acao === 'temperatura') {
+      const n = Math.round(Number(String(valor).replace(/[^\d.]/g, '')));
+      if (!(n >= 16 && n <= 30)) throw new ErroCasa('temperatura do ar entre 16 e 30 graus', 400);
+      st.temp = n; frase = `${c.nome} em ${n} graus.`;
+    } else if (acao === 'modo') {
+      if (!(v in MODOS_AR)) throw new ErroCasa('modo do ar: frio, quente, automático, ventilar ou seco', 400);
+      st.mode = MODOS_AR[v]; frase = `${c.nome} no modo ${NOME_MODO_AR[st.mode]}.`;
+    } else if (acao === 'ventilacao') {
+      if (!(v in VENTO_AR)) throw new ErroCasa('ventilação do ar: automática, baixa, média ou alta', 400);
+      st.wind = VENTO_AR[v]; frase = `${c.nome} com ventilação ${NOME_VENTO_AR[st.wind]}.`;
+    } else throw new ErroCasa('para o ar: ligar, desligar, temperatura, modo ou ventilação', 400);
+  }
+  const corpo = { power: st.power, mode: st.mode, temp: st.temp, wind: st.wind }; // inteiros: texto a Tuya aceita e não manda nada
+  try { await pedir(env, 'POST', `${caminho}/air-conditioners/${encodeURIComponent(c.remote_id)}/scenes/command`, corpo); }
+  catch (e) {
+    // 30100 (biblioteca de teclas não achada em alguns controles): vai pelo índice do controle
+    if (!/30100/.test(e.message) || c.remote_index == null) throw e;
+    await pedir(env, 'POST', `${caminho}/air-conditioners/testing/scenes/command`, { ...corpo, category_id: c.category_id, remote_index: c.remote_index });
+  }
+  return frase;
+}
+
+const ACOES_TV = { ligar: 'energia', desligar: 'energia', volume_mais: 'volume_mais', volume_menos: 'volume_menos', mudo: 'mudo', canal_mais: 'canal_mais', canal_menos: 'canal_menos', ok: 'ok', voltar: 'voltar', inicio: 'inicio', entrada: 'entrada' };
+export const ACOES_CONTROLE = ['ligar', 'desligar', 'volume_mais', 'volume_menos', 'mudo', 'canal', 'canal_mais', 'canal_menos', 'ok', 'voltar', 'inicio', 'entrada', 'temperatura', 'modo', 'ventilacao'];
+
+/** Um botão (ou o estado do ar) num controle IR. Devolve a frase do que foi feito. */
+export async function comandarControle(env, c, acao, valor) {
+  if (!c.online) throw new ErroCasa(`o controle infravermelho de ${c.nome} está desconectado do Wi-Fi`);
+  if (c.tipo === 'ar') return comandarAr(env, c, acao, valor);
+  if (acao === 'canal') {
+    const n = String(valor || '').replace(/\D/g, '').slice(0, 4);
+    if (!n) throw new ErroCasa('qual canal? (número)', 400);
+    for (const dig of n) await apertar(env, c, dig);
+    return `Coloquei ${c.nome} no canal ${n}.`;
+  }
+  const botao = ACOES_TV[acao];
+  if (!botao) throw new ErroCasa(`não sei fazer "${acao}" n${c.tipo === 'tv' ? 'a' : 'o'} ${c.nome}`, 400);
+  let vezes = 1;
+  if ((acao === 'volume_mais' || acao === 'volume_menos') && valor) vezes = Math.min(Math.max(parseInt(valor, 10) || 1, 1), 10);
+  for (let i = 0; i < vezes; i++) await apertar(env, c, botao);
+  // IR não sabe se a TV está ligada: o botão é o mesmo para ligar e desligar
+  const frases = {
+    energia: `Apertei o botão de ligar/desligar d${c.tipo === 'tv' ? 'a' : 'o'} ${c.nome}.`, volume_mais: `Aumentei o volume${vezes > 1 ? ' ' + vezes + ' vezes' : ''}.`, volume_menos: `Abaixei o volume${vezes > 1 ? ' ' + vezes + ' vezes' : ''}.`,
+    mudo: 'Apertei o mudo.', canal_mais: 'Próximo canal.', canal_menos: 'Canal anterior.', ok: 'Apertei OK.', voltar: 'Apertei voltar.', inicio: 'Apertei o início.', entrada: 'Troquei a entrada.',
+  };
+  return frases[botao];
+}
+
+/**
+ * Comanda por nome o que for: aparelho Smart Life (luz, tomada...) ou controle IR (TV, ar).
+ * Devolve { frase, feitos, falhas }. Usado pela ferramenta, pelo pedido direto e pelas cenas.
+ */
+export async function comandarQualquer(env, { aparelho, acao, valor }) {
+  const todos = await listarAparelhos(env);
+  const ehAcaoDeControle = !['ligar', 'desligar', 'cor', 'brilho', 'branco'].includes(acao);
+  // "tv", "ar", "ar condicionado" ou o id de um controle: vai direto ao controle IR
+  const pedeControle = /^(a |o )?(tv|televisao|televisor|ar|ar condicionado|ar-condicionado|split|tv ?box)( d[ao] \w+)?$/.test(semAcento(aparelho)) || /:/.test(String(aparelho));
+  if (!ehAcaoDeControle && !pedeControle && acharAparelhos(todos, aparelho).length) {
+    const r = await comandar(env, { aparelho, acao, valor });
+    return { ...r, frase: fraseDoComando({ acao, valor }, r) };
+  }
+  const controles = await listarControles(env, { aparelhos: todos });
+  const c = acharControle(controles, aparelho);
+  if (c) {
+    const frase = await comandarControle(env, c, acao, valor);
+    await somar(env, 1);
+    return { feitos: [c.nome], falhas: [], frase };
+  }
+  if (ehAcaoDeControle) throw new ErroCasa(`não achei "${aparelho}" entre os controles infravermelhos${controles.length ? ' (' + controles.map((x) => x.nome).join(', ') + ')' : ' (nenhum cadastrado no app Smart Life ainda)'}`, 404);
+  const r = await comandar(env, { aparelho, acao, valor }); // dá o erro de "não achei" com a lista
+  return { ...r, frase: fraseDoComando({ acao, valor }, r) };
+}
+
+/** "aumenta o volume", "ar em 23 graus", "canal 5", "liga a TV", "ar no modo seco" (sem Gemini). */
+export function entenderPedidoDeControle(original) {
+  let t = semAcento(original).replace(/[.!?]+$/, '').replace(/,?\s*(por favor|pf|obrigad[oa])$/, '').trim();
+  t = t.replace(/^(ei,?\s+|ok,?\s+)?(jean|djin|gin|jin|tim|sexta[- ]?feira|trinity)\b[,.!]?\s*/, '').trim();
+  const alvo = '(a tv|a televisao|tv|televisao|o ar|ar|o ar condicionado|ar condicionado|ar-condicionado|o ar-condicionado)';
+  let m;
+  if ((m = t.match(new RegExp('^(liga|ligar|ligue|desliga|desligar|desligue)\\s+' + alvo + '(\\s+d[ao]\\s+\\w+)?$')))) return { aparelho: (m[2] + (m[3] || '')).replace(/^(a|o)\s+/, ''), acao: /^desl/.test(m[1]) ? 'desligar' : 'ligar' };
+  if ((m = t.match(/^(?:(?:deixa|deixe|coloca|coloque|poe|muda|mude|ajusta|ajuste|bota|bote)\s+)?(?:o\s+)?(ar(?: condicionado|-condicionado)?)\s+(?:em|no|na|pra|para)\s+(\d{2})\s*(?:graus?|°)?$/))) return { aparelho: 'ar', acao: 'temperatura', valor: m[2] };
+  if ((m = t.match(/^(?:(?:deixa|deixe|coloca|coloque|poe|muda|mude|bota)\s+)?(?:o\s+)?(ar(?: condicionado|-condicionado)?)\s+(?:no|em|pra|para)\s+(?:o\s+)?modo\s+(frio|quente|auto|automatico|ventilar|ventilacao|seco|desumidificar)$/))) return { aparelho: 'ar', acao: 'modo', valor: m[2] };
+  if ((m = t.match(/^(aumenta|aumentar|aumente|sobe|subir|suba|abaixa|abaixar|abaixe|diminui|diminuir|diminua|baixa)\s+(?:o\s+)?volume(?:\s+d[ao]\s+(tv|televisao))?(?:\s+(?:em\s+)?(\d{1,2})(?:\s+vezes)?)?$/))) return { aparelho: 'tv', acao: /^(aument|sob|sub)/.test(m[1]) ? 'volume_mais' : 'volume_menos', valor: m[3] || '' };
+  if (/^(muta|mutar|mute|tira o som|silencia|silenciar)( a tv| da tv)?$/.test(t)) return { aparelho: 'tv', acao: 'mudo' };
+  if ((m = t.match(/^(?:muda|mude|coloca|coloque|poe|bota|vai|vai pro|vai para)?\s*(?:a tv\s+)?(?:pro|para o|no|pra)?\s*canal\s+(\d{1,4})$/))) return { aparelho: 'tv', acao: 'canal', valor: m[1] };
+  if (/^(proximo canal|passa o canal|canal acima|sobe o canal)$/.test(t)) return { aparelho: 'tv', acao: 'canal_mais' };
+  if (/^(canal anterior|volta o canal|canal abaixo|desce o canal)$/.test(t)) return { aparelho: 'tv', acao: 'canal_menos' };
   return null;
 }

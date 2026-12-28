@@ -22,7 +22,7 @@ var LembretesJean = (function () {
   var meus = [], erroMeus = null, tentados = {}, buscandoMeus = false, conferidoEm = 0;
   var LEMBRETES_MS = 2 * 60 * 1000, ATRASO_MAX_MS = 12 * 3600 * 1000;
   // 18/12: rotinas (o que se repete). O servidor decide quem dispara e marca a proxima.
-  var rotinas = [], erroRotinas = null, tentadasRotinas = {};
+  var rotinas = [], erroRotinas = null, tentadasRotinas = {}, vezes = {};
 
   function ler(chave, padrao) { try { var v = localStorage.getItem(chave); return v === null ? padrao : v; } catch (e) { return padrao; } }
   function gravar(chave, v) { try { localStorage.setItem(chave, v); } catch (e) { /* sem armazenamento */ } }
@@ -86,7 +86,7 @@ var LembretesJean = (function () {
     buscandoMeus = true;
     try { var dl = await op.api('/lembretes'); meus = dl.lembretes || []; naoPerturbe = dl.nao_perturbe || null; desenharNaoPerturbe(); erroMeus = null; }
     catch (e) { erroMeus = (e && e.message) || 'Não foi possível ler os lembretes.'; }
-    try { rotinas = (await op.api('/rotinas')).rotinas || []; erroRotinas = null; }
+    try { var dr = await op.api('/rotinas'); rotinas = dr.rotinas || []; vezes = dr.vezes || {}; erroRotinas = null; }
     catch (e) { erroRotinas = (e && e.message) || 'Não foi possível ler as rotinas.'; }
     finally { buscandoMeus = false; if (op.aoMudar) op.aoMudar(); conferirMeus(); }
   }
@@ -115,6 +115,14 @@ var LembretesJean = (function () {
           if (op.aoMudar) op.aoMudar();
           return;
         }
+        if (l.tipo === 'cobranca') {
+          // 28/12 (ideia 7): a Jean pergunta se o dono fez o que disse que ia fazer
+          aviso({ tipo: 'lembrete', rotulo: 'Combinado', titulo: 'Você já conseguiu ' + l.texto + '?',
+            detalhe: 'No Telegram dá para responder "Fiz", "Ainda não, amanhã" ou "Esquece".',
+            fala: (nome ? nome + ', ' : '') + 'você já conseguiu ' + l.texto + '?' });
+          if (op.aoMudar) op.aoMudar();
+          return;
+        }
         aviso({
           tipo: 'lembrete', rotulo: 'Lembrete', titulo: l.texto,
           detalhe: (atrasado ? 'Era para as ' : 'Marcado para as ') + hora(l.quando) + (atrasado ? ' (a página estava fechada)' : ''),
@@ -136,7 +144,7 @@ var LembretesJean = (function () {
       tentadasRotinas[chave] = true;
       op.api('/rotinas/' + r.id + '/disparar', { method: 'POST', body: '{}' }).then(function (d) {
         if (d.disparou) {
-          aviso({ tipo: 'rotina', rotulo: 'Rotina', titulo: d.titulo, detalhe: d.tipo === 'pedido' ? d.texto : 'Toda vez no horário marcado.', fala: d.fala });
+          aviso({ tipo: 'rotina', rotulo: 'Rotina', titulo: d.titulo, detalhe: d.tipo === 'pedido' ? d.texto : d.vez_id ? 'Toque em "Feito" quando fizer (até lá eu insisto no Telegram).' : 'Toda vez no horário marcado.', fala: d.fala, vez_id: d.vez_id || null });
         }
         buscarMeus();
       }).catch(function () { tentadasRotinas[chave] = false; });
@@ -281,12 +289,14 @@ var LembretesJean = (function () {
       '<div class="lembrete-icone" aria-hidden="true">' + (ICONES[av.tipo] || ICONES.agenda) + '</div>' +
       '<div class="lembrete-texto"><span class="lembrete-rotulo"></span><strong></strong><span class="lembrete-quando"></span><span class="lembrete-situacao"></span></div>' +
       '<div class="lembrete-botoes">' + (av.missao_id ? '<button type="button" class="secundario" data-ver-missao>Ver missão</button>' : '') +
-      '<button type="button" class="secundario" data-de-novo>Ouvir de novo</button><button type="button" class="primario" data-ok>OK</button></div>';
+      '<button type="button" class="secundario" data-de-novo>Ouvir de novo</button><button type="button" class="primario" data-ok>' + (av.vez_id ? 'Feito' : 'OK') + '</button></div>';
     el.querySelector('.lembrete-rotulo').textContent = (av.teste ? 'Teste · ' : '') + av.rotulo + ' · ' + horaCurta(av.criado);
     el.querySelector('strong').textContent = av.titulo;
     el.querySelector('.lembrete-quando').textContent = av.detalhe || '';
     el.querySelector('.lembrete-situacao').textContent = av.falado ? 'Falei às ' + horaCurta(av.falado) + '.' : (av.situacao || '');
     el.querySelector('[data-ok]').addEventListener('click', function () {
+      // 28/12: rotina que insiste - "Feito" confirma no servidor (para de insistir no Telegram)
+      if (av.vez_id && op) op.api('/dia-a-dia/vez/' + av.vez_id, { method: 'POST', body: '{}' }).then(buscarMeus).catch(function () { /* fica para o Telegram */ });
       pararAlarme(av.id);
       el.remove();
       guardarAvisos(avisosGuardados().filter(function (x) { return x.id !== av.id; }));
@@ -423,6 +433,7 @@ var LembretesJean = (function () {
     aviso: aviso,
     meus: function () { return meus; },
     rotinas: function () { return rotinas; },
+    vezes: function () { return vezes; },
     erroRotinas: function () { return erroRotinas; },
     conferidoEm: function () { return conferidoEm; },
     erroMeus: function () { return erroMeus; },

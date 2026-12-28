@@ -75,7 +75,10 @@ import { visitanteAtivo, renovarVisitante, rotaLiberadaParaVisitante, FERRAMENTA
 import { rotaDespertador } from './despertador.js';
 import { rotasFinanceiro, entenderLancamento } from './financeiro.js';
 import { rotaCopia } from './copia.js';
-import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, entenderPedidoDeCasa, acharAparelhos, ErroCasa } from './casa.js';
+import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, entenderPedidoDeCasa, acharAparelhos, ErroCasa, listarControles, comandarQualquer, entenderPedidoDeControle } from './casa.js';
+import { listarCenas, salvarCena, apagarCena, rodarCena, acharCena, entenderPedidoDeCena, situacaoPresenca, ajustarPresenca } from './cenas.js';
+import { dadosDoDiaADia, marcarData, resolverData, reabrirData, apagarData, criarHabito, marcarHabito, apagarHabito, apagarCardapio, confirmarVez, historicoDasVezes, diaADiaDireto } from './dia-a-dia.js';
+import { previsao, entenderPerguntaDoTempo, fraseDoTempo } from './quadro.js';
 import { listarRotinas, criarRotina, pausarRotina, excluirRotina, dispararRotina } from './rotinas.js';
 import { agendaConfigurada, urlParaConectar, voltaDoGoogle, estadoDaAgenda, desconectar, eventosDaAgenda, ErroAgenda } from './agenda.js';
 
@@ -236,7 +239,8 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
   }
   if (rota === 'rotinas') return await rotasRotinas({ request, env, data, u, id, sub, metodo, json });
   if (rota === 'telegram') return await rotasTelegram({ request, env, data, u, id, metodo, json });
-  if (rota === 'casa') return await rotasCasa({ request, env, data, u, metodo, json });
+  if (rota === 'casa') return await rotasCasa({ request, env, data, u, partes, metodo, json });
+  if (rota === 'dia-a-dia') return await rotasDiaADia({ request, env, data, u, partes, metodo, json });
   // 23/12: Financeiro do dono (financeiro.js; página /projetos/jean/financeiro/)
   if (rota === 'financeiro') return await rotasFinanceiro({ request, env, u, partes, metodo, json });
   // 28/12: copia de seguranca (Pulso > Ajustes)
@@ -431,7 +435,7 @@ async function chamadaPeloNome({ request, env, json }) {
 
 // ------------------------------------------------------------------ Rotinas (18/12)
 async function rotasRotinas({ request, env, data, u, id, sub, metodo, json }) {
-  if (!id && metodo === 'GET') return json({ rotinas: await listarRotinas(env, u) });
+  if (!id && metodo === 'GET') return json({ rotinas: await listarRotinas(env, u), vezes: await historicoDasVezes(env, u) });
   if (!id && metodo === 'POST') {
     const corpo = await request.json().catch(() => ({}));
     const r = await criarRotina(env, u, corpo);
@@ -477,23 +481,127 @@ export async function maquina({ request, env, partes, metodo, json }) {
 }
 
 // A casa (19/12, casa.js): lista e botoes do Pulso.
-async function rotasCasa({ request, env, data, u, metodo, json }) {
-  if (metodo === 'GET') {
-    if (!casaConfigurada(env)) return json({ configurada: false, aparelhos: [] });
-    try { return json({ configurada: true, aparelhos: await listarAparelhos(env) }); }
-    catch (e) { if (e instanceof ErroCasa) return json({ configurada: true, aparelhos: [], erro: e.message }); throw e; }
-  }
-  if (metodo === 'POST') {
-    const corpo = await request.json().catch(() => ({}));
-    const pedido = { aparelho: String(corpo.aparelho || '').slice(0, 60), acao: String(corpo.acao || '').slice(0, 20), valor: String(corpo.valor || '').slice(0, 30) };
-    if (!pedido.aparelho || !pedido.acao) return json({ erro: 'aparelho e acao são obrigatórios' }, 400);
-    try {
-      const r = await comandar(env, pedido);
-      await auditar(env, { quem: u.email, acao: 'jean-casa', entidade: 'casa', depois: { ...pedido, feitos: r.feitos, falhas: r.falhas }, ip: data.ip });
-      return json({ ...r, frase: fraseDoComando(pedido, r) });
-    } catch (e) { if (e instanceof ErroCasa) return json({ erro: e.message }, e.status || 502); throw e; }
-  }
+async function rotasCasa({ request, env, data, u, partes, metodo, json }) {
+  const [, sub, id, acao] = partes;
+  const corpo = metodo === 'GET' || metodo === 'DELETE' ? {} : await request.json().catch(() => ({}));
+  const aud = (a, extra) => auditar(env, { quem: u.email, acao: a, entidade: 'casa', ip: data.ip, ...extra });
+  try {
+    if (!sub && metodo === 'GET') {
+      const [cenas, presenca] = await Promise.all([listarCenas(env, u), situacaoPresenca(env, u)]);
+      if (!casaConfigurada(env)) return json({ configurada: false, aparelhos: [], controles: [], cenas, presenca });
+      try {
+        const aparelhos = await listarAparelhos(env);
+        const controles = await listarControles(env, { aparelhos, forcar: new URL(request.url).searchParams.has('atualizar') }).catch(() => []);
+        return json({ configurada: true, aparelhos, controles, cenas, presenca });
+      } catch (e) { if (e instanceof ErroCasa) return json({ configurada: true, aparelhos: [], controles: [], cenas, presenca, erro: e.message }); throw e; }
+    }
+    if (!sub && metodo === 'POST') {
+      const pedido = { aparelho: String(corpo.aparelho || '').slice(0, 80), acao: String(corpo.acao || '').slice(0, 20), valor: String(corpo.valor || '').slice(0, 30) };
+      if (!pedido.aparelho || !pedido.acao) return json({ erro: 'aparelho e acao são obrigatórios' }, 400);
+      const r = await comandarQualquer(env, pedido);
+      await aud('jean-casa', { depois: { ...pedido, feitos: r.feitos, falhas: r.falhas } });
+      return json(r);
+    }
+    // 28/12: cenas e presença (cenas.js)
+    if (sub === 'cenas') {
+      if (!id && metodo === 'POST') {
+        const r = await salvarCena(env, u, corpo);
+        if (r.erro) return json({ erro: r.erro }, 400);
+        await aud('jean-cena-salvar', { entidade: 'jean_cenas', entidade_id: r.id, depois: r });
+        return json(r, 201);
+      }
+      if (id && !acao && metodo === 'PUT') {
+        const r = await salvarCena(env, u, { ...corpo, id });
+        if (r.erro) return json({ erro: r.erro }, 400);
+        await aud('jean-cena-salvar', { entidade: 'jean_cenas', entidade_id: r.id, depois: r });
+        return json(r);
+      }
+      if (id && !acao && metodo === 'DELETE') {
+        const r = await apagarCena(env, u, id);
+        if (!r) return json({ erro: 'cena não encontrada' }, 404);
+        await aud('excluir', { entidade: 'jean_cenas', entidade_id: r.id, antes: r });
+        return json({ ok: true });
+      }
+      if (id && acao === 'rodar' && metodo === 'POST') {
+        const c = (await listarCenas(env, u)).find((x) => x.id === Number(id));
+        if (!c) return json({ erro: 'cena não encontrada' }, 404);
+        const r = await rodarCena(env, u, c);
+        if (r.erro) return json({ erro: r.erro }, 409);
+        await aud('jean-cena-rodar', { entidade: 'jean_cenas', entidade_id: c.id, depois: { feitos: r.feitos, falhas: r.falhas } });
+        return json(r);
+      }
+    }
+    if (sub === 'presenca' && metodo === 'PATCH') {
+      const r = await ajustarPresenca(env, u, corpo);
+      if (r.erro) return json({ erro: r.erro }, 400);
+      await aud('jean-presenca', { entidade: 'jean_config', depois: { cena_chegar: r.cena_chegar, cena_sair: r.cena_sair, avisar: r.avisar, esquecer_casa: !!corpo.esquecer_casa } });
+      return json(r);
+    }
+  } catch (e) { if (e instanceof ErroCasa) return json({ erro: e.message }, e.status || 502); throw e; }
   return json({ erro: 'rota nao encontrada' }, 404);
+}
+
+// 28/12: Dia a dia (dia-a-dia.js) - datas, hábitos, cardápio e o "Feito" da rotina que insiste.
+async function rotasDiaADia({ request, env, data, u, partes, metodo, json }) {
+  const [, sub, id, acao] = partes;
+  const corpo = metodo === 'GET' || metodo === 'DELETE' ? {} : await request.json().catch(() => ({}));
+  const aud = (a, entidade, entidadeId, extra) => auditar(env, { quem: u.email, acao: a, entidade, entidade_id: entidadeId, ip: data.ip, ...extra });
+  if (!sub && metodo === 'GET') return json(await dadosDoDiaADia(env, u));
+  if (sub === 'datas') {
+    if (!id && metodo === 'POST') {
+      const r = await marcarData(env, u, corpo);
+      if (r.erro) return json({ erro: r.erro.charAt(0).toUpperCase() + r.erro.slice(1) + '.' }, 400);
+      await aud('data-marcar', 'jean_datas', r.id, { depois: r });
+      return json(r, 201);
+    }
+    if (id && acao === 'resolver' && metodo === 'POST') {
+      const r = await resolverData(env, u, id);
+      if (!r) return json({ erro: 'Data não encontrada ou já resolvida.' }, 404);
+      await aud('data-resolver', 'jean_datas', Number(id), { depois: { proxima: r.proxima || null } });
+      return json({ ok: true, proxima: r.proxima || null });
+    }
+    if (id && acao === 'reabrir' && metodo === 'POST') {
+      if (!(await reabrirData(env, u, id))) return json({ erro: 'Data não encontrada.' }, 404);
+      await aud('data-reabrir', 'jean_datas', Number(id));
+      return json({ ok: true });
+    }
+    if (id && !acao && metodo === 'DELETE') {
+      const r = await apagarData(env, u, id);
+      if (!r) return json({ erro: 'Data não encontrada.' }, 404);
+      await aud('excluir', 'jean_datas', r.id, { antes: r });
+      return json({ ok: true });
+    }
+  }
+  if (sub === 'habitos') {
+    if (!id && metodo === 'POST') {
+      const r = await criarHabito(env, u, corpo);
+      if (r.erro) return json({ erro: r.erro.charAt(0).toUpperCase() + r.erro.slice(1) + '.' }, 400);
+      await aud('habito-criar', 'jean_habitos', r.id, { depois: r });
+      return json(r, 201);
+    }
+    if (id && acao === 'dia' && metodo === 'PUT') {
+      const r = await marcarHabito(env, u, { habito: id, dia: corpo.dia, marcado: corpo.marcado !== false });
+      if (r.erro) return json({ erro: r.erro }, 400);
+      return json(r);
+    }
+    if (id && !acao && metodo === 'DELETE') {
+      const r = await apagarHabito(env, u, id);
+      if (!r) return json({ erro: 'Hábito não encontrado.' }, 404);
+      await aud('excluir', 'jean_habitos', r.id, { antes: r });
+      return json({ ok: true });
+    }
+  }
+  if (sub === 'cardapio' && !id && metodo === 'DELETE') {
+    await apagarCardapio(env, u);
+    await aud('cardapio-apagar', 'jean_config', null);
+    return json({ ok: true });
+  }
+  if (sub === 'vez' && id && metodo === 'POST') {
+    const v = await confirmarVez(env, u, id);
+    if (!v) return json({ erro: 'Não encontrado.' }, 404);
+    return json({ ok: true });
+  }
+  return json({ erro: 'rota nao encontrada', projeto: 'jean' }, 404);
 }
 
 async function rotasTelegram({ request, env, data, u, id, metodo, json }) {
@@ -616,7 +724,7 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
       visitante = pelaTela && !!(await visitanteAtivo(env));
       if (visitante) await renovarVisitante(env);
       // (com o modo visitante ligado, nada de comando direto: casa e lembrete são do dono)
-      const direto = visitante ? null : (await casaDireta(env, u, textoDono)) || await lembreteDireto(env, u, conversa.id, textoDono) || await timerDireto(env, u, conversa.id, textoDono) || await listaDireta(env, u, textoDono) || await cadernoDireto(env, u, textoDono) || await financeiroDireto(env, u, conversa.id, textoDono);
+      const direto = visitante ? null : (await casaDireta(env, u, textoDono)) || await tempoDireto(env, textoDono) || await diaADiaDireto(env, u, textoDono).catch(() => null) || await lembreteDireto(env, u, conversa.id, textoDono) || await timerDireto(env, u, conversa.id, textoDono) || await listaDireta(env, u, textoDono) || await cadernoDireto(env, u, textoDono) || await financeiroDireto(env, u, conversa.id, textoDono);
       if (direto) {
         resposta = direto.resposta;
         fim = { motor: 'comando direto', ferramentas: [direto.ferramenta || 'criar_lembrete'] };
@@ -725,6 +833,28 @@ async function anotarErro(env, origem, msg, e) {
 // ("liga pro Joao" nao vira comando). Erro da nuvem vira resposta, para o dono saber.
 async function casaDireta(env, u, texto) {
   if (!casaConfigurada(env)) return null;
+  // 28/12: "modo cinema" (cena com esse nome) e TV/ar ("ar em 23 graus", "aumenta o volume")
+  const nomeCena = entenderPedidoDeCena(texto);
+  if (nomeCena) {
+    const cena = await acharCena(env, u, nomeCena);
+    if (cena) {
+      const r = await rodarCena(env, u, cena);
+      await auditar(env, { quem: u.email, acao: 'jean-cena-rodar', entidade: 'jean_cenas', entidade_id: cena.id, depois: { feitos: r.feitos, falhas: r.falhas } });
+      return { resposta: r.frase || r.erro, ferramenta: 'casa_cena' };
+    }
+  }
+  const ctl = entenderPedidoDeControle(texto);
+  if (ctl) {
+    try {
+      const r = await comandarQualquer(env, ctl);
+      await auditar(env, { quem: u.email, acao: 'jean-casa', entidade: 'casa', depois: { ...ctl, feitos: r.feitos, falhas: r.falhas } });
+      return { resposta: r.frase, ferramenta: 'casa_comando' };
+    } catch (e) {
+      if (e instanceof ErroCasa && e.status === 404) return null; // não há TV/ar: a Jean normal responde
+      if (e instanceof ErroCasa) return { resposta: 'Não consegui: ' + e.message + '.', ferramenta: 'casa_comando' };
+      throw e;
+    }
+  }
   const pedido = entenderPedidoDeCasa(texto);
   if (!pedido) return null;
   try {
@@ -736,6 +866,14 @@ async function casaDireta(env, u, texto) {
     if (e instanceof ErroCasa) return { resposta: 'Não consegui falar com a casa: ' + e.message + '.', ferramenta: 'casa_comando' };
     throw e;
   }
+}
+
+// 28/12 (ideia 4): previsão só quando perguntam, sem o Gemini. Falhou o serviço: a Jean normal.
+async function tempoDireto(env, texto) {
+  const p = entenderPerguntaDoTempo(texto);
+  if (!p) return null;
+  try { return { resposta: fraseDoTempo(await previsao(env), p), ferramenta: 'previsao_do_tempo' }; }
+  catch { return null; }
 }
 
 async function lembreteDireto(env, u, conversaId, texto) {

@@ -14,9 +14,11 @@ import { agendaParaJean, podeMarcar, criarEvento, lerEvento, mudarEvento, desmar
 import { criarMissao, aoDecidirAcaoDaMissao } from './missoes.js';
 import { calcularQuando, quandoEmTexto, criarLembrete, listarLembretes, cancelarLembrete, criarTimer, cronometro, faltaEmTexto, naoPerturbe, ligarNaoPerturbe, desligarNaoPerturbe } from './lembretes.js';
 import { criarRotina, listarRotinas, excluirRotina, rotinaEmTexto } from './rotinas.js';
-import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, ErroCasa } from './casa.js';
+import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, ErroCasa, listarControles, comandarQualquer, ACOES_CONTROLE } from './casa.js';
+import { listarCenas, salvarCena, apagarCena, rodarCena, acharCena, situacaoPresenca } from './cenas.js';
+import { dadosDoDiaADia, marcarData, listarDatas, resolverData, apagarData, dataPorId, criarHabito, marcarHabito, apagarHabito, acharHabito, estadoHabitos, lerCardapio, validarCardapio, salvarCardapio, validarCobranca, aplicarCobranca, hojeBR } from './dia-a-dia.js';
 import { DECLARACOES as DECL_PROJETOS, CONSULTAS_PROJETOS, PROPOSTAS_PROJETOS, consultarProjeto, validarPropostaDeProjeto, executarPropostaDeProjeto, resumoDeProjeto } from './comandos.js';
-import { resumoDoDia } from './quadro.js';
+import { resumoDoDia, previsao } from './quadro.js';
 import { resumoDaSemana } from './semana.js';
 import { anotar, ideiasAbertas, ideiaPorId, marcarOrganizada } from './caderno.js';
 import { pesquisarNaInternet, ErroMotor } from './motor.js';
@@ -114,7 +116,7 @@ export function declaracoes({ emMissao } = {}) {
     { name: 'cancelar_lembrete', description: 'Cancela NA HORA um lembrete simples ativo (pelo número que listar_lembretes ou criar_lembrete devolveu). Use quando o dono pedir para cancelar/esquecer um lembrete.',
       parameters: { type: 'object', properties: { lembrete_id: { type: 'integer', description: 'Número do lembrete' } }, required: ['lembrete_id'] } },
     { name: 'criar_rotina', description: 'Cria NA HORA uma ROTINA, algo que se REPETE (18/12): "todo dia útil às 9h me dê o resumo do dia", "toda sexta às 18h me lembre de fazer backup", "todo dia às 22h me lembre de tomar o remédio". Sem cartão: o dono pediu. tipo "lembrete" = só fala o texto na hora (não gasta Gemini); tipo "pedido" = na hora você prepara a resposta usando as consultas (resumo, agenda, pendências...). Para algo de UMA vez só, use criar_lembrete.',
-      parameters: { type: 'object', properties: { titulo: txt('Nome curto (ex.: "Resumo do dia", "Backup")'), tipo: { type: 'string', enum: ['lembrete', 'pedido'], description: 'lembrete (texto fixo) ou pedido (você prepara na hora)' }, texto: txt('lembrete: o que falar, no infinitivo ("fazer o backup"); pedido: o que preparar ("resumo dos lembretes de hoje, agenda e missões em andamento")'), horario: txt('HH:MM, horário de Brasília'), dias: txt('todos, uteis, fim_de_semana, ou dias como "seg,qua,sex"') }, required: ['tipo', 'texto', 'horario'] } },
+      parameters: { type: 'object', properties: { titulo: txt('Nome curto (ex.: "Resumo do dia", "Backup")'), tipo: { type: 'string', enum: ['lembrete', 'pedido'], description: 'lembrete (texto fixo) ou pedido (você prepara na hora)' }, texto: txt('lembrete: o que falar, no infinitivo ("fazer o backup"); pedido: o que preparar ("resumo dos lembretes de hoje, agenda e missões em andamento")'), horario: txt('HH:MM, horário de Brasília'), dias: txt('todos, uteis, fim_de_semana, ou dias como "seg,qua,sex"'), insistir: { type: 'boolean', description: '28/12: true = repete o aviso no Telegram a cada 15 min (até 4 vezes) até o dono tocar em "Feito" ou dizer "tomei". Use para remédio, água e o que ele não pode esquecer, ou quando ele disser "insista".' } }, required: ['tipo', 'texto', 'horario'] } },
     { name: 'listar_rotinas', description: 'Lista as rotinas (o que se repete), com número, horário, dias e se está ativa.',
       parameters: { type: 'object', properties: {} } },
     { name: 'cancelar_rotina', description: 'Apaga NA HORA uma rotina (pelo número de listar_rotinas). Use quando o dono pedir para cancelar/parar uma rotina.',
@@ -138,8 +140,50 @@ export function declaracoes({ emMissao } = {}) {
     // 19/12: a casa (Smart Life / Tuya, casa.js). Missão não comanda a casa.
     { name: 'casa_aparelhos', description: 'CONSULTA os aparelhos da casa do dono (Smart Life/Tuya): nome, tipo, se está ligado e se está conectado. Use para "o que está ligado?", "quais aparelhos você controla?".',
       parameters: { type: 'object', properties: {} } },
-    ...(emMissao ? [] : [{ name: 'casa_comando', description: 'Comanda NA HORA um aparelho da casa (só luzes, fitas de LED, tomadas, interruptores e ventiladores): ligar, desligar, cor, brilho ou luz branca. Sem cartão: o dono pediu, e é desfazível. aparelho = o nome como o dono chama ("fita", "luz do quarto") ou "tudo" para todas as luzes.',
-      parameters: { type: 'object', properties: { aparelho: txt('Nome do aparelho, ou "tudo"'), acao: { type: 'string', enum: ['ligar', 'desligar', 'cor', 'brilho', 'branco'] }, valor: txt('cor: vermelho, laranja, amarelo, verde, ciano, azul, roxo, rosa; brilho: 1 a 100; branco: quente, neutro ou frio') }, required: ['aparelho', 'acao'] } }]),
+    ...(emMissao ? [] : [{ name: 'casa_comando', description: 'Comanda NA HORA um aparelho da casa: luzes, fitas de LED, tomadas, interruptores e ventiladores (ligar, desligar, cor, brilho, luz branca) e, pelo controle infravermelho, TV e ar-condicionado (28/12: TV = ligar/desligar (é o mesmo botão), volume_mais/volume_menos (valor = quantas vezes), mudo, canal (valor = número), canal_mais/canal_menos, ok, voltar, inicio, entrada; AR = ligar, desligar, temperatura (16 a 30), modo (frio, quente, auto, ventilar, seco), ventilacao (auto, baixo, medio, alto)). Sem cartão: o dono pediu, e é desfazível. aparelho = o nome como o dono chama ("fita", "luz do quarto", "tv", "ar") ou "tudo" para todas as luzes.',
+      parameters: { type: 'object', properties: { aparelho: txt('Nome do aparelho, "tv", "ar", ou "tudo"'), acao: { type: 'string', enum: [...new Set(['ligar', 'desligar', 'cor', 'brilho', 'branco', ...ACOES_CONTROLE])] }, valor: txt('cor: vermelho, laranja, amarelo, verde, ciano, azul, roxo, rosa; brilho: 1 a 100; branco: quente, neutro ou frio; canal: número; temperatura: graus; modo/ventilacao do ar; volume: quantas vezes') }, required: ['aparelho', 'acao'] } }]),
+    // 28/12: cenas da casa e presença (cenas.js)
+    { name: 'casa_cenas', description: 'CONSULTA as cenas da casa (nome e passos), se o dono está em casa ou fora (pela localização em tempo real do Telegram) e as cenas de chegar/sair, e os controles infravermelhos (TV, ar). Use antes de criar ou mudar uma cena e para "estou em casa?" ou "quais cenas eu tenho?".',
+      parameters: { type: 'object', properties: {} } },
+    ...(emMissao ? [] : [{ name: 'casa_cena', description: 'RODA NA HORA uma cena da casa pelo nome ("modo cinema", "boa noite"). Sem cartão.',
+      parameters: { type: 'object', properties: { nome: txt('Nome da cena') }, required: ['nome'] } }]),
+    { name: 'cena_salvar', description: 'CRIA (ou troca os passos de) uma CENA da casa NA HORA, quando o dono pedir: "cria a cena cinema: apaga a luz da sala, fita em roxo 30% e liga a TV". Cada passo é {aparelho, acao, valor} como no casa_comando. Pode criar antes de ter os aparelhos (use os nomes que ele falou). As cenas de chegar/sair de casa ele escolhe no Pulso › Ajustes › Casa.',
+      parameters: { type: 'object', properties: { nome: txt('Nome curto da cena (ex.: "cinema", "boa noite", "saindo")'), passos: { type: 'array', items: { type: 'object', properties: { aparelho: txt('Aparelho'), acao: txt('Ação (como no casa_comando)'), valor: txt('Valor, se houver') }, required: ['aparelho', 'acao'] } } }, required: ['nome', 'passos'] } },
+    { name: 'cena_apagar', description: 'PROPÕE apagar uma cena (cartão).', parameters: { type: 'object', properties: { nome: txt('Nome da cena') }, required: ['nome'] } },
+    // 28/12: previsão só quando o dono pergunta (quadro.js)
+    { name: 'previsao_do_tempo', description: 'Previsão do tempo de Caraguatatuba (onde o dono mora) para 7 dias: mínima, máxima, chance e mm de chuva, índice UV e, para hoje e amanhã, as horas mais prováveis de chuva. Use SÓ quando ele perguntar do tempo ("vai chover amanhã?", "previsão da semana", "vai fazer calor sábado?"). Nunca avise de chuva por conta própria. Outra cidade: pesquisar_na_internet.',
+      parameters: { type: 'object', properties: {} } },
+    // 28/12: datas, cobranças, hábitos e cardápio (dia-a-dia.js)
+    { name: 'datas_ver', description: 'Lista as DATAS do dono: prazos (IPVA, CNH, troca de filtro, revisão, garantia...) e aniversários, com quantos dias faltam. Use para "o que vence esse mês?", "quando é o aniversário da X?".',
+      parameters: { type: 'object', properties: {} } },
+    { name: 'data_marcar', description: 'MARCA NA HORA uma data que o dono pediu: um PRAZO ("o IPVA vence dia 15/01", "trocar o filtro de água a cada 6 meses, o próximo é em março") ou um ANIVERSÁRIO ("o aniversário da minha mãe é 12/03"). Sem cartão: ele pediu. Ela avisa no Telegram às 9h (prazo: 7 dias antes, 1 dia antes e no dia; aniversário: 1 dia antes e no dia). Mesmo título de novo = atualiza a data. Calcule a data a partir de hoje.',
+      parameters: { type: 'object', properties: {
+        tipo: { type: 'string', enum: ['prazo', 'aniversario'] }, titulo: txt('Prazo: o que vence ("IPVA do carro"). Aniversário: de quem ("Mãe", "Ana")'),
+        data: txt('AAAA-MM-DD (aniversário: o dia e o mês; se ele disser o ano de nascimento, use esse ano)'),
+        repete_meses: { type: 'integer', description: 'Prazo que se repete: a cada quantos meses (12 = todo ano; 6 = a cada 6 meses). Omitir = uma vez só.' },
+        avisar_dias: txt('Opcional: com quantos dias de antecedência avisar, ex.: "30,7,0"'),
+      }, required: ['tipo', 'titulo', 'data'] } },
+    { name: 'data_resolvida', description: 'Marca NA HORA um prazo como resolvido ("já paguei o IPVA", "troquei o filtro"). Se repete, vai para a próxima data. Use o número de datas_ver.',
+      parameters: { type: 'object', properties: { data_id: { type: 'integer', description: 'Número da data' } }, required: ['data_id'] } },
+    { name: 'data_apagar', description: 'PROPÕE apagar uma data (prazo ou aniversário) pelo número de datas_ver (cartão).',
+      parameters: { type: 'object', properties: { data_id: { type: 'integer', description: 'Número da data' } }, required: ['data_id'] } },
+    { name: 'combinar_cobranca', description: 'PROPÕE (cartão) perguntar depois se o dono fez algo que ELE disse que ia fazer: "amanhã ligo pro dentista", "sexta eu mando o orçamento", "preciso resolver o banco essa semana". Use quando ele falar de uma intenção com prazo e AINDA não pediu lembrete. No horário, ela pergunta "Você já conseguiu X?" no Telegram com os botões Fiz / Ainda não, amanhã / Esquece. Se ele pediu "me lembra", é criar_lembrete. Não proponha duas vezes a mesma coisa.',
+      parameters: { type: 'object', properties: { texto: txt('O que ele ia fazer, no infinitivo ("ligar pro dentista")'), data: txt('Dia de perguntar, AAAA-MM-DD (o dia do prazo que ele disse)'), horario: txt('HH:MM (padrão 18:00; se ele disse "de manhã", 12:00)') }, required: ['texto', 'data'] } },
+    { name: 'habitos_ver', description: 'Mostra os HÁBITOS do dono: meta de vezes por semana, quantas vezes nesta semana (segunda a domingo), quanto falta, semanas seguidas batidas e os últimos 7 dias. Use para "como estou essa semana?", "fui quantas vezes na academia?".',
+      parameters: { type: 'object', properties: {} } },
+    { name: 'habito_criar', description: 'Cria NA HORA um hábito para acompanhar ("quero acompanhar academia 3 vezes por semana", "leitura todo dia"). Sem cartão.',
+      parameters: { type: 'object', properties: { nome: txt('Nome curto ("academia", "leitura", "dormir cedo")'), vezes_semana: { type: 'integer', description: 'Meta de vezes por semana (1 a 7; todo dia = 7)' } }, required: ['nome'] } },
+    { name: 'habito_marcar', description: 'Marca (ou desmarca) NA HORA que o dono fez um hábito num dia ("fui na academia", "li ontem", "desmarca a academia de hoje").',
+      parameters: { type: 'object', properties: { habito: txt('Nome do hábito'), dia: txt('"hoje" (padrão), "ontem" ou AAAA-MM-DD'), desmarcar: { type: 'boolean', description: 'true = tira a marca' } }, required: ['habito'] } },
+    { name: 'habito_apagar', description: 'PROPÕE apagar um hábito e o histórico dele (cartão).',
+      parameters: { type: 'object', properties: { habito: txt('Nome do hábito') }, required: ['habito'] } },
+    { name: 'cardapio_ver', description: 'Mostra o cardápio da semana salvo (almoço e jantar por dia) e os ingredientes. Use para "o que tem pra jantar hoje?".',
+      parameters: { type: 'object', properties: {} } },
+    { name: 'cardapio_salvar', description: 'PROPÕE salvar o CARDÁPIO DA SEMANA (cartão). Primeiro monte com o dono na conversa (pergunte o que ele gosta e quantas pessoas, se não souber; use as memórias). Ao confirmar, salva e põe os ingredientes que faltam na lista de compras. Mande só os ingredientes que ele provavelmente NÃO tem (nada de sal, óleo, água).',
+      parameters: { type: 'object', properties: {
+        dias: { type: 'array', items: { type: 'object', properties: { dia: txt('Dia ("segunda"...)'), almoco: txt('Prato do almoço'), jantar: txt('Prato do jantar') }, required: ['dia'] } },
+        ingredientes: { type: 'array', items: { type: 'string' }, description: 'Ingredientes para comprar, curtos ("frango", "brócolis")' },
+      }, required: ['dias'] } },
     // 20/12: "bom dia" no setup (quadro.js)
     { name: 'resumo_do_dia', description: 'Junta o resumo do dia do dono: clima de Caraguatatuba (onde ele mora), compromissos de hoje, lembretes das próximas 24 h, como está o Cortex e tarefas abertas. Use quando o DONO der bom dia (chegou no setup e quer ouvir o dia) ou pedir "como está o meu dia?". Também serve para "vai chover?", "como está o tempo?".',
       parameters: { type: 'object', properties: {} } },
@@ -178,15 +222,16 @@ export function declaracoes({ emMissao } = {}) {
   ];
 }
 
-const CONSULTAS = new Set(['financeiro_ver', 'caderno_ver', 'pesquisar_na_internet', 'resumo_da_semana', 'lista_ver', 'resumo_do_dia', 'ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes', 'listar_rotinas', 'casa_aparelhos', ...CONSULTAS_PROJETOS]);
+const CONSULTAS = new Set(['casa_cenas', 'previsao_do_tempo', 'datas_ver', 'habitos_ver', 'cardapio_ver', 'financeiro_ver', 'caderno_ver', 'pesquisar_na_internet', 'resumo_da_semana', 'lista_ver', 'resumo_do_dia', 'ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes', 'listar_rotinas', 'casa_aparelhos', ...CONSULTAS_PROJETOS]);
 // Rotina do tipo "pedido" roda sozinha: so consulta, nunca grava nem propoe (18/12).
 // 19/12: a casa entra ("todo dia as 19h acende a fita"): comando desfazivel, que o dono pediu.
-export function declaracoesDeConsulta() { return declaracoes().filter((d) => CONSULTAS.has(d.name) || d.name === 'casa_comando'); }
+export function declaracoesDeConsulta() { return declaracoes().filter((d) => CONSULTAS.has(d.name) || d.name === 'casa_comando' || d.name === 'casa_cena'); }
 // Lembrete simples: o dono pediu e desfaz quando quiser, entao grava direto (17/12).
-const DIRETAS = new Set(['caderno_anotar', 'nao_perturbe', 'lista_adicionar', 'lista_marcar', 'lista_remover', 'lista_no_telegram', 'criar_timer', 'cronometro', 'criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina', 'casa_comando', 'motivo_do_nome', 'modo_visitante']);
+const DIRETAS = new Set(['casa_cena', 'cena_salvar', 'data_marcar', 'data_resolvida', 'habito_criar', 'habito_marcar', 'caderno_anotar', 'nao_perturbe', 'lista_adicionar', 'lista_marcar', 'lista_remover', 'lista_no_telegram', 'criar_timer', 'cronometro', 'criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina', 'casa_comando', 'motivo_do_nome', 'modo_visitante']);
 export const FERRAMENTAS_DE_LEMBRETE = ['criar_timer', 'cronometro', 'criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina'];
 export const FIN_PROPOSTAS = ['fin_lancar_valor', 'fin_marcar_pago', 'fin_gasto', 'fin_guardar', 'fin_saldos', 'fin_assinatura'];
-export const PROPOSTAS = [...FIN_PROPOSTAS, 'mover_ideia', 'mudar_evento', 'desmarcar_evento', 'apagar_lista', 'criar_evento', 'criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao', ...PROPOSTAS_PROJETOS];
+export const DIA_PROPOSTAS = ['combinar_cobranca', 'cardapio_salvar', 'data_apagar', 'habito_apagar', 'cena_apagar'];
+export const PROPOSTAS = [...FIN_PROPOSTAS, ...DIA_PROPOSTAS, 'mover_ideia', 'mudar_evento', 'desmarcar_evento', 'apagar_lista', 'criar_evento', 'criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao', ...PROPOSTAS_PROJETOS];
 const corta = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + ' [...]' : s; };
 const limpo = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 
@@ -235,16 +280,51 @@ async function direta(env, u, conversaId, nome, a) {
     catch (e) { return { liberado: false, erro: 'não consegui perguntar ao dono agora (' + ((e && e.message) || 'erro') + ')' }; }
   }
   if (nome === 'casa_comando') {
-    if (!casaConfigurada(env)) return { erro: 'a casa ainda não está conectada: falta o dono ligar o Smart Life (Pulso › Agenda › Casa)' };
+    if (!casaConfigurada(env)) return { erro: 'a casa ainda não está conectada: falta o dono ligar o Smart Life (Pulso › Ajustes › Casa)' };
     try {
       const pedido = { aparelho: limpo(a.aparelho, 60), acao: limpo(a.acao, 20), valor: limpo(a.valor, 30) };
-      const r = await comandar(env, pedido);
+      const r = await comandarQualquer(env, pedido);
       await auditar(env, { quem: u.email, acao: 'jean-casa', entidade: 'casa', depois: { ...pedido, feitos: r.feitos, falhas: r.falhas } });
-      return { situacao: r.feitos.length ? 'feito' : 'nada_feito', resumo: fraseDoComando(pedido, r) };
+      return { situacao: r.feitos.length ? 'feito' : 'nada_feito', resumo: r.frase };
     } catch (e) {
       if (e instanceof ErroCasa) return { erro: e.message };
       throw e;
     }
+  }
+  // 28/12: cenas, datas e hábitos (cenas.js, dia-a-dia.js)
+  if (nome === 'casa_cena') {
+    const c = await acharCena(env, u, a.nome);
+    if (!c) return { erro: `não existe a cena "${limpo(a.nome, 40)}"`, cenas: (await listarCenas(env, u)).map((x) => x.nome) };
+    const r = await rodarCena(env, u, c);
+    if (r.erro) return { erro: r.erro };
+    await auditar(env, { quem: u.email, acao: 'jean-cena-rodar', entidade: 'jean_cenas', entidade_id: c.id, depois: { feitos: r.feitos, falhas: r.falhas } });
+    return { situacao: 'feito', resumo: r.frase };
+  }
+  if (nome === 'cena_salvar') {
+    const r = await salvarCena(env, u, { nome: a.nome, passos: a.passos });
+    if (r.erro) return { erro: r.erro };
+    await auditar(env, { quem: u.email, acao: 'jean-cena-salvar', entidade: 'jean_cenas', entidade_id: r.id, depois: r });
+    return { situacao: r.trocou ? 'cena_atualizada' : 'cena_criada', nome: r.nome, passos: r.passos, como_usar: `"Jean, modo ${r.nome}"`, ...(casaConfigurada(env) ? {} : { atencao: 'a casa ainda não está conectada: a cena fica pronta para quando os aparelhos chegarem' }) };
+  }
+  if (nome === 'data_marcar') {
+    const r = await marcarData(env, u, a);
+    if (r.erro) return { erro: r.erro };
+    await auditar(env, { quem: u.email, acao: 'data-marcar', entidade: 'jean_datas', entidade_id: r.id, depois: r });
+    return { situacao: r.atualizada ? 'data_atualizada' : 'data_marcada', numero: r.id, tipo: r.tipo, titulo: r.titulo, data: r.data, repete_a_cada_meses: r.repete_meses || null, avisa_dias_antes: r.avisar_dias, onde_avisa: 'Telegram, às 9h' };
+  }
+  if (nome === 'data_resolvida') {
+    const r = await resolverData(env, u, a.data_id);
+    if (!r) return { erro: 'data não encontrada ou já resolvida' };
+    await auditar(env, { quem: u.email, acao: 'data-resolver', entidade: 'jean_datas', entidade_id: r.id });
+    return { situacao: 'resolvida', titulo: r.titulo, proxima_data: r.proxima || null };
+  }
+  if (nome === 'habito_criar') {
+    const r = await criarHabito(env, u, a);
+    return r.erro ? { erro: r.erro } : { situacao: r.atualizado ? 'habito_atualizado' : 'habito_criado', nome: r.nome, meta_por_semana: r.vezes_semana };
+  }
+  if (nome === 'habito_marcar') {
+    const r = await marcarHabito(env, u, { habito: a.habito, dia: a.dia, marcado: !a.desmarcar });
+    return r.erro ? { erro: r.erro, habitos: (await estadoHabitos(env, u)).map((h) => h.nome) } : { situacao: r.marcado ? 'marcado' : 'desmarcado', ...r };
   }
   if (nome === 'criar_lembrete') {
     const q = calcularQuando(a);
@@ -282,10 +362,11 @@ async function direta(env, u, conversaId, nome, a) {
   }
   if (nome === 'cronometro') return await cronometro(env, u, ['iniciar', 'ver', 'pausar', 'continuar', 'parar'].includes(a.acao) ? a.acao : 'ver');
   if (nome === 'criar_rotina') {
-    const r = await criarRotina(env, u, { titulo: a.titulo, tipo: a.tipo, texto: a.texto, horario: a.horario, dias: a.dias, conversaId });
+    const r = await criarRotina(env, u, { titulo: a.titulo, tipo: a.tipo, texto: a.texto, horario: a.horario, dias: a.dias, conversaId, insistir: !!a.insistir });
     if (r.erro) return { erro: r.erro };
     return {
       situacao: 'rotina_criada', rotina_id: r.id, titulo: r.titulo, tipo: r.tipo, quando: rotinaEmTexto(r), primeira_vez: quandoEmTexto(r.proxima_em),
+      ...(r.insistir ? { insiste: `repete no Telegram a cada ${r.insistir} min (até 4 vezes) até ele tocar em "Feito" ou dizer "tomei"` } : {}),
       lembrete_para_o_dono: 'Dispara com a página da Jean aberta (o tablet do setup) e vai também para o Telegram, se ligado. Dá para pausar ou apagar no Pulso › Agenda.',
     };
   }
@@ -301,6 +382,33 @@ async function direta(env, u, conversaId, nome, a) {
 }
 
 async function consultar(env, u, nome, args) {
+  if (nome === 'previsao_do_tempo') {
+    try { return await previsao(env); } catch (e) { return { erro: 'o serviço do clima não respondeu (' + ((e && e.message) || 'erro') + ')' }; }
+  }
+  if (nome === 'casa_cenas') {
+    const [cenas, presenca] = await Promise.all([listarCenas(env, u), situacaoPresenca(env, u)]);
+    let controles = [];
+    if (casaConfigurada(env)) controles = await listarControles(env).catch(() => []);
+    return {
+      cenas: cenas.map((c) => ({ nome: c.nome, passos: c.passos })),
+      presenca: presenca.casa_marcada ? { estado: presenca.estado === 'casa' ? 'em casa' : presenca.estado === 'fora' ? 'fora de casa' : 'ainda sem leitura', desde: presenca.desde, ultima_localizacao: presenca.ultima, cena_ao_chegar: presenca.cena_chegar_nome, cena_ao_sair: presenca.cena_sair_nome }
+        : { estado: 'desligada', como_ligar: 'compartilhar a localização em tempo real com o bot do Telegram ("Até eu desativar") e tocar em "Estou em casa"' },
+      controles_infravermelhos: controles.map((c) => ({ nome: c.nome, tipo: c.tipo })),
+      casa_conectada: casaConfigurada(env),
+    };
+  }
+  if (nome === 'datas_ver') {
+    const l = await listarDatas(env, u);
+    return { hoje: hojeBR(), datas: l.map((d) => ({ numero: d.id, tipo: d.tipo, titulo: d.titulo, data: d.data, dia_semana: d.dia_semana, quando: d.quando, ...(d.idade ? { faz_anos: d.idade } : {}), ...(d.repete_meses && d.tipo === 'prazo' ? { repete_a_cada_meses: d.repete_meses } : {}) })), vazio: !l.length };
+  }
+  if (nome === 'habitos_ver') {
+    const l = await estadoHabitos(env, u);
+    return { hoje: hojeBR(), habitos: l.map((h) => ({ nome: h.nome, meta_por_semana: h.meta_semana, nesta_semana: h.nesta_semana, falta: h.falta_na_semana, semanas_seguidas_batidas: h.semanas_seguidas_batidas, dias_seguidos: h.dias_seguidos, feito_hoje: h.hoje, ultimos_7_dias: h.ultimos_7_dias.map((d) => `${d.semana} ${d.feito ? '✓' : '·'}`).join(' ') })), vazio: !l.length };
+  }
+  if (nome === 'cardapio_ver') {
+    const c = await lerCardapio(env, u);
+    return c ? { semana_de: c.semana_de, dias: c.dias, ingredientes: c.ingredientes } : { vazio: true, dica: 'ainda não há cardápio salvo; ofereça montar um' };
+  }
   if (nome === 'casa_aparelhos') {
     if (!casaConfigurada(env)) return { situacao: 'casa_nao_conectada', o_que_falta: 'o dono ainda não ligou o Smart Life/Tuya (Pulso › Agenda › Casa)' };
     try {
@@ -471,6 +579,23 @@ function nomeDo(slug) { const p = projetoPorSlug(slug); return p ? p.titulo : sl
 const DIAS_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 async function validarProposta(env, u, nome, a) {
   if (FIN_PROPOSTAS.includes(nome)) return await validarLancamento(env, u, nome, a);
+  if (nome === 'combinar_cobranca') return await validarCobranca(env, u, a);
+  if (nome === 'cardapio_salvar') return validarCardapio(a);
+  if (nome === 'data_apagar') {
+    const d = await dataPorId(env, u, a.data_id);
+    if (!d) return { erro: 'data não encontrada' };
+    return { args: { data_id: d.id }, resumo: `Apagar ${d.tipo === 'aniversario' ? 'o aniversário de' : 'o prazo'} ${d.titulo} (${d.data.slice(8, 10)}/${d.data.slice(5, 7)})` };
+  }
+  if (nome === 'habito_apagar') {
+    const h = await acharHabito(env, u, a.habito);
+    if (!h) return { erro: 'hábito não encontrado' };
+    return { args: { habito_id: h.id }, resumo: `Apagar o hábito ${h.nome} e o histórico dele` };
+  }
+  if (nome === 'cena_apagar') {
+    const c = await acharCena(env, u, a.nome);
+    if (!c) return { erro: 'cena não encontrada' };
+    return { args: { cena_id: c.id }, resumo: `Apagar a cena ${c.nome}` };
+  }
   if (PROPOSTAS_PROJETOS.includes(nome)) return await validarPropostaDeProjeto(env, u, nome, a);
   if (nome === 'criar_evento') {
     if (!(await podeMarcar(env, u))) return { erro: 'a Jean ainda não tem permissão para marcar na agenda: o dono precisa conectar a Agenda Google de novo em Pulso › Agenda (uma vez)' };
@@ -661,6 +786,14 @@ export async function decidirAcao(env, u, ip, acaoId, decisao) {
     const r = await executarPropostaDeProjeto(env, u, ip, a.ferramenta, args);
     if (r.erro) return { status: r.status || 409, corpo: { erro: r.erro } };
     entidade = r.entidade; entidadeId = r.id; resultado = r.resultado;
+  } else if (DIA_PROPOSTAS.includes(a.ferramenta)) {
+    try {
+      if (a.ferramenta === 'combinar_cobranca') { resultado = await aplicarCobranca(env, u, args, a.conversa_id); entidade = 'jean_lembretes'; entidadeId = resultado.lembrete_id; }
+      else if (a.ferramenta === 'cardapio_salvar') { resultado = await salvarCardapio(env, u, args); entidade = 'jean_config'; entidadeId = null; }
+      else if (a.ferramenta === 'data_apagar') { const d = await apagarData(env, u, args.data_id); if (!d) throw new Error('essa data já não existe'); resultado = { apagada: true }; entidade = 'jean_datas'; entidadeId = d.id; }
+      else if (a.ferramenta === 'habito_apagar') { const h = await apagarHabito(env, u, args.habito_id); if (!h) throw new Error('esse hábito já não existe'); resultado = { apagado: true }; entidade = 'jean_habitos'; entidadeId = h.id; }
+      else { const c = await apagarCena(env, u, args.cena_id); if (!c) throw new Error('essa cena já não existe'); resultado = { apagada: true }; entidade = 'jean_cenas'; entidadeId = c.id; }
+    } catch (e) { return { status: 409, corpo: { erro: (e && e.message) || 'não deu certo' } }; }
   } else if (FIN_PROPOSTAS.includes(a.ferramenta)) {
     try { resultado = await aplicarLancamento(env, u, a.ferramenta, args); }
     catch (e) { return { status: 409, corpo: { erro: 'Financeiro: ' + ((e && e.message) || 'não deu certo') } }; }

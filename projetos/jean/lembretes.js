@@ -61,7 +61,7 @@ export async function criarLembrete(env, u, { texto, quando, conversaId, tipo = 
   if (n.n >= MAX_ATIVOS) return { erro: `já há ${MAX_ATIVOS} lembretes ativos; cancele alguns antes` };
   const r = await db(env).run(
     "INSERT INTO jean_lembretes (usuario_id, texto, quando, estado, conversa_id, criado_em, tipo) VALUES (?, ?, ?, 'ativo', ?, ?, ?)",
-    u.id, t, quando, conversaId || null, new Date().toISOString(), tipo === 'timer' ? 'timer' : 'lembrete',
+    u.id, t, quando, conversaId || null, new Date().toISOString(), ['timer', 'cobranca'].includes(tipo) ? tipo : 'lembrete', // 28/12: cobrança do combinado
   );
   return { id: r.meta.last_row_id, texto: t, quando, tipo };
 }

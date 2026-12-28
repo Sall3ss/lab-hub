@@ -25,12 +25,15 @@ import { db } from '../../lib/db.js';
 import { desligarVisitante } from './visitante.js';
 import { itensDaLista, itemPorId, mudarItem, limparMarcados } from './listas.js';
 import { pagarPeloTelegram } from './financeiro.js';
+import { localizacaoRecebida, marcarCasa } from './cenas.js';
+import { botaoDoDiaADia, tecladoCobranca } from './dia-a-dia.js';
 
 // JEAN_TELEGRAM_API: so para teste local (um Telegram de mentira); em producao fica vazio.
 const apiTg = (env) => env.JEAN_TELEGRAM_API || 'https://api.telegram.org/';
 const VALIDADE_CODIGO_MS = 15 * 60 * 1000;
 const CONVERSA_PARADA_MS = 6 * 3600 * 1000;
 const MAX_MSG = 3800; // o Telegram aceita 4096; folga para as marcas de HTML
+const ATUALIZACOES = ['message', 'edited_message', 'callback_query'];
 
 export class ErroTelegram extends Error {}
 
@@ -80,8 +83,9 @@ export async function situacao(env) {
     s.bot = eu.username;
     s.ligado = !!info.url && info.url.includes('/api/p/jean/maquina/telegram');
     // 18/12: entrega UMA mensagem por vez (em ordem). Bot ligado antes disso e ajustado aqui.
-    if (s.ligado && info.max_connections !== 1) {
-      await tg(env, 'setWebhook', { url: info.url, secret_token: await senhaDoWebhook(env), allowed_updates: ['message', 'callback_query'], max_connections: 1 }).catch(() => {});
+    // 28/12: edited_message entra (localização em tempo real, para saber se o dono chegou em casa).
+    if (s.ligado && (info.max_connections !== 1 || !(info.allowed_updates || []).includes('edited_message'))) {
+      await tg(env, 'setWebhook', { url: info.url, secret_token: await senhaDoWebhook(env), allowed_updates: ATUALIZACOES, max_connections: 1 }).catch(() => {});
     }
     if (info.last_error_message && info.last_error_date && Date.now() / 1000 - info.last_error_date < 86400) s.erro_recente = info.last_error_message;
   } catch (e) {
@@ -96,7 +100,7 @@ export async function conectar(env, u, origem) {
   if (!telegramConfigurado(env)) throw new ErroTelegram('Falta o segredo TELEGRAM_BOT_TOKEN no Cloudflare.');
   await tg(env, 'setWebhook', {
     url: origem + '/api/p/jean/maquina/telegram', secret_token: await senhaDoWebhook(env),
-    allowed_updates: ['message', 'callback_query'], drop_pending_updates: true, max_connections: 1,
+    allowed_updates: ATUALIZACOES, drop_pending_updates: true, max_connections: 1,
   });
   await tg(env, 'setMyCommands', { commands: [{ command: 'nova', description: 'Começar uma conversa nova' }, { command: 'nome', description: 'Por que me chamo Jean: liberar ou não' }] }).catch(() => {});
   const par = { codigo: codigoNovo(), usuario_id: u.id, expira: Date.now() + VALIDADE_CODIGO_MS };
@@ -243,8 +247,22 @@ export async function mandarComBotoes(env, chatId, texto, teclado) {
   return m && m.message_id;
 }
 
+// 28/12: aviso com botões (cobrança, rotina que insiste), uma vez por chave, como avisoNoTelegram.
+export async function avisoComBotoes(env, usuarioId, chave, texto, teclado) {
+  const chat = await donoComAvisos(env);
+  if (!chat || chat.usuario_id !== usuarioId) return false;
+  if (chave) {
+    const r = await db(env).run("INSERT INTO jean_config (chave, valor, atualizada_em) VALUES (?, '1', ?) ON CONFLICT(chave) DO NOTHING", 'tg_aviso:' + String(chave).slice(0, 200), new Date().toISOString());
+    if (!r.meta.changes) return false;
+  }
+  await mandarComBotoes(env, chat.chat_id, texto, teclado);
+  return true;
+}
+
 // Uma tela da Jean deu o aviso do lembrete: vai tambem para o Telegram do dono.
 export async function lembreteNoTelegram(env, usuarioId, texto, id, tipo) {
+  // 28/12: cobrança do combinado (dia-a-dia.js) vem com os botões Fiz / amanhã / Esquece
+  if (tipo === 'cobranca') return avisoComBotoes(env, usuarioId, id ? 'lembrete:' + id : null, '🤔 Você já conseguiu ' + texto + '?', tecladoCobranca(id));
   const msg = tipo === 'timer' ? '⏲️ **Acabou o ' + texto + '**' : '⏰ **Lembrete:** ' + texto;
   return avisoNoTelegram(env, usuarioId, id ? 'lembrete:' + id : null, msg);
 }
@@ -274,6 +292,7 @@ export async function webhook({ request, env, json }, fala) {
   try {
     if (up.callback_query) await botao(env, up.callback_query, fala);
     else if (up.message) await mensagem(env, up.message, fala);
+    else if (up.edited_message && up.edited_message.location) await localizacao(env, up.edited_message, true);
   } catch (e) {
     console.error('[jean/telegram]', e && e.message);
     await fala.anotarErro(env, 'telegram', 'Telegram: ' + ((e && e.message) || 'erro'), e);
@@ -325,6 +344,8 @@ async function mensagem(env, msg, fala) {
     return tg(env, 'sendMessage', { chat_id: chatId, text: 'Conversa nova. Pode falar.' });
   }
   if (inicio) return tg(env, 'sendMessage', { chat_id: chatId, text: 'Oi! Estou aqui. Pode escrever ou mandar áudio.' });
+
+  if (msg.location) return localizacao(env, msg, false);
 
   const audio = msg.voice || msg.audio;
   // 21/12: foto (ou imagem mandada como arquivo). O Gemini olha e a descrição entra na conversa.
@@ -388,6 +409,29 @@ async function mensagem(env, msg, fala) {
 }
 
 // Le a resposta em streaming (o mesmo caminho da tela) ate o fim.
+// 28/12 (ideia 3): localização do dono. Só "em casa"/"fora" é guardado (cenas.js).
+async function localizacao(env, msg, editada) {
+  const chatId = msg.chat.id;
+  const u = await donoDoChat(env, chatId);
+  if (!u) return null;
+  const { latitude: lat, longitude: lon } = msg.location;
+  const aoVivo = editada || !!msg.location.live_period;
+  const r = await localizacaoRecebida(env, u, lat, lon, { aoVivo });
+  if (r.precisa_casa) {
+    if (editada) return null; // pergunta só na primeira mensagem
+    return tg(env, 'sendMessage', {
+      chat_id: chatId, text: 'Você está em casa agora? Se sim, guardo este ponto como a sua casa (só ele; por onde você anda não fica guardado).',
+      reply_markup: { inline_keyboard: [[{ text: '🏠 Estou em casa', callback_data: `pc:${lat.toFixed(5)}:${lon.toFixed(5)}` }, { text: 'Não estou', callback_data: 'pc:n' }]] },
+    });
+  }
+  if (r.frase) return enviarTexto(env, chatId, r.frase);
+  if (!editada && !aoVivo) {
+    return tg(env, 'sendMessage', { chat_id: chatId, text: 'Recebi. Para eu perceber sozinha quando você chega e sai, compartilhe a localização em TEMPO REAL comigo: 📎 › Localização › Compartilhar localização em tempo real › "Até eu desativar".' });
+  }
+  if (!editada && aoVivo) return tg(env, 'sendMessage', { chat_id: chatId, text: 'Combinado: com a localização em tempo real ligada, eu percebo quando você chega e sai de casa.' });
+  return null;
+}
+
 async function lerRespostaSse(resposta) {
   const leitor = resposta.body.getReader(), dec = new TextDecoder();
   let resto = '', texto = '', erro = null, passageiro = false;
@@ -504,6 +548,24 @@ async function botao(env, cb, fala) {
       const resto = ((cb.message.reply_markup && cb.message.reply_markup.inline_keyboard) || []).filter((l) => !l.some((b) => b.callback_data === cb.data));
       await tg(env, 'editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: (cb.message.text || '') + '\n✅ ' + r.nome + ' paga.', reply_markup: { inline_keyboard: resto } }).catch(() => {});
     }
+    return null;
+  }
+  const pc = String(cb.data || '').match(/^pc:(?:(-?\d+\.\d+):(-?\d+\.\d+)|n)$/);
+  if (u && pc) {
+    await tg(env, 'editMessageReplyMarkup', { chat_id: chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
+    if (!pc[1]) {
+      await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Tudo bem' });
+      return tg(env, 'sendMessage', { chat_id: chatId, text: 'Sem problema. Quando estiver em casa, mande a localização de novo que eu marco.' });
+    }
+    await marcarCasa(env, u, Number(pc[1]), Number(pc[2]));
+    await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Casa marcada' });
+    return tg(env, 'sendMessage', { chat_id: chatId, text: 'Casa marcada. Com a localização em tempo real ligada, eu percebo quando você chega e sai. As cenas de chegar e sair você escolhe em Jean › Pulso › Ajustes › Casa.' });
+  }
+  // 28/12: botões das datas, cobranças, rotinas que insistem (dia-a-dia.js)
+  if (u && /^(dt|cb|ri):/.test(String(cb.data || ''))) {
+    const r = await botaoDoDiaADia(env, u, String(cb.data));
+    await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: r.aviso || 'Pronto' }).catch(() => {});
+    if (r.marca) await tg(env, 'editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: (cb.message.text || '') + '\n\n' + r.marca, reply_markup: { inline_keyboard: [] } }).catch(() => {});
     return null;
   }
   const li = String(cb.data || '').match(/^(l|lc):(\d+)$/);

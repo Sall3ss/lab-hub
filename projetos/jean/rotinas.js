@@ -16,7 +16,8 @@ import { instrucaoDeSistema } from './personalidade.js';
 import { contextoParaJean } from './contexto.js';
 import { declaracoesDeConsulta, executar } from './ferramentas.js';
 import { somarUso, registrarEvento } from './missoes.js';
-import { avisoSemFalha } from './telegram.js';
+import { avisoSemFalha, avisoComBotoes } from './telegram.js';
+import { registrarVez, tecladoVez } from './dia-a-dia.js';
 
 const FUSO_MS = 3 * 3600e3; // Brasilia, UTC-3
 const MAX_ROTINAS = 30;
@@ -68,7 +69,7 @@ export function rotinaEmTexto(r) {
   return `${diasEmTexto(r.dias)} às ${r.horario}`;
 }
 
-export async function criarRotina(env, u, { titulo, tipo, texto, horario, dias, conversaId }) {
+export async function criarRotina(env, u, { titulo, tipo, texto, horario, dias, conversaId, insistir }) {
   const h = lerHorario(horario);
   if (!h) return { erro: 'horário inválido (use HH:MM)' };
   const d = lerDias(dias);
@@ -80,16 +81,18 @@ export async function criarRotina(env, u, { titulo, tipo, texto, horario, dias, 
   const n = await db(env).first('SELECT COUNT(*) AS n FROM jean_rotinas WHERE usuario_id = ?', u.id);
   if (n.n >= MAX_ROTINAS) return { erro: `já há ${MAX_ROTINAS} rotinas; apague alguma antes` };
   const prox = new Date(proximaVez(h, d)).toISOString();
+  // 28/12 (ideia 8): insistir = minutos entre os avisos até o dono confirmar (só tipo lembrete)
+  const ins = tp === 'lembrete' && insistir ? Math.min(Math.max(insistir === true ? 15 : parseInt(insistir, 10) || 15, 5), 120) : 0;
   const r = await db(env).run(
-    `INSERT INTO jean_rotinas (usuario_id, titulo, tipo, texto, horario, dias, ativa, proxima_em, conversa_id, criada_em)
-     VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`, u.id, tt, tp, tx, h, d, prox, conversaId || null, new Date().toISOString(),
+    `INSERT INTO jean_rotinas (usuario_id, titulo, tipo, texto, horario, dias, ativa, proxima_em, conversa_id, criada_em, insistir)
+     VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`, u.id, tt, tp, tx, h, d, prox, conversaId || null, new Date().toISOString(), ins,
   );
-  return { id: r.meta.last_row_id, titulo: tt, tipo: tp, texto: tx, horario: h, dias: d, proxima_em: prox };
+  return { id: r.meta.last_row_id, titulo: tt, tipo: tp, texto: tx, horario: h, dias: d, proxima_em: prox, insistir: ins };
 }
 
 export async function listarRotinas(env, u) {
   return db(env).all(
-    'SELECT id, titulo, tipo, texto, horario, dias, ativa, proxima_em, ultima_em, ultimo_resultado FROM jean_rotinas WHERE usuario_id = ? ORDER BY ativa DESC, horario LIMIT 60', u.id,
+    'SELECT id, titulo, tipo, texto, horario, dias, ativa, proxima_em, ultima_em, ultimo_resultado, insistir FROM jean_rotinas WHERE usuario_id = ? ORDER BY ativa DESC, horario LIMIT 60', u.id,
   );
 }
 
@@ -140,8 +143,12 @@ export async function dispararRotina(env, u, id, nomeDono) {
   }
   await db(env).run('UPDATE jean_rotinas SET ultimo_resultado = ? WHERE id = ?', texto.slice(0, 4000), r.id);
   await somarUso(env, 'rotinas_disparadas').catch(() => {});
-  await avisoSemFalha(env, u.id, `rotina:${r.id}:${r.proxima_em}`, (r.tipo === 'pedido' ? `🔁 **${r.titulo}**\n\n` : '🔁 **Rotina:** ') + texto);
-  return { disparou: true, titulo: r.titulo, tipo: r.tipo, texto, fala, proxima_em: prox };
+  let vezId = null;
+  if (r.insistir > 0 && r.tipo === 'lembrete') {
+    vezId = await registrarVez(env, r);
+    await avisoComBotoes(env, u.id, `rotina:${r.id}:${r.proxima_em}`, `🔁 Rotina: ${texto}`, tecladoVez(vezId)).catch((e) => console.error('[jean/rotina] telegram', e && e.message));
+  } else await avisoSemFalha(env, u.id, `rotina:${r.id}:${r.proxima_em}`, (r.tipo === 'pedido' ? `🔁 **${r.titulo}**\n\n` : '🔁 **Rotina:** ') + texto);
+  return { disparou: true, titulo: r.titulo, tipo: r.tipo, texto, fala, proxima_em: prox, vez_id: vezId };
 }
 
 // A Jean prepara a resposta (so ferramentas de CONSULTA: rotina nao grava nada sozinha).

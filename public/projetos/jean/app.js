@@ -1089,12 +1089,14 @@
       });
       if (ehAgenda()) { LembretesJean.atualizar(); carregarTelegram(); carregarCasa(); carregarListas(); }
       if (abaAtual === 'monitor') return carregarMonitor();
+      if (abaAtual === 'dia') { desenharDia(); return carregarDia(); }
       desenharPainel();
     });
   });
 
   async function carregarPainel() {
     if (ehAgenda()) { carregarTelegram(); desenharAgenda(); return LembretesJean.atualizar(); }
+    if (abaAtual === 'dia') { desenharDia(); return carregarDia(); }
     if (abaAtual === 'missoes') { desenharMissoes(); return carregarMissoes(); }
     if (abaAtual === 'monitor') return carregarMonitor();
     if (!dadosPainel) corpoPainel.innerHTML = '<p class="vazio-lateral">Carregando...</p>';
@@ -1111,6 +1113,7 @@
 
   function desenharPainel() {
     if (ehAgenda()) return desenharAgenda();
+    if (abaAtual === 'dia') return desenharDia();
     if (abaAtual === 'missoes') return desenharMissoes();
     if (abaAtual === 'monitor') return desenharMonitor();
     if (!dadosPainel) return;
@@ -1240,7 +1243,10 @@
       else if (apagarPendente.tipo === 'missao-excluir') await api('/missoes/' + apagarPendente.id, { method: 'DELETE' });
       else if (apagarPendente.tipo === 'rotinas') { await api('/rotinas/' + apagarPendente.id, { method: 'DELETE' }); await LembretesJean.atualizarMeus(); }
       else if (apagarPendente.tipo === 'telegram') { await api('/telegram', { method: 'DELETE' }); tg.dados = null; }
-      else await api(apagarPendente.tipo === 'agenda' ? '/agenda' : '/' + apagarPendente.tipo + '/' + apagarPendente.id, { method: 'DELETE' });
+      else if (apagarPendente.tipo === 'presenca-casa') { await api('/casa/presenca', { method: 'PATCH', body: JSON.stringify({ esquecer_casa: true }) }); casa.dados = null; carregarCasa(); }
+      else await api(apagarPendente.tipo === 'agenda' ? '/agenda' : '/' + apagarPendente.tipo + (apagarPendente.id ? '/' + apagarPendente.id : ''), { method: 'DELETE' });
+      if (/^dia-a-dia/.test(apagarPendente.tipo)) { j.close(); return carregarDia(); }
+      if (apagarPendente.tipo === 'casa/cenas') { j.close(); casa.dados = null; return carregarCasa(); }
       j.close();
       await carregarPainel();
     } catch (e) { mostrarErro(j, erroDeRede(e)); }
@@ -1610,8 +1616,11 @@
 
   // 18/12: a aba se redesenha sozinha (lembretes novos, Telegram, escuta) e apagava o que a
   // pessoa estava digitando nos formularios. Guarda e devolve os campos e o foco.
-  var CAMPOS_AGENDA = ['lis-item', 'lis-nome', 'lem-texto', 'lem-hora', 'rot-texto', 'rot-hora', 'rot-pedido'];
+  var CAMPOS_AGENDA = ['lis-item', 'lis-nome', 'lem-texto', 'lem-hora', 'rot-texto', 'rot-hora', 'rot-pedido', 'rot-insistir'];
   function desenharAgenda() {
+    // 28/12: o editor de cena não perde o que foi digitado quando a aba se redesenha sozinha
+    // (quem acabou de mudar os passos já leu o formulário: não relê o antigo por cima)
+    if (cenaJaLida) cenaJaLida = false; else lerFormCena();
     var guardados = {}, foco = document.activeElement && document.activeElement.id;
     CAMPOS_AGENDA.forEach(function (id) { var el = $(id); if (el) guardados[id] = el.type === 'checkbox' ? el.checked : el.value; });
     desenharAgendaDeFato();
@@ -1692,6 +1701,27 @@
   var DIAS_CURTOS = ['', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
   function diasTexto(d) { return d === '1234567' ? 'todo dia' : d === '12345' ? 'dias úteis' : d === '67' ? 'fim de semana' : d.split('').map(function (n) { return DIAS_CURTOS[Number(n)]; }).join(', '); }
   var rotinaDias = '12345';
+  // 28/12 (ideia 8): rotina que insiste - os últimos 7 dias (✓ feito, ✗ sem confirmar, · não tocou)
+  function historicoVezes(r) {
+    var vz = (LembretesJean.vezes() || {})[r.id] || [], porDia = {};
+    vz.forEach(function (v) { porDia[v.dia] = v; });
+    var hoje = new Date(Date.now() - 3 * 3600e3), marcas = [], abertaHoje = null;
+    for (var i = 6; i >= 0; i--) {
+      var d = new Date(hoje.getTime() - i * 864e5).toISOString().slice(0, 10), v = porDia[d];
+      var rot = d.slice(8, 10) + '/' + d.slice(5, 7);
+      marcas.push('<span class="vez ' + (v ? (v.feito ? 'vez-ok' : 'vez-nao') : '') + '" title="' + rot + (v ? (v.feito ? ' feito às ' + v.hora : ' sem confirmar') : ' sem aviso') + '">' + (v ? (v.feito ? '✓' : '✗') : '·') + '</span>');
+      if (i === 0 && v && !v.feito) abertaHoje = v;
+    }
+    return '<small class="ag-detalhe">Insiste até o "Feito" · últimos 7 dias: <span class="vezes" aria-label="Últimos 7 dias: ✓ feito, ✗ sem confirmar">' + marcas.join('') + '</span></small>' +
+      (abertaHoje ? '<button type="button" class="mini" data-vez-feito="' + abertaHoje.id + '">Feito hoje</button>' : '');
+  }
+  corpoPainel.addEventListener('click', async function (ev) {
+    var b = ev.target.closest('[data-vez-feito]');
+    if (!b) return;
+    b.disabled = true;
+    try { await api('/dia-a-dia/vez/' + b.dataset.vezFeito, { method: 'POST', body: '{}' }); await LembretesJean.atualizarMeus(); desenharAgenda(); }
+    catch (e) { b.disabled = false; alertaPainel(erroDeRede(e)); }
+  });
   function secaoRotinas() {
     if (embutido) return '';
     var l = LembretesJean.rotinas(), ativas = l.filter(function (r) { return r.ativa; }).length;
@@ -1699,7 +1729,8 @@
       var prox = r.ativa && r.proxima_em ? 'próxima ' + (new Date(r.proxima_em).toDateString() === new Date().toDateString() ? 'hoje' : new Date(r.proxima_em).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit' })) + ' ' + LembretesJean.hora(r.proxima_em) : 'pausada';
       return '<div class="linha' + (r.ativa ? '' : ' pausada') + '"><div class="linha-texto"><span class="etiqueta">' + esc(r.horario) + '</span> <strong>' + esc(r.titulo) + '</strong>' +
         '<small class="ag-detalhe">' + esc(diasTexto(r.dias)) + ' · ' + (r.tipo === 'pedido' ? 'a Jean prepara (Gemini)' : 'só lembrar') + ' · ' + esc(prox) + '</small>' +
-        (r.tipo === 'pedido' || r.texto !== r.titulo ? '<small class="ag-detalhe">' + esc(r.texto) + '</small>' : '') + '</div>' +
+        (r.tipo === 'pedido' || r.texto !== r.titulo ? '<small class="ag-detalhe">' + esc(r.texto) + '</small>' : '') +
+        (r.insistir ? historicoVezes(r) : '') + '</div>' +
         '<button type="button" class="mini" data-rotina-ativa="' + r.id + '" data-valor="' + (r.ativa ? '0' : '1') + '">' + (r.ativa ? 'Pausar' : 'Retomar') + '</button>' +
         '<button type="button" class="icone pequeno" data-apagar-rotina="' + r.id + '" aria-label="Apagar rotina">' + lixeira + '</button></div>';
     }).join('');
@@ -1714,6 +1745,7 @@
       '<input type="time" id="rot-hora" aria-label="Horário"></form>' +
       '<div class="esc-niveis">' + dias + '</div>' +
       '<div class="esc-niveis"><label class="chave"><input type="checkbox" id="rot-pedido"> <span>A Jean prepara na hora (usa o Gemini)</span></label></div>' +
+      '<div class="esc-niveis"><label class="chave"><input type="checkbox" id="rot-insistir"> <span>Insistir até eu confirmar (remédio, água)</span></label></div>' +
       '<div class="proposta-botoes" style="justify-content:flex-start"><button type="submit" form="rotina-nova" class="mini">Criar rotina</button></div>' +
       '<p class="erro" id="rot-erro" hidden></p></section>';
   }
@@ -1724,8 +1756,9 @@
     er.hidden = true;
     if (!texto || !h) { er.textContent = 'Escreva o que a rotina faz e o horário.'; er.hidden = false; return; }
     try {
-      await api('/rotinas', { method: 'POST', body: JSON.stringify({ texto: texto, horario: h, dias: rotinaDias, tipo: $('rot-pedido').checked ? 'pedido' : 'lembrete' }) });
-      $('rot-texto').value = ''; $('rot-hora').value = ''; $('rot-pedido').checked = false;
+      if ($('rot-pedido').checked && $('rot-insistir').checked) { er.textContent = '"Insistir" vale só para lembrete (sem "A Jean prepara").'; er.hidden = false; return; }
+      await api('/rotinas', { method: 'POST', body: JSON.stringify({ texto: texto, horario: h, dias: rotinaDias, tipo: $('rot-pedido').checked ? 'pedido' : 'lembrete', insistir: $('rot-insistir').checked }) });
+      $('rot-texto').value = ''; $('rot-hora').value = ''; $('rot-pedido').checked = false; $('rot-insistir').checked = false;
       await LembretesJean.atualizarMeus();
       desenharAgenda();
     } catch (e) { er.textContent = erroDeRede(e); er.hidden = false; }
@@ -1885,6 +1918,144 @@
     carregarListas();
   });
 
+  // ---------------------------------------------------------------- Dia a dia (28/12)
+  // Datas (prazos e aniversários), hábitos e cardápio da semana (servidor: projetos/jean/dia-a-dia.js).
+  // Tudo também pela conversa: "o IPVA vence dia 15", "fui na academia", "monta o cardápio da semana".
+  var dia = { dados: null, carregando: false, erro: '', tipoData: 'prazo' };
+  async function carregarDia() {
+    if (dia.carregando || embutido) return;
+    dia.carregando = true;
+    try { dia.dados = await api('/dia-a-dia'); dia.erro = ''; }
+    catch (e) { dia.erro = erroDeRede(e); }
+    finally { dia.carregando = false; }
+    if (!painel.hidden && abaAtual === 'dia') desenharDia();
+  }
+  var CAMPOS_DIA = ['dt-titulo', 'dt-data', 'dt-repete', 'hb-nome', 'hb-vezes'];
+  function desenharDia() {
+    var guardados = {}, foco = document.activeElement && document.activeElement.id;
+    CAMPOS_DIA.forEach(function (id) { var el = $(id); if (el) guardados[id] = el.value; });
+    corpoPainel.innerHTML = dia.dados ? secaoDatas() + secaoHabitos() + secaoCardapio()
+      : dia.erro ? '<p class="erro">' + esc(dia.erro) + ' <button type="button" class="link" data-dia-recarregar>Tentar de novo</button></p>' : '<p class="vazio-lateral">Carregando...</p>';
+    CAMPOS_DIA.forEach(function (id) { var el = $(id); if (el && id in guardados) el.value = guardados[id]; });
+    if (foco && CAMPOS_DIA.indexOf(foco) >= 0 && $(foco)) $(foco).focus();
+  }
+  function dm(d) { return d.slice(8, 10) + '/' + d.slice(5, 7); }
+  var REPETE = [['0', 'Uma vez'], ['1', 'Todo mês'], ['3', 'A cada 3 meses'], ['6', 'A cada 6 meses'], ['12', 'Todo ano']];
+  function secaoDatas() {
+    var l = dia.dados.datas, f = dia.dados.datas_feitas || [];
+    var linha = function (d) {
+      var falta = d.faltam_dias, cls = falta < 0 ? ' atrasada' : falta <= 7 ? ' perto' : '';
+      return '<div class="linha data-linha' + cls + '"><div class="linha-texto"><span class="etiqueta">' + esc(dm(d.data)) + '</span> ' +
+        (d.tipo === 'aniversario' ? '🎂 ' : '') + '<strong>' + esc(d.titulo) + '</strong>' +
+        '<small class="ag-detalhe">' + esc(d.quando) + (d.idade ? ' · faz ' + d.idade + ' anos' : '') +
+        (d.tipo === 'prazo' && d.repete_meses ? ' · ' + esc((REPETE.filter(function (r) { return Number(r[0]) === d.repete_meses; })[0] || [0, 'a cada ' + d.repete_meses + ' meses'])[1].toLowerCase()) : '') + '</small></div>' +
+        (d.tipo === 'prazo' ? '<button type="button" class="mini" data-data-resolver="' + d.id + '">Resolvi</button>' : '') +
+        '<button type="button" class="icone pequeno" data-data-apagar="' + d.id + '" aria-label="Apagar ' + esc(d.titulo) + '">' + lixeira + '</button></div>';
+    };
+    var tipos = [['prazo', 'Prazo'], ['aniversario', 'Aniversário']].map(function (t) {
+      return '<button type="button" class="mini' + (dia.tipoData === t[0] ? ' ativo' : '') + '" aria-pressed="' + (dia.tipoData === t[0]) + '" data-data-tipo="' + t[0] + '">' + t[1] + '</button>';
+    }).join('');
+    return '<section class="projeto" id="sec-datas"><div class="projeto-topo"><h3>Datas</h3><span class="fase">' + l.length + ' marcada' + (l.length === 1 ? '' : 's') + '</span></div>' +
+      '<p class="painel-dica">Prazos e aniversários. Diga à Jean: "o IPVA vence dia 15/01", "trocar o filtro de água a cada 6 meses, o próximo é em março", "o aniversário da minha mãe é 12/03". Ela avisa no Telegram às 9h (prazo: 7 dias antes, 1 dia antes e no dia; aniversário: na véspera e no dia).</p>' +
+      (l.length ? l.map(linha).join('') : '<p class="painel-vazio">Nenhuma data marcada.</p>') +
+      '<form class="lembrete-novo" id="data-nova"><div class="esc-niveis" style="flex-basis:100%">' + tipos + '</div>' +
+      '<input type="text" id="dt-titulo" maxlength="120" placeholder="' + (dia.tipoData === 'aniversario' ? 'De quem (ex.: Mãe)' : 'O que vence (ex.: IPVA do carro)') + '" aria-label="' + (dia.tipoData === 'aniversario' ? 'De quem é o aniversário' : 'O que vence') + '">' +
+      '<input type="date" id="dt-data" aria-label="Data">' +
+      (dia.tipoData === 'prazo' ? '<select id="dt-repete" aria-label="Repetir">' + REPETE.map(function (r) { return '<option value="' + r[0] + '">' + r[1] + '</option>'; }).join('') + '</select>' : '') +
+      '<button type="submit" class="mini">Marcar</button></form><p class="erro" id="dt-erro" hidden></p>' +
+      (f.length ? '<details><summary>' + f.length + ' resolvida' + (f.length > 1 ? 's' : '') + '</summary>' + f.map(function (d) {
+        return '<div class="linha"><div class="linha-texto"><span class="etiqueta">' + esc(dm(d.data)) + '</span> ' + esc(d.titulo) + '</div><button type="button" class="mini" data-data-reabrir="' + d.id + '">Reabrir</button></div>';
+      }).join('') + '</details>' : '') + '</section>';
+  }
+  function secaoHabitos() {
+    var l = dia.dados.habitos;
+    var linhas = l.map(function (h) {
+      var bat = h.nesta_semana >= h.meta_semana;
+      return '<div class="habito"><div class="habito-topo"><strong>' + esc(h.nome.charAt(0).toUpperCase() + h.nome.slice(1)) + '</strong>' +
+        '<span class="ag-detalhe">' + h.nesta_semana + ' de ' + h.meta_semana + ' nesta semana' + (bat ? ' · meta batida 🎉' : '') + (h.semanas_seguidas_batidas > 1 ? ' · ' + h.semanas_seguidas_batidas + ' semanas seguidas' : '') + '</span>' +
+        '<button type="button" class="icone pequeno" data-habito-apagar="' + h.id + '" aria-label="Apagar o hábito ' + esc(h.nome) + '">' + lixeira + '</button></div>' +
+        '<div class="habito-dias" role="group" aria-label="Últimos 7 dias de ' + esc(h.nome) + '">' + h.ultimos_7_dias.map(function (d) {
+          return '<button type="button" class="dia-marca' + (d.feito ? ' feito' : '') + '" aria-pressed="' + d.feito + '" data-habito="' + h.id + '" data-dia="' + d.dia + '" aria-label="' + esc(d.semana + ' ' + dm(d.dia)) + (d.feito ? ', feito' : ', não feito') + '">' +
+            '<span>' + esc(d.semana) + '</span><b>' + (d.feito ? '✓' : d.dia.slice(8, 10)) + '</b></button>';
+        }).join('') + '</div></div>';
+    }).join('');
+    var vezes = [7, 6, 5, 4, 3, 2, 1].map(function (n) { return '<option value="' + n + '"' + (n === 3 ? ' selected' : '') + '>' + (n === 7 ? 'Todo dia' : n + 'x por semana') + '</option>'; }).join('');
+    return '<section class="projeto" id="sec-habitos"><div class="projeto-topo"><h3>Hábitos</h3><span class="fase">' + l.length + '</span></div>' +
+      '<p class="painel-dica">Toque no dia para marcar. Pela conversa: "fui na academia", "li ontem", "como estou essa semana?".</p>' +
+      (l.length ? linhas : '<p class="painel-vazio">Nenhum hábito ainda.</p>') +
+      '<form class="lembrete-novo" id="habito-novo"><input type="text" id="hb-nome" maxlength="40" placeholder="Hábito (ex.: academia)" aria-label="Hábito">' +
+      '<select id="hb-vezes" aria-label="Meta">' + vezes + '</select><button type="submit" class="mini">Criar</button></form><p class="erro" id="hb-erro" hidden></p></section>';
+  }
+  function secaoCardapio() {
+    var c = dia.dados.cardapio;
+    if (!c) return '<section class="projeto" id="sec-cardapio"><div class="projeto-topo"><h3>Cardápio da semana</h3></div>' +
+      '<p class="painel-dica">Peça à Jean: "monta o cardápio da semana". Ela combina com você, salva aqui e põe os ingredientes na lista de compras. "Acabou o café" também vai direto para a lista.</p></section>';
+    return '<section class="projeto" id="sec-cardapio"><div class="projeto-topo"><h3>Cardápio da semana</h3><span class="fase">desde ' + esc(dm(c.semana_de)) + '</span></div>' +
+      '<div class="cardapio">' + c.dias.map(function (d) {
+        return '<div class="cardapio-dia"><strong>' + esc(d.dia) + '</strong>' + (d.almoco ? '<span><span class="ag-detalhe">Almoço</span> ' + esc(d.almoco) + '</span>' : '') + (d.jantar ? '<span><span class="ag-detalhe">Jantar</span> ' + esc(d.jantar) + '</span>' : '') + '</div>';
+      }).join('') + '</div>' +
+      (c.ingredientes && c.ingredientes.length ? '<p class="ag-detalhe">Ingredientes: ' + esc(c.ingredientes.join(', ')) + '</p>' : '') +
+      '<div class="proposta-botoes" style="justify-content:flex-start"><button type="button" class="link perigo" data-cardapio-apagar>Apagar cardápio</button></div></section>';
+  }
+  corpoPainel.addEventListener('submit', async function (ev) {
+    if (ev.target.id === 'data-nova') {
+      ev.preventDefault();
+      var t = $('dt-titulo').value.trim(), d = $('dt-data').value, er = $('dt-erro');
+      er.hidden = true;
+      if (!t || !d) { er.textContent = dia.tipoData === 'aniversario' ? 'Escreva de quem é e a data.' : 'Escreva o que vence e a data.'; er.hidden = false; return; }
+      try {
+        await api('/dia-a-dia/datas', { method: 'POST', body: JSON.stringify({ tipo: dia.tipoData, titulo: t, data: d, repete_meses: $('dt-repete') ? Number($('dt-repete').value) : 0 }) });
+        $('dt-titulo').value = ''; $('dt-data').value = '';
+        await carregarDia();
+      } catch (e) { er.textContent = erroDeRede(e); er.hidden = false; }
+    }
+    if (ev.target.id === 'habito-novo') {
+      ev.preventDefault();
+      var n = $('hb-nome').value.trim(), eh = $('hb-erro');
+      eh.hidden = true;
+      if (!n) { eh.textContent = 'Escreva o hábito.'; eh.hidden = false; return; }
+      try { await api('/dia-a-dia/habitos', { method: 'POST', body: JSON.stringify({ nome: n, vezes_semana: Number($('hb-vezes').value) }) }); $('hb-nome').value = ''; await carregarDia(); }
+      catch (e) { eh.textContent = erroDeRede(e); eh.hidden = false; }
+    }
+  });
+  function pedirConfirmacao(pend, titulo, texto, botao) {
+    apagarPendente = pend;
+    $('confirmar-titulo').textContent = titulo;
+    $('confirmar-texto').textContent = texto;
+    $('confirmar-sim').textContent = botao;
+    mostrarErro($('janela-confirmar'), '');
+    $('janela-confirmar').showModal();
+  }
+  corpoPainel.addEventListener('click', async function (ev) {
+    if (abaAtual !== 'dia') return;
+    if (ev.target.closest('[data-dia-recarregar]')) { dia.erro = ''; desenharDia(); return carregarDia(); }
+    var tp = ev.target.closest('[data-data-tipo]');
+    if (tp) { dia.tipoData = tp.dataset.dataTipo; desenharDia(); if ($('dt-titulo')) $('dt-titulo').focus(); return; }
+    var b;
+    if ((b = ev.target.closest('[data-data-resolver]'))) {
+      b.disabled = true;
+      try { var r = await api('/dia-a-dia/datas/' + b.dataset.dataResolver + '/resolver', { method: 'POST', body: '{}' }); if (r.proxima) alertaPainel('Resolvido. A próxima vez ficou para ' + dm(r.proxima) + '/' + r.proxima.slice(0, 4) + '.'); await carregarDia(); }
+      catch (e) { b.disabled = false; alertaPainel(erroDeRede(e)); }
+      return;
+    }
+    if ((b = ev.target.closest('[data-data-reabrir]'))) {
+      b.disabled = true;
+      try { await api('/dia-a-dia/datas/' + b.dataset.dataReabrir + '/reabrir', { method: 'POST', body: '{}' }); await carregarDia(); }
+      catch (e) { b.disabled = false; alertaPainel(erroDeRede(e)); }
+      return;
+    }
+    if ((b = ev.target.closest('.dia-marca'))) {
+      var feito = b.getAttribute('aria-pressed') !== 'true';
+      b.disabled = true;
+      try { await api('/dia-a-dia/habitos/' + b.dataset.habito + '/dia', { method: 'PUT', body: JSON.stringify({ dia: b.dataset.dia, marcado: feito }) }); await carregarDia(); }
+      catch (e) { b.disabled = false; alertaPainel(erroDeRede(e)); }
+      return;
+    }
+    if ((b = ev.target.closest('[data-data-apagar]'))) return pedirConfirmacao({ tipo: 'dia-a-dia/datas', id: b.dataset.dataApagar }, 'Apagar a data?', '"' + b.closest('.linha').querySelector('strong').textContent + '" sai da lista e não será mais avisada.', 'Apagar');
+    if ((b = ev.target.closest('[data-habito-apagar]'))) return pedirConfirmacao({ tipo: 'dia-a-dia/habitos', id: b.dataset.habitoApagar }, 'Apagar o hábito?', '"' + b.closest('.habito').querySelector('strong').textContent + '" e todo o histórico dele serão apagados. Não dá para desfazer.', 'Apagar');
+    if (ev.target.closest('[data-cardapio-apagar]')) return pedirConfirmacao({ tipo: 'dia-a-dia/cardapio' }, 'Apagar o cardápio?', 'O cardápio da semana sai daqui. A lista de compras continua como está.', 'Apagar');
+  });
+
   // ---------------------------------------------------------------- Casa (19/12)
   // Aparelhos Smart Life/Tuya (servidor: projetos/jean/casa.js). Liga/desliga aqui; cor e
   // brilho pela conversa ("deixa a fita em azul").
@@ -1933,28 +2104,149 @@
     if (embutido) return '';
     var d = casa.dados, topo = function (fase) { return '<section class="projeto" id="sec-casa"><div class="projeto-topo"><h3>Casa</h3><span class="fase">' + fase + '</span></div>'; };
     if (!d) return topo(casa.erro ? 'Erro' : '...') + (casa.erro ? '<p class="erro">' + esc(casa.erro) + ' <button type="button" class="link" data-casa-recarregar>Tentar de novo</button></p>' : '<p class="painel-dica">Carregando...</p>') + '</section>';
-    if (!d.configurada) return topo('Não conectada') + '<p class="painel-dica">A Jean controla luzes, fitas de LED, tomadas, interruptores e ventiladores do app <strong>Smart Life / Tuya</strong>, por voz, texto ou Telegram, mesmo com o tablet desligado.</p>' +
-      '<p class="ag-detalhe">Falta: um aparelho no app Smart Life e o acesso da Jean na plataforma da Tuya (dois segredos no Cloudflare). O passo a passo está na ficha da Jean (Casa).</p></section>';
-    var h = topo(d.aparelhos.length + ' aparelho' + (d.aparelhos.length === 1 ? '' : 's'));
-    if (d.erro) h += '<p class="erro">' + esc(d.erro) + ' <button type="button" class="link" data-casa-recarregar>Tentar de novo</button></p>';
-    else if (!d.aparelhos.length) h += '<p class="painel-vazio">Nenhum aparelho. Cadastre no app Smart Life e ligue a conta do app ao projeto da Tuya.</p>';
-    h += d.aparelhos.map(function (a) {
-      var estado = !a.online ? 'Desconectado' : a.ligado === true ? 'Ligado' : a.ligado === false ? 'Desligado' : '';
-      var botoes = a.controla && a.online
-        ? '<button type="button" class="mini" data-casa-id="' + esc(a.id) + '" data-casa-acao="' + (a.ligado ? 'desligar' : 'ligar') + '">' + (a.ligado ? 'Desligar' : 'Ligar') + '</button>' : '';
-      return '<div class="mon-linha casa-linha"><span>' + esc(a.nome) + ' <span class="ag-detalhe">· ' + esc(TIPO_CASA[a.tipo] || a.tipo) + (estado ? ' · ' + estado : '') + '</span></span>' + botoes + '</div>';
-    }).join('');
-    return h + '<p class="ag-detalhe">Cor e brilho pela conversa: "deixa a fita em azul", "fita em 50%". Fechadura, portão, câmera e alarme ficam fora.</p>' +
-      '<div class="proposta-botoes" style="justify-content:flex-start"><button type="button" class="link" data-casa-recarregar>Atualizar</button></div>' +
+    var h;
+    if (!d.configurada) {
+      h = topo('Não conectada') + '<p class="painel-dica">A Jean controla luzes, fitas de LED, tomadas, interruptores e ventiladores do app <strong>Smart Life / Tuya</strong> e, com um controle infravermelho Smart Life, a TV e o ar-condicionado, por voz, texto ou Telegram, mesmo com o tablet desligado.</p>' +
+        '<p class="ag-detalhe">Falta: um aparelho no app Smart Life e o acesso da Jean na plataforma da Tuya (dois segredos no Cloudflare). O passo a passo está na ficha da Jean (Casa). As cenas abaixo já podem ser montadas.</p>';
+    } else {
+      var qtd = d.aparelhos.filter(function (a) { return a.categoria !== 'wnykq'; }).length + (d.controles || []).length;
+      h = topo(qtd + ' aparelho' + (qtd === 1 ? '' : 's'));
+      if (d.erro) h += '<p class="erro">' + esc(d.erro) + ' <button type="button" class="link" data-casa-recarregar>Tentar de novo</button></p>';
+      else if (!d.aparelhos.length) h += '<p class="painel-vazio">Nenhum aparelho. Cadastre no app Smart Life e ligue a conta do app ao projeto da Tuya.</p>';
+      h += d.aparelhos.filter(function (a) { return a.categoria !== 'wnykq'; }).map(function (a) {
+        var estado = !a.online ? 'Desconectado' : a.ligado === true ? 'Ligado' : a.ligado === false ? 'Desligado' : '';
+        var botoes = a.controla && a.online
+          ? '<button type="button" class="mini" data-casa-id="' + esc(a.id) + '" data-casa-acao="' + (a.ligado ? 'desligar' : 'ligar') + '">' + (a.ligado ? 'Desligar' : 'Ligar') + '</button>' : '';
+        return '<div class="mon-linha casa-linha"><span>' + esc(a.nome) + ' <span class="ag-detalhe">· ' + esc(TIPO_CASA[a.tipo] || a.tipo) + (estado ? ' · ' + estado : '') + '</span></span>' + botoes + '</div>';
+      }).join('');
+      // 28/12 (ideia 2): controles infravermelhos (TV, ar)
+      h += (d.controles || []).map(function (c) {
+        var b = function (acao, rotulo, valor) { return '<button type="button" class="mini" data-casa-id="' + esc(c.id) + '" data-casa-acao="' + acao + '"' + (valor ? ' data-casa-valor="' + valor + '"' : '') + (c.online ? '' : ' disabled') + '>' + rotulo + '</button>'; };
+        var botoes = c.tipo === 'ar'
+          ? b('ligar', 'Ligar') + b('desligar', 'Desligar') + '<select class="mini" data-ar-temp="' + esc(c.id) + '" aria-label="Temperatura de ' + esc(c.nome) + '"' + (c.online ? '' : ' disabled') + '><option value="">°C</option>' + [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28].map(function (t) { return '<option>' + t + '</option>'; }).join('') + '</select>'
+          : b('ligar', 'Liga/desliga') + b('volume_menos', 'Vol −') + b('volume_mais', 'Vol +') + b('mudo', 'Mudo');
+        return '<div class="mon-linha casa-linha casa-controle"><span>' + esc(c.nome) + ' <span class="ag-detalhe">· ' + (c.tipo === 'ar' ? 'Ar (IR)' : c.tipo === 'tv' ? 'TV (IR)' : 'Controle IR') + (c.online ? '' : ' · Desconectado') + '</span></span><span class="casa-botoes">' + botoes + '</span></div>';
+      }).join('');
+      h += '<p class="ag-detalhe">Pela conversa: "deixa a fita em azul", "liga a TV", "ar em 23 graus", "aumenta o volume". Fechadura, portão, câmera e alarme ficam fora.</p>';
+    }
+    h += secaoCenas(d) + secaoPresenca(d);
+    return h + '<div class="proposta-botoes" style="justify-content:flex-start"><button type="button" class="link" data-casa-recarregar>Atualizar</button></div>' +
       '<p class="erro" id="casa-erro" hidden></p></section>';
   }
+
+  // 28/12 (ideia 1): cenas - um nome e uma lista de passos (aparelho, ação, valor)
+  var ACOES_CENA = [['ligar', 'Ligar'], ['desligar', 'Desligar'], ['cor', 'Cor'], ['brilho', 'Brilho %'], ['branco', 'Luz branca'], ['temperatura', 'Ar: graus'], ['modo', 'Ar: modo'], ['volume_mais', 'TV: volume +'], ['volume_menos', 'TV: volume −'], ['mudo', 'TV: mudo'], ['canal', 'TV: canal']];
+  var COM_VALOR = { cor: 'azul', brilho: '50', branco: 'quente', temperatura: '23', modo: 'frio', volume_mais: 'vezes', volume_menos: 'vezes', canal: 'nº' };
+  var cenaEditando = null, cenaJaLida = false; // { id?, nome, passos: [] }
+  function nomeAcao(a) { var x = ACOES_CENA.filter(function (y) { return y[0] === a; })[0]; return x ? x[1].replace(/^(Ar|TV): /, '') : a; }
+  function secaoCenas(d) {
+    var l = d.cenas || [];
+    var h = '<h4 id="titulo-cenas">Cenas</h4><p class="ag-detalhe">Um comando faz várias coisas: "Jean, modo cinema". Também dá para pedir à Jean: "cria a cena boa noite: apaga tudo e desliga a TV".</p>';
+    h += l.length ? l.map(function (c) {
+      return '<div class="linha"><div class="linha-texto"><strong>' + esc(c.nome) + '</strong><small class="ag-detalhe">' + c.passos.map(function (p) { return esc(p.aparelho) + ': ' + esc(nomeAcao(p.acao)) + (p.valor ? ' ' + esc(p.valor) : ''); }).join(' · ') + '</small></div>' +
+        '<button type="button" class="mini" data-cena-rodar="' + c.id + '"' + (d.configurada ? '' : ' disabled title="A casa ainda não está conectada"') + '>Rodar</button>' +
+        '<button type="button" class="mini" data-cena-editar="' + c.id + '">Editar</button>' +
+        '<button type="button" class="icone pequeno" data-cena-apagar="' + c.id + '" aria-label="Apagar a cena ' + esc(c.nome) + '">' + lixeira + '</button></div>';
+    }).join('') : '<p class="painel-vazio">Nenhuma cena ainda.</p>';
+    if (!cenaEditando) return h + '<div class="proposta-botoes" style="justify-content:flex-start"><button type="button" class="mini" data-cena-nova>+ Nova cena</button></div>';
+    var nomes = (d.aparelhos || []).filter(function (a) { return a.controla; }).map(function (a) { return a.nome; }).concat((d.controles || []).map(function (c) { return c.nome; }));
+    h += '<form class="cena-form" id="cena-form" aria-labelledby="titulo-cena-form"><p id="titulo-cena-form"><strong>' + (cenaEditando.id ? 'Editar cena' : 'Nova cena') + '</strong></p>' +
+      '<input type="text" id="cena-nome" maxlength="40" placeholder="Nome (ex.: cinema)" aria-label="Nome da cena" value="' + esc(cenaEditando.nome || '') + '">' +
+      '<datalist id="cena-aparelhos">' + nomes.concat(['tudo', 'tv', 'ar']).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>' +
+      cenaEditando.passos.map(function (p, i) {
+        return '<div class="cena-passo" data-passo="' + i + '"><input type="text" class="p-aparelho" list="cena-aparelhos" maxlength="60" placeholder="Aparelho (ex.: luz da sala)" aria-label="Aparelho do passo ' + (i + 1) + '" value="' + esc(p.aparelho || '') + '">' +
+          '<select class="p-acao" aria-label="Ação do passo ' + (i + 1) + '">' + ACOES_CENA.map(function (a) { return '<option value="' + a[0] + '"' + (p.acao === a[0] ? ' selected' : '') + '>' + a[1] + '</option>'; }).join('') + '</select>' +
+          '<input type="text" class="p-valor" maxlength="30" placeholder="' + esc(COM_VALOR[p.acao] || '') + '" aria-label="Valor do passo ' + (i + 1) + '" value="' + esc(p.valor || '') + '"' + (COM_VALOR[p.acao] ? '' : ' hidden') + '>' +
+          '<button type="button" class="icone pequeno" data-passo-tirar="' + i + '" aria-label="Tirar o passo ' + (i + 1) + '">' + lixeira + '</button></div>';
+      }).join('') +
+      '<div class="proposta-botoes" style="justify-content:flex-start"><button type="button" class="mini" data-passo-mais>+ Passo</button>' +
+      '<button type="submit" class="mini ativo">Salvar cena</button><button type="button" class="link" data-cena-cancelar>Cancelar</button></div><p class="erro" id="cena-erro" hidden></p></form>';
+    return h;
+  }
+  function lerFormCena() {
+    var f = $('cena-form');
+    if (!f || !cenaEditando) return;
+    cenaEditando.nome = $('cena-nome').value;
+    cenaEditando.passos = [].map.call(f.querySelectorAll('.cena-passo'), function (el) {
+      return { aparelho: el.querySelector('.p-aparelho').value.trim(), acao: el.querySelector('.p-acao').value, valor: el.querySelector('.p-valor').value.trim() };
+    });
+  }
+  // 28/12 (ideia 3): chegando e saindo de casa pela localização em tempo real do Telegram
+  function secaoPresenca(d) {
+    var p = d.presenca || {}, l = d.cenas || [];
+    var opcoes = function (sel) { return '<option value="">Nenhuma</option>' + l.map(function (c) { return '<option value="' + c.id + '"' + (sel === c.id ? ' selected' : '') + '>' + esc(c.nome) + '</option>'; }).join(''); };
+    var estado = !p.casa_marcada ? 'Desligado' : p.estado === 'casa' ? '🏠 Em casa' : p.estado === 'fora' ? '🚪 Fora de casa' : 'Esperando a localização';
+    return '<h4>Chegando e saindo de casa</h4>' +
+      '<div class="mon-linha"><span>Agora</span><strong>' + estado + (p.casa_marcada && p.desde ? ' <span class="ag-detalhe">desde ' + esc(data(p.desde)) + ' ' + esc(horaDe(p.desde)) + '</span>' : '') + '</strong></div>' +
+      (p.casa_marcada ? '' : '<p class="ag-detalhe">Para ligar: no Telegram, na conversa com a Jean, toque em 📎 › Localização › "Compartilhar localização em tempo real" › "Até eu desativar", estando em casa, e toque em "Estou em casa". Só fica guardado o ponto da casa e se você está dentro ou fora; por onde você anda não fica guardado.</p>') +
+      '<div class="presenca-cenas"><label for="pr-chegar">Ao chegar, rodar</label><select id="pr-chegar" data-presenca="cena_chegar">' + opcoes(p.cena_chegar) + '</select>' +
+      '<label for="pr-sair">Ao sair, rodar</label><select id="pr-sair" data-presenca="cena_sair">' + opcoes(p.cena_sair) + '</select></div>' +
+      '<label class="chave"><input type="checkbox" id="pr-avisar"' + (p.avisar !== false ? ' checked' : '') + '> <span>Avisar no Telegram quando eu chegar e sair</span></label>' +
+      (p.casa_marcada ? '<div class="proposta-botoes" style="justify-content:flex-start"><button type="button" class="link perigo" data-presenca-esquecer>Esquecer o ponto da casa</button></div>' : '');
+  }
+  corpoPainel.addEventListener('change', async function (ev) {
+    if (ev.target.classList && ev.target.classList.contains('p-acao')) {
+      var v = ev.target.parentNode.querySelector('.p-valor');
+      v.hidden = !COM_VALOR[ev.target.value]; v.placeholder = COM_VALOR[ev.target.value] || '';
+      return;
+    }
+    var at = ev.target.dataset && ev.target.dataset.arTemp;
+    if (at && ev.target.value) {
+      ev.target.disabled = true;
+      try { var r = await api('/casa', { method: 'POST', body: JSON.stringify({ aparelho: at, acao: 'temperatura', valor: ev.target.value }) }); alertaPainel(r.frase || 'Pronto.'); }
+      catch (e) { alertaPainel(erroDeRede(e)); }
+      ev.target.disabled = false; ev.target.value = '';
+      return;
+    }
+    var campo = ev.target.dataset && ev.target.dataset.presenca;
+    if (campo || ev.target.id === 'pr-avisar') {
+      var corpo = {};
+      if (campo) corpo[campo] = ev.target.value ? Number(ev.target.value) : null; else corpo.avisar = ev.target.checked;
+      try { casa.dados.presenca = await api('/casa/presenca', { method: 'PATCH', body: JSON.stringify(corpo) }); }
+      catch (e) { alertaPainel(erroDeRede(e)); }
+    }
+  });
+  corpoPainel.addEventListener('submit', async function (ev) {
+    if (ev.target.id !== 'cena-form') return;
+    ev.preventDefault();
+    lerFormCena();
+    var er = $('cena-erro'), passos = cenaEditando.passos.filter(function (p) { return p.aparelho; });
+    er.hidden = true;
+    if (!cenaEditando.nome.trim()) { er.textContent = 'Dê um nome à cena.'; er.hidden = false; return; }
+    if (!passos.length) { er.textContent = 'Preencha pelo menos um passo (aparelho e ação).'; er.hidden = false; return; }
+    try {
+      await api('/casa/cenas' + (cenaEditando.id ? '/' + cenaEditando.id : ''), { method: cenaEditando.id ? 'PUT' : 'POST', body: JSON.stringify({ nome: cenaEditando.nome, passos: passos }) });
+      cenaEditando = null; casa.dados = null; await carregarCasa();
+    } catch (e) { er.textContent = erroDeRede(e); er.hidden = false; }
+  });
+  corpoPainel.addEventListener('click', async function (ev) {
+    var b;
+    if (ev.target.closest('[data-cena-nova]')) { cenaJaLida = true; cenaEditando = { nome: '', passos: [{ aparelho: '', acao: 'ligar', valor: '' }] }; desenharAgenda(); if ($('cena-nome')) $('cena-nome').focus(); return; }
+    if ((b = ev.target.closest('[data-cena-editar]'))) {
+      var c = casa.dados.cenas.filter(function (x) { return x.id === Number(b.dataset.cenaEditar); })[0];
+      cenaJaLida = true; cenaEditando = { id: c.id, nome: c.nome, passos: c.passos.map(function (p) { return Object.assign({}, p); }) };
+      desenharAgenda(); if ($('cena-nome')) $('cena-nome').focus(); return;
+    }
+    if (ev.target.closest('[data-cena-cancelar]')) { cenaEditando = null; desenharAgenda(); return; }
+    if (ev.target.closest('[data-passo-mais]')) { lerFormCena(); cenaJaLida = true; if (cenaEditando.passos.length < 15) cenaEditando.passos.push({ aparelho: '', acao: 'ligar', valor: '' }); desenharAgenda(); var ps = document.querySelectorAll('.cena-passo .p-aparelho'); if (ps.length) ps[ps.length - 1].focus(); return; }
+    if ((b = ev.target.closest('[data-passo-tirar]'))) { lerFormCena(); cenaJaLida = true; cenaEditando.passos.splice(Number(b.dataset.passoTirar), 1); if (!cenaEditando.passos.length) cenaEditando.passos.push({ aparelho: '', acao: 'ligar', valor: '' }); desenharAgenda(); return; }
+    if ((b = ev.target.closest('[data-cena-rodar]'))) {
+      b.disabled = true;
+      try { var r = await api('/casa/cenas/' + b.dataset.cenaRodar + '/rodar', { method: 'POST', body: '{}' }); alertaPainel(r.frase); }
+      catch (e) { alertaPainel(erroDeRede(e)); }
+      b.disabled = false; return;
+    }
+    if ((b = ev.target.closest('[data-cena-apagar]'))) return pedirConfirmacao({ tipo: 'casa/cenas', id: b.dataset.cenaApagar }, 'Apagar a cena?', '"' + b.closest('.linha').querySelector('strong').textContent + '" deixa de existir (e sai de "chegar/sair de casa", se estiver lá).', 'Apagar');
+    if (ev.target.closest('[data-presenca-esquecer]')) return pedirConfirmacao({ tipo: 'presenca-casa' }, 'Esquecer o ponto da casa?', 'A Jean para de perceber quando você chega e sai. Para ligar de novo, mande a localização em tempo real no Telegram estando em casa.', 'Esquecer');
+  });
   corpoPainel.addEventListener('click', async function (ev) {
     if (ev.target.closest('[data-casa-recarregar]')) { casa.erro = ''; casa.dados = null; desenharAgenda(); return carregarCasa(); }
     var b = ev.target.closest('[data-casa-acao]');
     if (!b) return;
     b.disabled = true;
     try {
-      await api('/casa', { method: 'POST', body: JSON.stringify({ aparelho: b.getAttribute('data-casa-id'), acao: b.getAttribute('data-casa-acao') }) });
+      var rc = await api('/casa', { method: 'POST', body: JSON.stringify({ aparelho: b.getAttribute('data-casa-id'), acao: b.getAttribute('data-casa-acao'), valor: b.getAttribute('data-casa-valor') || '' }) });
+      if (/:/.test(b.getAttribute('data-casa-id'))) { b.disabled = false; if (rc.frase) alertaPainel(rc.frase); return; } // controle IR: não muda a lista
       await carregarCasa();
     } catch (e) { b.disabled = false; var er = $('casa-erro'); if (er) { er.textContent = erroDeRede(e); er.hidden = false; } }
   });

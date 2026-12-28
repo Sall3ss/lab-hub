@@ -9,7 +9,8 @@
 //   2. rotinas vencidas -> dispararRotina (a mesma da tela; trava para nao disparar em dobro).
 //   3. missoes na vez -> UMA etapa (avancarFila), so com "Trabalhando sozinha" ligado.
 //   4. (23/12) pedido do Telegram que o Gemini sobrecarregado deixou sem resposta -> tenta de novo.
-//   5. (28/12) Financeiro: contas vencendo (9h), lembrete dos saldos, desafio na sexta (18h).
+//   5. (28/12) Financeiro: contas vencendo (9h), lembrete dos saldos, meta do mês (dia 25, 18h).
+//   6. (28/12) Dia a dia: datas (prazos e aniversários, 9h) e rotinas que insistem até o "Feito".
 // A tela aberta continua fazendo o mesmo a cada 15 s; quem pegar primeiro faz, o outro nao.
 //
 // Senha: o Worker le `despertador_chave` em jean_config (ele cria na primeira vez, com
@@ -18,6 +19,7 @@
 import { db } from '../../lib/db.js';
 import { lembreteNoTelegram, tentarPendente, donoComAvisos, mandarComBotoes } from './telegram.js';
 import { avisosDoDia, lembrarMsgSaldos } from './financeiro.js';
+import { avisosDeDatas, insistentesNaVez } from './dia-a-dia.js';
 import { rotinasVencidas, dispararRotina } from './rotinas.js';
 import { avancarFila, lerConfig, registrarEvento } from './missoes.js';
 
@@ -127,6 +129,17 @@ export async function acordar(env, fala) {
       if (msgs.length) fez.push(`${msgs.length} aviso${msgs.length > 1 ? 's' : ''} do Financeiro`);
     }
   } catch (e) { await erro('Financeiro', e); }
+
+  // 6. Dia a dia (28/12)
+  try {
+    const chat = await donoComAvisos(env);
+    const u = chat ? await db(env).first('SELECT id, email, nome FROM usuarios WHERE id = ? AND ativo = 1', chat.usuario_id) : null;
+    if (u) {
+      const msgs = [...await avisosDeDatas(env, u), ...(await insistentesNaVez(env)).filter((m) => m.usuario_id === u.id)];
+      for (const m of msgs) await mandarComBotoes(env, chat.chat_id, m.texto, m.teclado);
+      if (msgs.length) fez.push(`${msgs.length} aviso${msgs.length > 1 ? 's' : ''} do dia a dia`);
+    }
+  } catch (e) { await erro('Dia a dia', e); }
 
   const resumo = fez.length ? fez.join(', ') : 'nada na vez';
   await db(env).run(

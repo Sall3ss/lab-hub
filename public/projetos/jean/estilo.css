@@ -610,3 +610,41 @@ body.embutido .contexto-chip { display: inline-block; flex-shrink: 0; max-width:
   .barrinhas i, .gravando-ponto, #ditado.ouvindo, .esfera-luz, .escuta-pilula svg, .missao-trabalhando, .lembrete, .lembrete-timer, .pensando .md::after { animation: none !important; }
   .lateral, .agora, .recolher svg, .quadro-miolo { transition: none !important; }
 }
+
+/* 28/12: Dia a dia (datas, hábitos, cardápio), rotina que insiste, cenas e presença */
+.vezes { display: inline-flex; gap: .15rem; margin-left: .25rem; font-family: var(--fonte-mono); }
+.vez { min-width: 1em; text-align: center; color: var(--fraco); }
+.vez-ok { color: var(--ok); }
+.vez-nao { color: var(--perigo); }
+.data-linha.perto .etiqueta { border-color: var(--ouro); color: var(--ouro); }
+.data-linha.atrasada .etiqueta { border-color: var(--perigo); color: var(--perigo); }
+.lembrete-novo select, .cena-passo select, .presenca-cenas select, .casa-botoes select {
+  font: inherit; font-size: .9rem; padding: .45rem .5rem; border-radius: .6rem; border: 1px solid var(--borda-forte); background: var(--sup2); color: var(--texto); min-height: 2.5rem;
+}
+.lembrete-novo input[type=date] { min-height: 2.5rem; }
+.habito { padding: .5rem 0; border-top: 1px solid var(--borda); }
+.habito:first-of-type { border-top: 0; }
+.habito-topo { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.habito-topo strong { font-size: .95rem; }
+.habito-topo .ag-detalhe { flex: 1 1 10rem; }
+.habito-dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .3rem; margin-top: .4rem; }
+.dia-marca { display: flex; flex-direction: column; align-items: center; gap: .1rem; min-height: 2.9rem; padding: .3rem 0; font: inherit; font-size: .72rem; border-radius: .6rem; border: 1px solid var(--borda-forte); background: var(--sup2); color: var(--suave); cursor: pointer; }
+.dia-marca b { font-size: .95rem; color: var(--texto); }
+.dia-marca.feito { border-color: var(--ok); background: rgba(76, 195, 138, .18); /* sem color-mix: o Chrome 95 do tablet não tem */ color: var(--texto); }
+.dia-marca.feito b { color: var(--ok); }
+.dia-marca:focus-visible { outline: 2px solid var(--ouro); outline-offset: 2px; }
+.cardapio { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .4rem; margin: .3rem 0; }
+.cardapio-dia { display: flex; flex-direction: column; gap: .15rem; padding: .45rem .55rem; border-radius: .6rem; background: var(--sup2); font-size: .88rem; overflow-wrap: anywhere; }
+.cardapio-dia strong { text-transform: capitalize; }
+.casa-controle { flex-wrap: wrap; }
+.casa-botoes { display: flex; flex-wrap: wrap; gap: .3rem; }
+.casa-botoes select { min-height: 0; padding: .25rem .4rem; font-size: .8rem; border-radius: 999px; }
+.cena-form { display: flex; flex-direction: column; gap: .4rem; margin-top: .5rem; padding: .6rem; border: 1px solid var(--borda-forte); border-radius: var(--raio); }
+.cena-form p { margin: 0; }
+.cena-form input, .cena-passo input { font: inherit; font-size: .9rem; padding: .45rem .6rem; border-radius: .6rem; border: 1px solid var(--borda-forte); background: var(--sup2); color: var(--texto); min-height: 2.5rem; min-width: 0; }
+.cena-passo { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.cena-passo .p-aparelho { flex: 2 1 10rem; }
+.cena-passo .p-acao { flex: 1 1 8rem; }
+.cena-passo .p-valor { flex: 1 1 5rem; }
+.presenca-cenas { display: grid; grid-template-columns: auto 1fr; gap: .4rem .6rem; align-items: center; margin: .4rem 0; font-size: .9rem; }
+@media (max-width: 420px) { .presenca-cenas { grid-template-columns: 1fr; } }

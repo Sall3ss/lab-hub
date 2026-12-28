@@ -67,6 +67,102 @@ export async function clima(env) {
   return c;
 }
 
+// 28/12 (ideia 4 do dono): previsão SÓ quando ele pergunta ("vai chover amanhã?", "previsão
+// da semana"). Nada de aviso sozinho. Mesmo Open-Meteo, 7 dias + chuva hora a hora de hoje e
+// amanhã, guardado 30 min. A resposta comum sai sem o Gemini (entenderPerguntaDoTempo).
+const DIAS_NOME = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+export async function previsao(env) {
+  const guardado = await lerCache(env, 'previsao', CLIMA_MS);
+  if (guardado) return guardado;
+  const q = new URLSearchParams({
+    latitude: CIDADE.lat, longitude: CIDADE.lon, timezone: FUSO, forecast_days: '7',
+    current: 'temperature_2m,apparent_temperature,weather_code',
+    hourly: 'precipitation_probability,temperature_2m',
+    daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,weather_code,uv_index_max',
+  });
+  const r = await fetch((env.JEAN_CLIMA_API || 'https://api.open-meteo.com/v1/forecast') + '?' + q, { signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error('o serviço do clima respondeu ' + r.status);
+  const d = await r.json();
+  const dias = d.daily.time.map((data, i) => {
+    const horas = (d.hourly.time || []).map((t, k) => ({ t, p: d.hourly.precipitation_probability?.[k] ?? 0, temp: d.hourly.temperature_2m?.[k] }))
+      .filter((h) => h.t.startsWith(data));
+    // Janelas de chuva: horas seguidas com 50% ou mais
+    const janelas = [];
+    for (const h of horas) {
+      const hh = Number(h.t.slice(11, 13));
+      if (h.p >= 50) {
+        const ult = janelas[janelas.length - 1];
+        if (ult && ult.ate === hh) { ult.ate = hh + 1; ult.max = Math.max(ult.max, h.p); } else janelas.push({ de: hh, ate: hh + 1, max: h.p });
+      }
+    }
+    const dt = new Date(data + 'T12:00:00Z');
+    return {
+      data, dia_semana: DIAS_NOME[dt.getUTCDay()],
+      max: Math.round(d.daily.temperature_2m_max[i]), min: Math.round(d.daily.temperature_2m_min[i]),
+      chuva_chance: d.daily.precipitation_probability_max?.[i] ?? null, chuva_mm: Math.round((d.daily.precipitation_sum?.[i] || 0) * 10) / 10,
+      uv: d.daily.uv_index_max?.[i] != null ? Math.round(d.daily.uv_index_max[i]) : null,
+      tempo: tempo(d.daily.weather_code[i])[0], icone: tempo(d.daily.weather_code[i])[1],
+      chuva_horas: i < 2 ? janelas.map((j) => `${String(j.de).padStart(2, '0')}h-${String(j.ate).padStart(2, '0')}h (${j.max}%)`) : undefined,
+    };
+  });
+  const p = {
+    cidade: CIDADE.nome,
+    agora: d.current ? { temperatura: Math.round(d.current.temperature_2m), sensacao: Math.round(d.current.apparent_temperature), tempo: tempo(d.current.weather_code)[0] } : null,
+    dias,
+  };
+  await gravarCache(env, 'previsao', p);
+  return p;
+}
+
+const semAcentoQ = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+/** "vai chover hoje?", "previsão de amanhã", "como vai estar o tempo no sábado?", "previsão da semana". */
+export function entenderPerguntaDoTempo(original) {
+  let t = semAcentoQ(original).replace(/[?!.]+$/, '').trim();
+  t = t.replace(/^(ei,?\s+|ok,?\s+)?(jean|djin|gin|jin|tim|sexta[- ]?feira|trinity)\b[,.!]?\s*/, '').replace(/,?\s*por favor$/, '').trim();
+  if (t.length > 70) return null;
+  if (/\b(cortex|timer|cronometro|falta|demora)\b/.test(t)) return null;
+  if (/\b(em|no|na|de)\s+(sao paulo|rio|santos|ubatuba|sp|outra cidade)\b/.test(t)) return null; // outra cidade: pesquisa na internet
+  const chuva = /\b(chover|chuva|chove|garoa|guarda-?chuva)\b/.test(t);
+  const tempoQ = /\b(previsao|tempo|clima|calor|frio|temperatura|sol)\b/.test(t);
+  if (!chuva && !tempoQ) return null;
+  if (!/^(vai|vai ter|tem|como|qual|quais|e a|e o|me (diz|fala|da)|previsao|o tempo|clima|chove|esta|ta|amanha|hoje|faz|fara)\b/.test(t) && !/^(vai chover|previsao)/.test(t)) return null;
+  if (/\b(semana|proximos dias|7 dias|sete dias|fim de semana|final de semana)\b/.test(t)) return { quando: /fim de semana|final de semana/.test(t) ? 'fds' : 'semana', chuva };
+  const dias = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
+  const ds = dias.findIndex((d) => new RegExp('\\b' + d + '\\b').test(t));
+  if (/depois de amanha/.test(t)) return { quando: 2, chuva };
+  if (/\bamanha\b/.test(t)) return { quando: 1, chuva };
+  if (ds >= 0) return { quando: 'dia', dia_semana: ds, chuva };
+  return { quando: 0, chuva };
+}
+
+/** Frase falada da previsão (sem o Gemini). */
+export function fraseDoTempo(p, pedido) {
+  const d = p.dias;
+  const umDia = (x, nome) => {
+    let f = `${nome}: ${x.tempo}, de ${x.min} a ${x.max} graus`;
+    if (x.chuva_chance != null) f += x.chuva_chance >= 50 ? `, ${x.chuva_chance}% de chance de chuva` : x.chuva_chance >= 20 ? `, pouca chance de chuva (${x.chuva_chance}%)` : ', sem chuva prevista';
+    if (x.chuva_horas && x.chuva_horas.length) f += ', mais provável ' + x.chuva_horas.slice(0, 2).join(' e ');
+    return f + '.';
+  };
+  if (pedido.quando === 'semana' || pedido.quando === 'fds') {
+    const lista = pedido.quando === 'fds' ? d.filter((x) => x.dia_semana === 'sábado' || x.dia_semana === 'domingo').slice(0, 2) : d;
+    return `Em ${p.cidade}: ` + lista.map((x, i) => `${pedido.quando === 'semana' && i === 0 ? 'hoje' : x.dia_semana} ${x.icone} ${x.min}-${x.max}°${x.chuva_chance >= 50 ? ', chuva ' + x.chuva_chance + '%' : ''}`).join('; ') + '.';
+  }
+  let i = typeof pedido.quando === 'number' ? pedido.quando : d.findIndex((x, k) => k > 0 && DIAS_NOME.indexOf(x.dia_semana) === pedido.dia_semana);
+  if (i < 0) i = 0;
+  const x = d[i];
+  const nome = i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : i === 2 && pedido.quando === 2 ? 'Depois de amanhã' : x.dia_semana.charAt(0).toUpperCase() + x.dia_semana.slice(1);
+  if (pedido.chuva) {
+    const sim = x.chuva_chance >= 50, talvez = x.chuva_chance >= 20;
+    const abre = sim ? `Sim, ${nome.toLowerCase()} deve chover em ${p.cidade} (${x.chuva_chance}%)` : talvez ? `Pode ser que chova ${nome.toLowerCase()}, mas é pouco provável (${x.chuva_chance}%)` : `Não, ${nome.toLowerCase()} não tem chuva prevista em ${p.cidade}`;
+    return abre + (sim && x.chuva_horas && x.chuva_horas.length ? ', mais provável ' + x.chuva_horas.slice(0, 2).join(' e ') : '') + `. Temperatura de ${x.min} a ${x.max} graus.`;
+  }
+  let f = umDia(x, nome + ' em ' + p.cidade);
+  if (i === 0 && p.agora) f = `Agora faz ${p.agora.temperatura} graus (sensação de ${p.agora.sensacao}). ` + f;
+  if (x.uv != null && x.uv >= 8) f += ` Índice UV ${x.uv}, bem alto.`;
+  return f;
+}
+
 const hojeEmBrasilia = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 const hora = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: FUSO });
 

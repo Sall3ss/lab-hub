@@ -2,7 +2,7 @@
 // dados guardados fora da nuvem). Lab Hub, Claude (Opus 5.5), 28/12/2026.
 //
 // GET /api/p/jean/copia -> um arquivo .json com memórias, notas, tarefas, caderno, listas,
-// lembretes ativos, rotinas e o Financeiro inteiro. Só leitura; nada muda no banco.
+// lembretes ativos, rotinas, datas, hábitos, cenas, cardápio e o Financeiro inteiro. Só leitura; nada muda no banco.
 // Fica de fora: senhas, tokens (Google, Telegram, Casa), chaves Pix (só banco e tipo) e as
 // conversas (muitas linhas; leitura cara no plano grátis do D1).
 
@@ -29,6 +29,13 @@ export async function rotaCopia({ request, env, u, json }) {
     listas: await q('SELECT * FROM jean_listas_itens WHERE usuario_id = ? ORDER BY lista, id', u.id),
     lembretes_ativos: await q("SELECT * FROM jean_lembretes WHERE usuario_id = ? AND estado = 'ativo' ORDER BY quando", u.id),
     rotinas: await q('SELECT * FROM jean_rotinas WHERE usuario_id = ? ORDER BY id', u.id),
+    // 28/12: dia a dia e cenas (o ponto da casa da presença NÃO entra)
+    datas: await q('SELECT * FROM jean_datas WHERE usuario_id = ? ORDER BY data', u.id),
+    habitos: await q('SELECT * FROM jean_habitos WHERE usuario_id = ? ORDER BY id', u.id),
+    habitos_dias: await q('SELECT d.* FROM jean_habitos_dias d JOIN jean_habitos h ON h.id = d.habito_id WHERE h.usuario_id = ? ORDER BY d.habito_id, d.dia', u.id),
+    rotinas_feitas: await q('SELECT * FROM jean_rotina_vezes WHERE usuario_id = ? ORDER BY dia', u.id),
+    cenas: await q('SELECT id, nome, passos, criada_em FROM jean_cenas WHERE usuario_id = ? ORDER BY nome', u.id),
+    cardapio: await cfg('cardapio:' + u.id),
     financeiro: {
       itens: await q('SELECT * FROM jean_fin_itens WHERE usuario_id = ? ORDER BY ordem, id', u.id),
       valores: await q('SELECT v.* FROM jean_fin_valores v JOIN jean_fin_itens i ON i.id = v.item_id WHERE i.usuario_id = ? ORDER BY v.item_id, v.mes', u.id),
