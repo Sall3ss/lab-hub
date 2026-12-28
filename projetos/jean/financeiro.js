@@ -67,6 +67,29 @@ export async function mesPadrao(env, u) {
 }
 const diasAte = (data) => Math.round((Date.parse(data + 'T12:00:00Z') - Date.parse(hojeBR() + 'T12:00:00Z')) / 864e5);
 const ultimoDia = (mes) => new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).getUTCDate();
+const somaDias = (data, n) => new Date(Date.parse(data + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+// Semana do desafio: segunda a domingo (Brasília).
+export const segundaDe = (data) => somaDias(data, -((new Date(data + 'T12:00:00Z').getUTCDay() + 6) % 7));
+const chaveNome = (s) => semAcento(s).replace(/[^a-z0-9]+/g, ' ').trim();
+
+async function lerJson(env, chave, padrao) {
+  const l = await db(env).first('SELECT valor FROM jean_config WHERE chave = ?', chave);
+  if (!l) return padrao;
+  try { return JSON.parse(l.valor); } catch { return padrao; }
+}
+async function gravarConfig(env, chave, valor) {
+  await db(env).run('INSERT INTO jean_config (chave, valor, atualizada_em) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizada_em = excluded.atualizada_em',
+    chave, typeof valor === 'string' ? valor : JSON.stringify(valor), new Date().toISOString());
+}
+
+// Avisos no Telegram (28/12): vencimento (véspera e dia), lembrete dos saldos num dia do mês
+// e o empurrão do desafio na sexta. Tudo ligado de começo; o dono muda na página.
+const AVISOS_PADRAO = { vencimento: true, saldos_dia: 1, desafio: true };
+export async function avisosDoDono(env, u) { return { ...AVISOS_PADRAO, ...(await lerJson(env, 'fin_avisos:' + u.id, {})) }; }
+
+// Assinatura cobrada num mês: entre desde e ate; anual só no mês de aniversário.
+const cobraEm = (a, m) => m >= a.desde && (!a.ate || m <= a.ate) && (a.periodo !== 'anual' || difMeses(a.desde, m) % 12 === 0);
+const porMes = (a) => (a.periodo === 'anual' ? Math.round(a.valor / 12) : a.valor);
 
 // ------------------------------------------------------------------ o mês inteiro
 /**
@@ -94,6 +117,7 @@ export async function estadoDoMes(env, u, mes, { paraJean = false } = {}) {
   const gastos = await db(env).all('SELECT id, data, mes, descricao, categoria, valor, cartao_id, pago_por, origem FROM jean_fin_gastos WHERE usuario_id = ? AND mes BETWEEN ? AND ? ORDER BY data DESC, id DESC', u.id, desde, mes);
   const parcelados = await db(env).all('SELECT id, descricao, valor_parcela, parcelas, primeiro_mes, cartao_id, pago_por FROM jean_fin_parcelados WHERE usuario_id = ? AND ativo = 1 ORDER BY id', u.id);
   const parcelaEm = (p, m) => { const n = difMeses(p.primeiro_mes, m) + 1; return n >= 1 && n <= p.parcelas ? n : 0; };
+  const assinaturas = await db(env).all('SELECT id, nome, valor, periodo, dia, cartao_id, pago_por, desde, ate FROM jean_fin_assinaturas WHERE usuario_id = ? ORDER BY nome COLLATE NOCASE', u.id);
 
   const de = (tipo) => itens.filter((i) => i.tipo === tipo);
   const entradas = de('entrada').sort((a, b) => (a.dia || 99) - (b.dia || 99));
@@ -112,18 +136,20 @@ export async function estadoDoMes(env, u, mes, { paraJean = false } = {}) {
       const pix = gm.filter((g) => (entrada ? g.pago_por === entrada.id : !idsEntrada.has(g.pago_por)));
       const parcelas = parcelados.filter((p) => !p.cartao_id && (entrada ? p.pago_por === entrada.id : !idsEntrada.has(p.pago_por)) && parcelaEm(p, m))
         .map((p) => ({ id: p.id, descricao: p.descricao, valor: p.valor_parcela, parcela: parcelaEm(p, m), de: p.parcelas }));
-      const total = linhas.reduce((s, l) => s + (l.valor || 0), 0) + pix.reduce((s, g) => s + g.valor, 0) + parcelas.reduce((s, p) => s + p.valor, 0);
+      const assin = assinaturas.filter((a) => !a.cartao_id && (entrada ? a.pago_por === entrada.id : !idsEntrada.has(a.pago_por)) && cobraEm(a, m))
+        .map((a) => ({ id: a.id, nome: a.nome, valor: a.valor }));
+      const total = linhas.reduce((s, l) => s + (l.valor || 0), 0) + pix.reduce((s, g) => s + g.valor, 0) + parcelas.reduce((s, p) => s + p.valor, 0) + assin.reduce((s, a) => s + a.valor, 0);
       const ve = entrada ? valorEm(entrada, m) : null;
       return {
         entrada: entrada ? { id: entrada.id, nome: entrada.nome, dia: entrada.dia, valor: ve ? ve.valor : null, herdado: !!(ve && ve.herdado) } : null,
-        linhas, gastos_pix: pix.reduce((s, g) => s + g.valor, 0), qtd_gastos_pix: pix.length, parcelas, total,
+        linhas, gastos_pix: pix.reduce((s, g) => s + g.valor, 0), qtd_gastos_pix: pix.length, parcelas, assinaturas: assin, total,
         a_pagar: linhas.filter((l) => !l.pago).reduce((s, l) => s + (l.valor || 0), 0),
         sobra: ve ? ve.valor - total : null,
       };
     };
     const ciclos = entradas.map((e) => montar(e, (i) => i.pago_por === e.id));
     const sem = montar(null, (i) => !idsEntrada.has(i.pago_por));
-    return { ciclos, sem_entrada: sem.linhas.length || sem.qtd_gastos_pix || sem.parcelas.length ? sem : null };
+    return { ciclos, sem_entrada: sem.linhas.length || sem.qtd_gastos_pix || sem.parcelas.length || sem.assinaturas.length ? sem : null };
   }
   const { ciclos, sem_entrada } = ciclosEm(mes);
 
@@ -131,10 +157,44 @@ export async function estadoDoMes(env, u, mes, { paraJean = false } = {}) {
   const faturas = de('cartao').map((c) => {
     const gs = gastosDoMes.filter((g) => g.cartao_id === c.id);
     const ps = parcelados.filter((p) => p.cartao_id === c.id && parcelaEm(p, mes));
-    const previa = gs.reduce((s, g) => s + g.valor, 0) + ps.reduce((s, p) => s + p.valor_parcela, 0);
+    const as = assinaturas.filter((a) => a.cartao_id === c.id && cobraEm(a, mes));
+    const noCartaoAssin = as.reduce((s, a) => s + a.valor, 0);
+    const previa = gs.reduce((s, g) => s + g.valor, 0) + ps.reduce((s, p) => s + p.valor_parcela, 0) + noCartaoAssin;
     const v = valorEm(c, mes);
-    return { id: c.id, nome: c.nome, dia: c.dia, previa, qtd_gastos: gs.length, qtd_parcelas: ps.length, fatura: v ? v.valor : null, pago: !!(v && v.pago), diferenca: v ? v.valor - previa : null };
+    return { id: c.id, nome: c.nome, dia: c.dia, previa, qtd_gastos: gs.length, qtd_parcelas: ps.length, qtd_assinaturas: as.length, assinaturas: noCartaoAssin, fatura: v ? v.valor : null, pago: !!(v && v.pago), diferenca: v ? v.valor - previa : null };
   });
+
+  // Assinaturas (28/12): as que valem no mês (e as que começam depois), quanto custam por
+  // mês e por ano, e o que PARECE assinatura nos gastos (mesmo nome em 2+ meses com valor
+  // parecido, ou gasto na categoria Assinaturas) e ainda não foi cadastrado.
+  const nomeCartao = new Map(de('cartao').map((c) => [c.id, c.nome.replace(/^fatura\s+/i, '')]));
+  const visiveis = assinaturas.filter((a) => !a.ate || a.ate >= mes);
+  const ativasNoMes = visiveis.filter((a) => a.desde <= mes);
+  const ignoradas = new Set(await lerJson(env, 'fin_assin_ignorar:' + u.id, []));
+  const cadastradas = assinaturas.filter((a) => !a.ate || a.ate >= somaMes(mes, -3)).map((a) => chaveNome(a.nome)).filter(Boolean);
+  const grupos = new Map();
+  for (const g of gastos) {
+    const k = chaveNome(g.descricao);
+    if (!k || ignoradas.has(k) || cadastradas.some((c) => k.includes(c) || c.includes(k))) continue;
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(g);
+  }
+  const sugestoes = [];
+  for (const [k, gs] of grupos) {
+    const meses = new Set(gs.map((g) => g.mes)), vs = gs.map((g) => g.valor);
+    const parecido = Math.max(...vs) - Math.min(...vs) <= Math.max(...vs) * 0.1;
+    if (!((meses.size >= 2 && parecido && gs.length <= meses.size + 1) || gs.some((g) => g.categoria === 'Assinaturas'))) continue;
+    const u0 = gs[0]; // o mais recente (ORDER BY data DESC)
+    sugestoes.push({ chave: k, nome: u0.descricao, valor: u0.valor, cartao_id: u0.cartao_id, pago_por: u0.pago_por, meses: meses.size });
+  }
+  const mensal = ativasNoMes.reduce((s, a) => s + porMes(a), 0);
+  const assinaturasDoMes = {
+    itens: visiveis.map((a) => ({ ...a, por_mes: porMes(a), cobra_no_mes: cobraEm(a, mes), comeca_depois: a.desde > mes, onde: a.cartao_id ? 'cartão ' + (nomeCartao.get(a.cartao_id) || '') : 'Pix/débito' })),
+    no_mes: assinaturas.filter((a) => cobraEm(a, mes)).reduce((s, a) => s + a.valor, 0),
+    por_mes: mensal, por_ano: mensal * 12,
+    por_cartao: de('cartao').map((c) => ({ id: c.id, nome: nomeCartao.get(c.id), valor: assinaturas.filter((a) => a.cartao_id === c.id && cobraEm(a, mes)).reduce((s, a) => s + a.valor, 0) })).filter((x) => x.valor),
+    sugestoes: sugestoes.slice(0, 6),
+  };
 
   const totalDe = (tipo, m) => de(tipo).reduce((s, i) => { const v = valorEm(i, m); return s + (v ? v.valor : 0); }, 0);
   const listaDe = (tipo) => de(tipo).map((i) => { const v = valorEm(i, mes); return { id: i.id, nome: i.nome, detalhe: i.detalhe, valor: v ? v.valor : null, herdado: !!(v && v.herdado), lancado_em: v ? v.mes : null }; });
@@ -179,7 +239,30 @@ export async function estadoDoMes(env, u, mes, { paraJean = false } = {}) {
   const meses12 = []; for (let k = 11; k >= 0; k--) meses12.push(somaMes(mes, -k));
   const historico = { meses: meses12, itens: itens.map((i) => ({ id: i.id, tipo: i.tipo, nome: i.nome, valores: meses12.map((m) => { const v = valorEm(i, m); return v ? v.valor : null; }) })) };
 
-  if (paraJean) return resumoParaJean({ padrao, fechado: !!(aberto && mes < aberto), mes, ciclos, sem_entrada, faturas, guardado, saldos, fgts, parceladosDoMes, combinados, meta, alertas, historico, gastosDoMes, itens });
+  // Resumo do mês (28/12): aparece ao fechar o mês e em qualquer mês fechado.
+  const somaCiclos = (cs) => {
+    let entrou = 0, saiu = 0, tem = false;
+    for (const c of cs.ciclos) { if (c.entrada.valor !== null) { entrou += c.entrada.valor; tem = true; } saiu += c.total; }
+    if (cs.sem_entrada) saiu += cs.sem_entrada.total;
+    return { entrou: tem ? entrou : null, saiu };
+  };
+  const esteMes = somaCiclos({ ciclos, sem_entrada }), mesAntes = somaCiclos(ciclosEm(somaMes(mes, -1)));
+  const porCat = new Map();
+  for (const g of gastosDoMes) porCat.set(g.categoria, (porCat.get(g.categoria) || 0) + g.valor);
+  if (assinaturasDoMes.no_mes) porCat.set('Assinaturas', (porCat.get('Assinaturas') || 0) + assinaturasDoMes.no_mes);
+  const resumoMes = {
+    entrou: esteMes.entrou, saiu: esteMes.saiu, sobra: esteMes.entrou === null ? null : esteMes.entrou - esteMes.saiu, guardou: guardado.variacao,
+    categorias: [...porCat].map(([categoria, valor]) => ({ categoria, valor })).sort((a, b) => b.valor - a.valor),
+    // guardou do mês anterior só com base antes dele (no 1o mês lançado, a "variação" é o total inteiro)
+    anterior: { mes: somaMes(mes, -1), entrou: mesAntes.entrou, saiu: mesAntes.saiu, guardou: totalDe('guardado', somaMes(mes, -2)) > 0 ? guardado.anterior - totalDe('guardado', somaMes(mes, -2)) : null },
+  };
+
+  const desafioCfg = await lerJson(env, 'fin_desafio:' + u.id, null);
+  const desafio = desafioCfg && desafioCfg.valor ? await estadoDesafio(env, u, desafioCfg.valor, desafioCfg.desde) : null;
+  const guardadas = await db(env).all(
+    'SELECT d.id, d.data, d.valor, d.origem, i.nome FROM jean_fin_depositos d LEFT JOIN jean_fin_itens i ON i.id = d.item_id WHERE d.usuario_id = ? ORDER BY d.data DESC, d.id DESC LIMIT 8', u.id);
+
+  if (paraJean) return resumoParaJean({ padrao, fechado: !!(aberto && mes < aberto), mes, ciclos, sem_entrada, faturas, guardado, saldos, fgts, parceladosDoMes, combinados, meta, alertas, historico, gastosDoMes, itens, assinaturas: assinaturasDoMes, resumoMes, desafio });
 
   const pix = await db(env).all('SELECT id, banco, tipo_chave, chave FROM jean_fin_pix WHERE usuario_id = ? ORDER BY ordem, id', u.id);
   return {
@@ -187,7 +270,29 @@ export async function estadoDoMes(env, u, mes, { paraJean = false } = {}) {
     mes_padrao: padrao, fechado: !!(aberto && mes < aberto),
     itens, ciclos, sem_entrada, faturas, guardado, saldos, fgts, parcelados: parceladosDoMes, combinados,
     gastos: gastosDoMes, meta, alertas, pix, historico, categorias: CATEGORIAS,
+    assinaturas: assinaturasDoMes, resumo_mes: resumoMes, desafio, guardadas, avisos: await avisosDoDono(env, u),
   };
+}
+
+// Desafio de guardar (28/12): meta por semana (segunda a domingo), contando os "guardei".
+// Sequência = semanas seguidas batidas; a semana atual só entra quando já bateu. Semanas de
+// antes do desafio começar não aparecem (não são "não batidas").
+async function estadoDesafio(env, u, valor, desde) {
+  const seg = segundaDe(hojeBR()), inicio = somaDias(seg, -7 * 11), primeira = desde ? segundaDe(desde) : inicio;
+  const ds = await db(env).all('SELECT data, valor FROM jean_fin_depositos WHERE usuario_id = ? AND data >= ?', u.id, inicio);
+  const semanas = [];
+  for (let k = 11; k >= 0; k--) {
+    const s = somaDias(seg, -7 * k), fim = somaDias(s, 6);
+    const g = ds.filter((d) => d.data >= s && d.data <= fim).reduce((a, d) => a + d.valor, 0);
+    if (s >= primeira) semanas.push({ inicio: s, guardado: g, ok: g >= valor });
+  }
+  let sequencia = 0;
+  for (let k = semanas.length - 1; k >= 0; k--) {
+    if (semanas[k].ok) sequencia++;
+    else if (k !== semanas.length - 1) break;
+  }
+  const atual = semanas[semanas.length - 1];
+  return { valor, semana: { inicio: seg, fim: somaDias(seg, 6), guardado: atual.guardado, falta: Math.max(0, valor - atual.guardado) }, sequencia, semanas: semanas.slice(-8) };
 }
 
 // O que a Jean (Gemini) vê: valores em reais, sem ids de banco e SEM chaves Pix.
@@ -215,6 +320,19 @@ function resumoParaJean(e) {
     meta: e.meta.valor ? `guardar ${reais(e.meta.valor)} por mês; neste mês o guardado mudou ${reais(e.meta.guardado_no_mes)}` : (e.meta.sugestao ? `sem meta; sugestão: ${reais(e.meta.sugestao)} por mês` : 'sem meta ainda'),
     alertas: e.alertas.map((a) => a.texto),
     historico_12_meses: e.historico.itens.filter((i) => i.tipo === 'conta' || i.tipo === 'cartao').map((i) => `${i.nome}: ${i.valores.map((v, k) => v === null ? null : nomeMes(e.historico.meses[k]) + ' ' + reais(v)).filter(Boolean).slice(-6).join(', ') || 'sem histórico'}`),
+    assinaturas: {
+      total_por_mes: reais(e.assinaturas.por_mes), total_por_ano: reais(e.assinaturas.por_ano), cobradas_neste_mes: reais(e.assinaturas.no_mes),
+      lista: e.assinaturas.itens.map((a) => `${a.nome}: ${reais(a.valor)}${a.periodo === 'anual' ? ' por ano (' + reais(a.por_mes) + '/mês)' : '/mês'} · ${a.onde}${a.dia ? ' · dia ' + a.dia : ''}${a.comeca_depois ? ' · começa ' + nomeMes(a.desde) : ''}${a.ate ? ' · cancelada, última em ' + nomeMes(a.ate) : ''}`),
+      no_cartao: e.assinaturas.por_cartao.map((c) => `${c.nome}: ${reais(c.valor)} da fatura são assinaturas`),
+      parecem_assinatura_sem_cadastro: e.assinaturas.sugestoes.map((s) => `${s.nome} ${reais(s.valor)} (${s.meses} ${s.meses === 1 ? 'mês' : 'meses'})`),
+    },
+    resumo_do_mes: {
+      entrou: e.resumoMes.entrou === null ? 'sem entrada lançada' : reais(e.resumoMes.entrou), saiu: reais(e.resumoMes.saiu),
+      sobra: e.resumoMes.sobra === null ? '-' : reais(e.resumoMes.sobra), guardou: reais(e.resumoMes.guardou),
+      categorias_dos_gastos: e.resumoMes.categorias.map((c) => `${c.categoria} ${reais(c.valor)}`),
+      mes_anterior: `${nomeMes(e.resumoMes.anterior.mes)}: entrou ${e.resumoMes.anterior.entrou === null ? '-' : reais(e.resumoMes.anterior.entrou)}, saiu ${reais(e.resumoMes.anterior.saiu)}, guardou ${e.resumoMes.anterior.guardou === null ? '-' : reais(e.resumoMes.anterior.guardou)}`,
+    },
+    desafio_de_guardar: e.desafio ? `${reais(e.desafio.valor)} por semana; nesta semana guardou ${reais(e.desafio.semana.guardado)}${e.desafio.semana.falta ? ', faltam ' + reais(e.desafio.semana.falta) : ' (batido)'}; sequência de ${e.desafio.sequencia} semana(s)` : 'sem desafio (o dono liga na página Financeiro)',
   };
 }
 
@@ -326,6 +444,132 @@ export async function gravarValor(env, u, itemId, mes, valor, pago) {
     i.id, mes, v, p, p ? agora : null, agora);
   return { ok: true, item: i, antes: atual };
 }
+
+/** "Guardei 100 no Inter" (28/12): soma no guardado do mês aberto e conta para o desafio. */
+export async function gravarDeposito(env, u, itemId, valor, origem) {
+  const i = await itemDoDono(env, u, itemId, ['guardado']);
+  if (!i) return { erro: 'Investimento não encontrado.' };
+  if (!centavosOk(valor) || !valor) return { erro: 'Valor inválido.' };
+  const mes = await mesPadrao(env, u);
+  const atual = await db(env).first('SELECT valor FROM jean_fin_valores WHERE item_id = ? AND mes <= ? ORDER BY mes DESC LIMIT 1', i.id, mes);
+  const total = (atual ? atual.valor : 0) + valor;
+  const r = await gravarValor(env, u, i.id, mes, total);
+  if (r.erro) return r;
+  const ins = await db(env).run('INSERT INTO jean_fin_depositos (usuario_id, data, item_id, mes, valor, origem, criada_em) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    u.id, hojeBR(), i.id, mes, valor, origem, new Date().toISOString());
+  return { id: ins.meta.last_row_id, item: i, mes, total };
+}
+
+// Assinatura: confere os campos (página e cartão da Jean). antes = a que está sendo mudada.
+async function conferirAssinatura(env, u, c, antes) {
+  const nome = c.nome !== undefined ? texto(c.nome, 60) : antes.nome;
+  if (!nome) return { erro: 'Diga o nome da assinatura.' };
+  const valor = c.valor !== undefined ? Number(c.valor) : antes.valor;
+  if (!centavosOk(valor) || !valor) return { erro: 'Valor inválido.' };
+  const periodo = c.periodo !== undefined ? c.periodo : antes ? antes.periodo : 'mensal';
+  if (!['mensal', 'anual'].includes(periodo)) return { erro: 'Período inválido.' };
+  const dia = c.dia !== undefined ? (c.dia === null || c.dia === '' ? null : Number(c.dia)) : antes ? antes.dia : null;
+  if (dia !== null && !(Number.isInteger(dia) && dia >= 1 && dia <= 31)) return { erro: 'Dia deve ser de 1 a 31.' };
+  let cartaoId = antes ? antes.cartao_id : null, pagoPor = antes ? antes.pago_por : null;
+  if (c.cartao_id) {
+    const k = await itemDoDono(env, u, c.cartao_id, ['cartao']);
+    if (!k) return { erro: 'Cartão não encontrado.' };
+    cartaoId = k.id; pagoPor = null;
+  } else if (c.pago_por || c.forma === 'pix') {
+    const es = await entradas(env, u);
+    const e = c.pago_por ? es.find((x) => x.id === Number(c.pago_por)) : null;
+    if (c.pago_por && !e) return { erro: 'Entrada não encontrada.' };
+    cartaoId = null; pagoPor = e ? e.id : entradaDoDia(es, dia || 1);
+  }
+  if (!antes && !cartaoId && !pagoPor && c.forma !== 'pix') return { erro: 'Diga onde cai: em qual cartão ou no Pix/débito.' };
+  const desde = mesValido(c.desde) ? c.desde : antes ? antes.desde : await mesPadrao(env, u);
+  let ate = c.ate !== undefined ? (c.ate === null ? null : c.ate) : antes ? antes.ate : null;
+  if (ate !== null && (!mesValido(ate) || ate < desde)) return { erro: 'O mês da última cobrança não pode ser antes da primeira.' };
+  return { dados: { nome, valor, periodo, dia, cartao_id: cartaoId, pago_por: pagoPor, desde, ate } };
+}
+async function inserirAssinatura(env, u, d) {
+  const r = await db(env).run('INSERT INTO jean_fin_assinaturas (usuario_id, nome, valor, periodo, dia, cartao_id, pago_por, desde, ate, criada_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    u.id, d.nome, d.valor, d.periodo, d.dia, d.cartao_id, d.pago_por, d.desde, d.ate, new Date().toISOString());
+  return r.meta.last_row_id;
+}
+async function assinaturasAtivas(env, u) {
+  const m = await mesPadrao(env, u);
+  return db(env).all('SELECT id, nome, valor, periodo, cartao_id FROM jean_fin_assinaturas WHERE usuario_id = ? AND (ate IS NULL OR ate >= ?)', u.id, m);
+}
+
+/** Botão "Paguei" do aviso de vencimento no Telegram (28/12). */
+export async function pagarPeloTelegram(env, u, itemId, mes) {
+  const r = await gravarValor(env, u, itemId, mes, undefined, true);
+  if (r.erro) return r;
+  await auditar(env, { quem: u.email, acao: 'fin-valor', entidade: 'jean_fin_valores', entidade_id: r.item.id, depois: { mes, pago: true, pelo: 'telegram' }, ip: null });
+  return { ok: true, nome: r.item.nome };
+}
+
+// ------------------------------------------------------------------ avisos do dia (Telegram)
+// Chamado pelo despertador a cada minuto; trabalha UMA vez por dia (marca em
+// fin_avisos_feito:<id>): de manhã (9h) vencimentos e, no dia escolhido, o lembrete dos
+// saldos; sexta às 18h, o desafio. Devolve as mensagens; quem manda é o despertador.
+export async function avisosDoDia(env, u) {
+  const agoraBR = new Date(Date.now() - FUSO_MS), hora = agoraBR.getUTCHours(), hoje = hojeBR();
+  if (hora < 9 || hora >= 22) return [];
+  const feito = await lerJson(env, 'fin_avisos_feito:' + u.id, {});
+  const sexta = agoraBR.getUTCDay() === 5 && hora >= 18;
+  if (feito.manha === hoje && (!sexta || feito.sexta === hoje)) return [];
+  const itens = await itensAtivos(env, u);
+  if (!itens.length) return [];
+  const cfg = await avisosDoDono(env, u), msgs = [];
+  const mes = await mesPadrao(env, u);
+  const valorAte = (id) => db(env).first('SELECT valor, mes FROM jean_fin_valores WHERE item_id = ? AND mes <= ? ORDER BY mes DESC LIMIT 1', id, mes);
+
+  if (feito.manha !== hoje) {
+    feito.manha = hoje;
+    if (cfg.vencimento) {
+      const grupos = { 0: [], 1: [] }, botoes = [];
+      for (const i of itens.filter((x) => (x.tipo === 'conta' || x.tipo === 'cartao') && x.dia)) {
+        const falta = diasAte(`${mes}-${String(Math.min(i.dia, ultimoDia(mes))).padStart(2, '0')}`);
+        if (falta !== 0 && falta !== 1) continue;
+        const v = await db(env).first('SELECT valor, pago FROM jean_fin_valores WHERE item_id = ? AND mes = ?', i.id, mes);
+        if (v && v.pago) continue;
+        grupos[falta].push(`• ${i.nome}: ${v ? reais(v.valor) : 'sem valor lançado'}`);
+        if (v) botoes.push([{ text: '✅ Paguei: ' + i.nome.replace(/^fatura\s+/i, 'fatura ').slice(0, 40), callback_data: `fp:${i.id}:${mes}` }]);
+      }
+      if (grupos[0].length || grupos[1].length) {
+        const partes = ['📅 Contas para pagar'];
+        if (grupos[0].length) partes.push('Hoje:\n' + grupos[0].join('\n'));
+        if (grupos[1].length) partes.push('Amanhã:\n' + grupos[1].join('\n'));
+        partes.push(botoes.length ? 'Toque em "Paguei" quando pagar.' : '');
+        if (grupos[0].concat(grupos[1]).some((l) => l.endsWith('sem valor lançado'))) partes.push('Sem valor: me mande, por exemplo, "a água deu 80".');
+        msgs.push({ texto: partes.filter(Boolean).join('\n\n'), teclado: botoes.length ? { inline_keyboard: botoes } : null });
+      }
+    }
+    if (cfg.saldos_dia && Number(hoje.slice(8, 10)) === Math.min(cfg.saldos_dia, ultimoDia(hoje.slice(0, 7)))) {
+      const linhas = [];
+      for (const i of itens.filter((x) => x.tipo === 'saldo')) { const v = await valorAte(i.id); linhas.push(`• ${i.nome}: ${v ? reais(v.valor) : 'sem valor'}`); }
+      if (linhas.length) {
+        msgs.push({
+          texto: `💰 Dia de atualizar os saldos (${nomeMes(mes)}).\n\nComo estão agora:\n${linhas.join('\n')}\n\nResponda ESTA mensagem com os valores de hoje, por exemplo: Sicredi 1.200, Inter 350. Eu monto o cartão para você confirmar.`,
+          teclado: { force_reply: true, input_field_placeholder: 'Sicredi 1.200, Inter 350' }, saldos: true,
+        });
+      }
+    }
+  }
+  if (sexta && feito.sexta !== hoje) {
+    feito.sexta = hoje;
+    const d = await lerJson(env, 'fin_desafio:' + u.id, null);
+    if (cfg.desafio && d && d.valor) {
+      const e = await estadoDesafio(env, u, d.valor, d.desde);
+      msgs.push({
+        texto: e.semana.falta
+          ? `🐷 Desafio da semana: você guardou ${reais(e.semana.guardado)} de ${reais(e.valor)}. Faltam ${reais(e.semana.falta)} até domingo.${e.sequencia ? ` Sequência: ${e.sequencia} semana${e.sequencia > 1 ? 's' : ''}.` : ''}\n\nQuando guardar, me diga: "guardei 100 no Inter".`
+          : `🎉 Desafio da semana batido: ${reais(e.semana.guardado)} guardados. Sequência: ${e.sequencia} semana${e.sequencia > 1 ? 's' : ''}.`,
+      });
+    }
+  }
+  await gravarConfig(env, 'fin_avisos_feito:' + u.id, feito);
+  return msgs;
+}
+/** Guarda qual mensagem do Telegram pediu os saldos (a resposta a ela vira "saldos: ..."). */
+export async function lembrarMsgSaldos(env, u, msgId) { await gravarConfig(env, 'fin_saldos_msg', { id: msgId, usuario_id: u.id }); }
 
 // ------------------------------------------------------------------ rotas da página
 export async function rotasFinanceiro({ request, env, u, partes, metodo, json }) {
@@ -516,6 +760,84 @@ export async function rotasFinanceiro({ request, env, u, partes, metodo, json })
     return json({ ok: true });
   }
 
+  // Assinaturas (28/12). Cancelar = PATCH com "ate" (última cobrança); o histórico fica.
+  // Apagar = cadastro errado (some de todos os meses).
+  if (recurso === 'assinaturas') {
+    if (idTxt === 'ignorar' && metodo === 'POST') {
+      const k = chaveNome(corpo.chave || '');
+      if (!k) return json({ erro: 'Nada para ignorar.' }, 400);
+      const lista = (await lerJson(env, 'fin_assin_ignorar:' + u.id, [])).filter((x) => x !== k).concat([k]).slice(-100);
+      await gravarConfig(env, 'fin_assin_ignorar:' + u.id, lista);
+      await audit('assinatura-ignorar', 'jean_config', null, { chave: k });
+      return json({ ok: true });
+    }
+    const antes = id ? await db(env).first('SELECT id, nome, valor, periodo, dia, cartao_id, pago_por, desde, ate FROM jean_fin_assinaturas WHERE id = ? AND usuario_id = ?', id, u.id) : null;
+    if ((metodo === 'PATCH' || metodo === 'DELETE') && !antes) return json({ erro: 'Assinatura não encontrada.' }, 404);
+    if (metodo === 'POST' || metodo === 'PATCH') {
+      const r = await conferirAssinatura(env, u, corpo, antes);
+      if (r.erro) return json(r, 400);
+      const d = r.dados;
+      if (antes) {
+        await db(env).run('UPDATE jean_fin_assinaturas SET nome = ?, valor = ?, periodo = ?, dia = ?, cartao_id = ?, pago_por = ?, desde = ?, ate = ? WHERE id = ?',
+          d.nome, d.valor, d.periodo, d.dia, d.cartao_id, d.pago_por, d.desde, d.ate, antes.id);
+        await audit('assinatura-mudar', 'jean_fin_assinaturas', antes.id, { antes, depois: d });
+        return json({ ok: true });
+      }
+      const novo = await inserirAssinatura(env, u, d);
+      await audit('assinatura', 'jean_fin_assinaturas', novo, d);
+      return json({ ok: true, id: novo });
+    }
+    if (metodo === 'DELETE') {
+      await db(env).run('DELETE FROM jean_fin_assinaturas WHERE id = ?', antes.id);
+      await audit('assinatura-apagar', 'jean_fin_assinaturas', antes.id, { antes });
+      return json({ ok: true });
+    }
+  }
+
+  // Guardei (28/12): soma no guardado e conta para o desafio. Desfazer tira a soma.
+  if (recurso === 'guardei') {
+    if (metodo === 'POST') {
+      const r = await gravarDeposito(env, u, corpo.item_id, Number(corpo.valor), 'tela');
+      if (r.erro) return json(r, 400);
+      await audit('guardei', 'jean_fin_depositos', r.id, { item: r.item.nome, valor: Number(corpo.valor), mes: r.mes });
+      return json({ ok: true, total: r.total, mes: r.mes });
+    }
+    if (metodo === 'DELETE') {
+      const d = await db(env).first('SELECT id, item_id, mes, valor, data FROM jean_fin_depositos WHERE id = ? AND usuario_id = ?', id, u.id);
+      if (!d) return json({ erro: 'Não achei esse registro.' }, 404);
+      const v = await db(env).first('SELECT valor FROM jean_fin_valores WHERE item_id = ? AND mes = ?', d.item_id, d.mes);
+      if (v) await db(env).run('UPDATE jean_fin_valores SET valor = ?, atualizado_em = ? WHERE item_id = ? AND mes = ?', Math.max(0, v.valor - d.valor), new Date().toISOString(), d.item_id, d.mes);
+      await db(env).run('DELETE FROM jean_fin_depositos WHERE id = ?', d.id);
+      await audit('guardei-desfazer', 'jean_fin_depositos', d.id, { antes: d });
+      return json({ ok: true });
+    }
+  }
+
+  if (recurso === 'desafio' && metodo === 'PUT') {
+    const chave = 'fin_desafio:' + u.id;
+    if (corpo.valor === null) await db(env).run('DELETE FROM jean_config WHERE chave = ?', chave);
+    else {
+      const v = Number(corpo.valor);
+      if (!centavosOk(v) || !v) return json({ erro: 'Valor do desafio inválido.' }, 400);
+      await gravarConfig(env, chave, { valor: v, desde: hojeBR() });
+    }
+    await audit('desafio', 'jean_config', null, { valor: corpo.valor });
+    return json({ ok: true });
+  }
+
+  if (recurso === 'avisos' && metodo === 'PUT') {
+    const atual = await avisosDoDono(env, u);
+    const novo = {
+      vencimento: corpo.vencimento !== undefined ? !!corpo.vencimento : atual.vencimento,
+      desafio: corpo.desafio !== undefined ? !!corpo.desafio : atual.desafio,
+      saldos_dia: corpo.saldos_dia !== undefined ? (corpo.saldos_dia ? Number(corpo.saldos_dia) : null) : atual.saldos_dia,
+    };
+    if (novo.saldos_dia !== null && !(Number.isInteger(novo.saldos_dia) && novo.saldos_dia >= 1 && novo.saldos_dia <= 28)) return json({ erro: 'Dia dos saldos de 1 a 28.' }, 400);
+    await gravarConfig(env, 'fin_avisos:' + u.id, novo);
+    await audit('avisos', 'jean_config', null, novo);
+    return json({ ok: true });
+  }
+
   return json({ erro: 'rota não encontrada' }, 404);
 }
 
@@ -585,6 +907,41 @@ export async function validarLancamento(env, u, nome, a) {
       resumo: `Financeiro: gasto ${reais(valor)} · ${descricao} (${categoria}) · ${cartao ? cartao.nome.replace(/^fatura\s+/i, 'cartão ') + ', fatura de ' + nomeMes(mes) : 'Pix/débito, conta em ' + nomeMes(mes)} · ${data.slice(8, 10)}/${data.slice(5, 7)}`,
     };
   }
+  if (nome === 'fin_guardar') {
+    const i = acharItem(itens, a.item || '', ['guardado']);
+    if (!i) return { erro: `onde guardou? Investimentos do dono: ${itens.filter((x) => x.tipo === 'guardado').map((x) => x.nome).join(', ')}` };
+    const valor = centavosDe(a.valor);
+    if (!valor || !centavosOk(valor)) return { erro: 'valor inválido (mande em reais, ex.: 100)' };
+    const atual = await db(env).first('SELECT valor FROM jean_fin_valores WHERE item_id = ? AND mes <= ? ORDER BY mes DESC LIMIT 1', i.id, mes);
+    return { args: { item_id: i.id, valor }, resumo: `Financeiro: guardei ${reais(valor)} em ${i.nome} (passa a ${reais((atual ? atual.valor : 0) + valor)})` };
+  }
+  if (nome === 'fin_saldos') {
+    const lista = Array.isArray(a.saldos) ? a.saldos.slice(0, 12) : [];
+    if (!lista.length) return { erro: 'mande a lista de saldos: [{item, valor}]' };
+    const saldos = [], nomes = [];
+    for (const s of lista) {
+      const i = acharItem(itens, s.item || '', ['saldo']);
+      if (!i) return { erro: `não achei a conta "${s.item}". Contas do dono: ${itens.filter((x) => x.tipo === 'saldo').map((x) => x.nome).join(', ')}` };
+      const valor = centavosDe(s.valor);
+      if (valor === null || !centavosOk(valor)) return { erro: `valor inválido para ${i.nome}` };
+      saldos.push({ item_id: i.id, valor }); nomes.push(`${i.nome} ${reais(valor)}`);
+    }
+    return { args: { mes, saldos }, resumo: `Financeiro: saldos de ${nomeMes(mes)} · ${nomes.join(' · ')}` };
+  }
+  if (nome === 'fin_assinatura') {
+    let cartao = null;
+    if (a.forma === 'cartao') {
+      cartao = acharItem(itens, a.cartao || '', ['cartao']);
+      if (!cartao) return { erro: `em qual cartão? Os do dono: ${itens.filter((x) => x.tipo === 'cartao').map((x) => x.nome).join(', ')}` };
+    } else if (a.forma !== 'pix') return { erro: 'falta saber onde é cobrada: forma "cartao" (e qual) ou "pix" (Pix/débito)' };
+    const valor = centavosDe(a.valor);
+    const ja = (await assinaturasAtivas(env, u)).find((x) => chaveNome(x.nome) === chaveNome(a.nome || ''));
+    if (ja) return { erro: `${ja.nome} já está nas assinaturas (${reais(ja.valor)}); para mudar o valor, é na página Financeiro › Assinaturas` };
+    const r = await conferirAssinatura(env, u, { nome: a.nome, valor: valor === null ? NaN : valor, periodo: a.periodo === 'anual' ? 'anual' : 'mensal', dia: a.dia ? Number(a.dia) : null, forma: a.forma, cartao_id: cartao ? cartao.id : null }, null);
+    if (r.erro) return { erro: r.erro };
+    const d = r.dados;
+    return { args: d, resumo: `Financeiro: assinatura ${d.nome} · ${reais(d.valor)}${d.periodo === 'anual' ? ' por ano' : ' por mês'} · ${cartao ? cartao.nome.replace(/^fatura\s+/i, 'cartão ') : 'Pix/débito'}${d.dia ? ' · dia ' + d.dia : ''} · a partir de ${nomeMes(d.desde)}` };
+  }
   return { erro: 'lançamento desconhecido' };
 }
 
@@ -594,6 +951,20 @@ export async function aplicarLancamento(env, u, nome, args) {
     const r = await gravarGasto(env, u, args, 'jean');
     if (r.erro) throw new Error(r.erro);
     return { gasto_id: r.id, mes: r.mes };
+  }
+  if (nome === 'fin_guardar') {
+    const r = await gravarDeposito(env, u, args.item_id, args.valor, 'jean');
+    if (r.erro) throw new Error(r.erro);
+    return { item: r.item.nome, total: r.total, mes: r.mes };
+  }
+  if (nome === 'fin_saldos') {
+    for (const s of args.saldos) { const r = await gravarValor(env, u, s.item_id, args.mes, s.valor); if (r.erro) throw new Error(r.erro); }
+    return { saldos: args.saldos.length, mes: args.mes };
+  }
+  if (nome === 'fin_assinatura') {
+    const r = await conferirAssinatura(env, u, args, null);
+    if (r.erro) throw new Error(r.erro);
+    return { assinatura_id: await inserirAssinatura(env, u, r.dados) };
   }
   const r = await gravarValor(env, u, args.item_id, args.mes, args.valor, args.pago);
   if (r.erro) throw new Error(r.erro);
@@ -613,8 +984,27 @@ export async function entenderLancamento(env, u, frase) {
   const pre = t.match(/^(jean|sexta[- ]feira|trinity)[,!.\s]+/);
   if (pre) { t = t.slice(pre[0].length); o = o.slice(pre[0].length); }
   t = t.replace(/[?!.]+$/, '').trimEnd();
+  // 28/12: "saldos: Sicredi 1.200, Inter 350" (também a resposta à mensagem do Telegram que
+  // pede os saldos). Todos os nomes têm que ser contas da página; senão, a Jean normal resolve.
+  const sd = t.match(/^saldos?\s*(?:de hoje|agora)?\s*[:\-]?\s*(.+)$/s);
+  if (sd && /\d/.test(sd[1]) && t.length <= 400) {
+    const itens = await itensAtivos(env, u), saldos = [];
+    for (const p of sd[1].split(/\s*(?:;|\n|,(?=\s*[a-z])|\s+e\s+)\s*/)) {
+      const x = p.replace(/[:=]/g, ' ').trim().match(new RegExp(`^(.+?)\\s+(?:r\\$\\s*)?${NUM}\\s*(?:reais)?$`));
+      const i = x && acharItem(itens, x[1], ['saldo']);
+      if (!i) return null;
+      saldos.push({ item: i.nome, valor: x[2] });
+    }
+    return saldos.length ? { nome: 'fin_saldos', args: { saldos } } : null;
+  }
   if (t.length > 140 || !/\d|paguei/.test(t)) return null;
-  let m = t.match(new RegExp(`^(?:gastei|comprei|paguei)\\s+(?:r\\$\\s*)?${NUM}\\s*(?:reais|conto|pila)?\\s+(?:no|na|em|de|com|num|numa)\\s+(.+)$`));
+  // 28/12: "guardei 100 no Inter", "investi 200 na Rico"
+  let m = t.match(new RegExp(`^(?:guardei|investi|apliquei|coloquei)\\s+(?:r\\$\\s*)?${NUM}\\s*(?:reais|conto|pila)?\\s+(?:no|na|em|pro|pra|para o|para a)\\s+(?:cdb\\s+(?:do|da)\\s+)?(.+)$`));
+  if (m) {
+    const i = acharItem(await itensAtivos(env, u), m[2], ['guardado']);
+    return i ? { nome: 'fin_guardar', args: { item: i.nome, valor: m[1] } } : null;
+  }
+  m = t.match(new RegExp(`^(?:gastei|comprei|paguei)\\s+(?:r\\$\\s*)?${NUM}\\s*(?:reais|conto|pila)?\\s+(?:no|na|em|de|com|num|numa)\\s+(.+)$`));
   if (m) {
     const itens = await itensAtivos(env, u);
     let resto = m[2], forma = null, cartao = null;
@@ -628,6 +1018,9 @@ export async function entenderLancamento(env, u, frase) {
     const inicio = m[0].length - m[2].length;
     const desc = (o.length === semAcento(o).length ? o.slice(inicio, inicio + resto.length) : resto).trim();
     if (!desc || desc.length > 60) return null;
+    // Já é assinatura cadastrada: entra sozinha na fatura; lançar de novo contaria duas vezes.
+    const assin = (await assinaturasAtivas(env, u)).find((a) => { const k = chaveNome(a.nome), d = chaveNome(desc); return k && d && (d === k || d.includes(k)); });
+    if (assin) return { aviso: `${assin.nome} já está nas suas assinaturas (${reais(assin.valor)}${assin.periodo === 'anual' ? ' por ano' : ' por mês'}) e entra sozinha ${assin.cartao_id ? 'na fatura' : 'nas contas do mês'}. Não lancei de novo para não contar duas vezes. Se o valor mudou, é na página Financeiro › Assinaturas.` };
     return { nome: 'fin_gasto', args: { valor: m[1], descricao: desc.charAt(0).toUpperCase() + desc.slice(1), forma, cartao, categoria: categoriaDe(desc) } };
   }
   m = t.match(new RegExp(`^(?:a |o )?(.+?)\\s+(?:deu|veio|ficou|foi|chegou|vai ser)\\s+(?:de\\s+)?(?:r\\$\\s*)?${NUM}\\s*(?:reais)?$`));

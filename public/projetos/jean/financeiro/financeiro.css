@@ -199,6 +199,37 @@ dialog form { display: flex; flex-direction: column; max-height: calc(100vh - 2r
 /* aviso (toast) */
 .aviso { position: fixed; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; background: var(--sup3); border: 1px solid var(--borda-forte); border-radius: .8rem; padding: .7rem 1rem; box-shadow: 0 10px 30px rgb(0 0 0 / .45); max-width: calc(100vw - 2rem); }
 
+/* 28/12: assinaturas, desafio, avisos, resumo do mês */
+.faixa-botoes { display: flex; gap: .35rem; flex-wrap: wrap; }
+.faixa-botoes .botao { min-height: 2.5rem; }
+.assin-totais { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: .5rem; }
+.assin-totais div { background: var(--sup2); border-radius: var(--raio); padding: .55rem .8rem; }
+.assin-totais span { display: block; color: var(--suave); font-size: .82rem; }
+.assin-totais strong { font-size: 1.2rem; color: var(--ouro); }
+.bloco h3 { font-size: 1rem; margin-bottom: .25rem; }
+.bloco h3 small { font-family: system-ui, sans-serif; font-weight: 400; font-size: .8rem; margin-left: .35rem; }
+.lista li.sug .lado .botao { min-height: 2.5rem; padding: 0 .7rem; font-size: .88rem; }
+.semanas { list-style: none; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .3rem; margin: .85rem 0 .25rem; padding: 0; }
+.semanas li { display: flex; flex-direction: column; align-items: center; gap: .25rem; min-width: 0; }
+.semanas i { display: block; width: 100%; max-width: 2.2rem; height: 1.35rem; border-radius: .35rem; background: var(--sup3); border: 1px solid var(--borda-forte); }
+.semanas .ok i { background: var(--ok); border-color: var(--ok); }
+.semanas .atual i { border: 1px dashed var(--ouro); background: none; }
+.semanas span { font-size: .68rem; color: var(--fraco); }
+.sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.chave-linha { display: flex; align-items: center; gap: .75rem; min-height: 2.9rem; padding: .3rem 0; cursor: pointer; border-bottom: 1px solid rgb(44 38 52 / .6); }
+.chave-linha input { width: 1.3rem; height: 1.3rem; accent-color: var(--ouro); flex-shrink: 0; margin: 0; cursor: pointer; }
+.chave-linha small { display: block; color: var(--fraco); font-size: .8rem; }
+.resumo-mes { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: .25rem; }
+.resumo-mes div { background: var(--sup2); border-radius: var(--raio); padding: .6rem .8rem; min-width: 0; }
+.resumo-mes span { display: block; color: var(--suave); font-size: .82rem; }
+.resumo-mes strong { display: block; font-size: 1.15rem; overflow-wrap: anywhere; }
+.resumo-mes small { display: block; font-size: .76rem; margin-top: .1rem; }
+.resumo-sub { font-size: .95rem; margin: 1rem 0 .4rem; }
+.categorias { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.categorias li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1rem .5rem; font-size: .92rem; }
+.categorias i { grid-column: 1 / -1; display: block; height: .4rem; border-radius: 999px; background: var(--sup3); overflow: hidden; }
+.categorias i b { display: block; height: 100%; background: linear-gradient(90deg, var(--ouro), var(--fogo)); border-radius: 999px; }
+
 /* ------------------------------------------------ larguras */
 @media (max-width: 760px) {
   .guardado { grid-template-columns: 1fr; }
@@ -214,6 +245,7 @@ dialog form { display: flex; flex-direction: column; max-height: calc(100vh - 2r
   .resumo { grid-template-columns: 1fr 1fr; gap: .5rem; }
   .bloco { padding: .85rem; }
   .valor { min-width: 5.5rem; }
+  .lista li.sug { grid-template-columns: 1fr; padding-bottom: .4rem; }
 }
 @media (max-width: 360px) {
   .voltar span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

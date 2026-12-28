@@ -66,6 +66,17 @@ export function declaracoes({ emMissao } = {}) {
         categoria: { type: 'string', enum: CATEGORIAS, description: 'Categoria do gasto' },
         data: txt('Data AAAA-MM-DD (padrão: hoje).'),
       }, required: ['valor', 'descricao', 'forma'] } },
+    // 28/12: guardei (desafio), saldos de uma vez, assinaturas.
+    { name: 'fin_guardar', description: 'PROPÕE registrar que o dono GUARDOU/investiu dinheiro ("guardei 100 no Inter", "coloquei 200 na Rico"): soma no guardado daquele investimento e conta para o desafio semanal de guardar. Diferente de fin_lancar_valor, que troca o total ("tenho 9 mil no Inter").',
+      parameters: { type: 'object', properties: { item: txt('Onde guardou, como está no Guardado (ex.: "Inter", "Rico", "Mercado Pago").'), valor: txt('Quanto guardou agora, em reais (ex.: "100").') }, required: ['item', 'valor'] } },
+    { name: 'fin_saldos', description: 'PROPÕE atualizar de uma vez os SALDOS das contas bancárias ("Sicredi 1.200, Inter 350"), num só cartão.',
+      parameters: { type: 'object', properties: { saldos: { type: 'array', items: { type: 'object', properties: { item: txt('Conta (ex.: "Sicredi").'), valor: txt('Saldo em reais.') }, required: ['item', 'valor'] } } }, required: ['saldos'] } },
+    { name: 'fin_assinatura', description: 'PROPÕE cadastrar uma ASSINATURA (Netflix, Spotify, YouTube Premium, iCloud, Game Pass...): ela passa a entrar sozinha na fatura do cartão (ou nas contas do mês, se for Pix/débito) todo mês, e o Financeiro mostra quanto ele paga em assinaturas. Pergunte em qual cartão é cobrada se ele não disse. Mudar ou cancelar assinatura é na página (Financeiro › Assinaturas).',
+      parameters: { type: 'object', properties: {
+        nome: txt('Nome do serviço (ex.: "Spotify").'), valor: txt('Valor de cada cobrança em reais (ex.: "21.90").'),
+        forma: { type: 'string', enum: ['cartao', 'pix'], description: 'cartao ou pix (Pix/débito)' }, cartao: txt('Qual cartão, se forma = cartao.'),
+        periodo: { type: 'string', enum: ['mensal', 'anual'], description: 'Padrão: mensal.' }, dia: { type: 'integer', description: 'Dia da cobrança (opcional).' },
+      }, required: ['nome', 'valor', 'forma'] } },
     { name: 'ler_conversa', description: 'Lê falas de uma conversa anterior (pelo id que buscar_conversas devolve). Com mensagem_id, lê só as falas em volta daquele trecho (prefira assim: é mais leve).',
       parameters: { type: 'object', properties: { conversa_id: { type: 'integer', description: 'Id da conversa' }, mensagem_id: { type: 'integer', description: 'Id do trecho (opcional)' } }, required: ['conversa_id'] } },
     { name: 'ver_agenda', description: 'Lê a Agenda Google do dono: compromissos de agora até N dias à frente, com horário de Brasília, local e lembretes; os que dá para mudar/desmarcar trazem "ref". Use para "o que tenho hoje/amanhã", "estou livre às 15h?", "qual o próximo compromisso".',
@@ -174,7 +185,7 @@ export function declaracoesDeConsulta() { return declaracoes().filter((d) => CON
 // Lembrete simples: o dono pediu e desfaz quando quiser, entao grava direto (17/12).
 const DIRETAS = new Set(['caderno_anotar', 'nao_perturbe', 'lista_adicionar', 'lista_marcar', 'lista_remover', 'lista_no_telegram', 'criar_timer', 'cronometro', 'criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina', 'casa_comando', 'motivo_do_nome', 'modo_visitante']);
 export const FERRAMENTAS_DE_LEMBRETE = ['criar_timer', 'cronometro', 'criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina'];
-export const FIN_PROPOSTAS = ['fin_lancar_valor', 'fin_marcar_pago', 'fin_gasto'];
+export const FIN_PROPOSTAS = ['fin_lancar_valor', 'fin_marcar_pago', 'fin_gasto', 'fin_guardar', 'fin_saldos', 'fin_assinatura'];
 export const PROPOSTAS = [...FIN_PROPOSTAS, 'mover_ideia', 'mudar_evento', 'desmarcar_evento', 'apagar_lista', 'criar_evento', 'criar_nota', 'criar_tarefa', 'concluir_tarefa', 'lembrar', 'esquecer', 'sugerir_fase', 'propor_missao', ...PROPOSTAS_PROJETOS];
 const corta = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + ' [...]' : s; };
 const limpo = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
@@ -653,7 +664,7 @@ export async function decidirAcao(env, u, ip, acaoId, decisao) {
   } else if (FIN_PROPOSTAS.includes(a.ferramenta)) {
     try { resultado = await aplicarLancamento(env, u, a.ferramenta, args); }
     catch (e) { return { status: 409, corpo: { erro: 'Financeiro: ' + ((e && e.message) || 'não deu certo') } }; }
-    entidade = 'jean_fin'; entidadeId = args.item_id || resultado.gasto_id || null;
+    entidade = 'jean_fin'; entidadeId = args.item_id || resultado.gasto_id || resultado.assinatura_id || null;
   } else if (a.ferramenta === 'propor_missao') {
     const m = await criarMissao(env, u, { objetivo: args.objetivo, titulo: args.titulo, projeto: args.projeto, conversaId: a.conversa_id });
     entidade = 'jean_missoes'; entidadeId = m.id; resultado = { missao_id: m.id };

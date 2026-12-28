@@ -9,13 +9,15 @@
 //   2. rotinas vencidas -> dispararRotina (a mesma da tela; trava para nao disparar em dobro).
 //   3. missoes na vez -> UMA etapa (avancarFila), so com "Trabalhando sozinha" ligado.
 //   4. (23/12) pedido do Telegram que o Gemini sobrecarregado deixou sem resposta -> tenta de novo.
+//   5. (28/12) Financeiro: contas vencendo (9h), lembrete dos saldos, desafio na sexta (18h).
 // A tela aberta continua fazendo o mesmo a cada 15 s; quem pegar primeiro faz, o outro nao.
 //
 // Senha: o Worker le `despertador_chave` em jean_config (ele cria na primeira vez, com
 // numero aleatorio) e manda no cabecalho. Ninguem digita nem ve essa chave.
 
 import { db } from '../../lib/db.js';
-import { lembreteNoTelegram, tentarPendente } from './telegram.js';
+import { lembreteNoTelegram, tentarPendente, donoComAvisos, mandarComBotoes } from './telegram.js';
+import { avisosDoDia, lembrarMsgSaldos } from './financeiro.js';
 import { rotinasVencidas, dispararRotina } from './rotinas.js';
 import { avancarFila, lerConfig, registrarEvento } from './missoes.js';
 
@@ -111,6 +113,20 @@ export async function acordar(env, fala) {
       if (t) fez.push(t);
     }
   } catch (e) { await erro('Telegram pendente', e); }
+
+  // 5. Avisos do Financeiro (uma vez por dia; financeiro.js decide o que vai)
+  try {
+    const chat = await donoComAvisos(env);
+    const u = chat ? await db(env).first('SELECT id, email, nome FROM usuarios WHERE id = ? AND ativo = 1', chat.usuario_id) : null;
+    if (u) {
+      const msgs = await avisosDoDia(env, u);
+      for (const m of msgs) {
+        const id = await mandarComBotoes(env, chat.chat_id, m.texto, m.teclado);
+        if (m.saldos && id) await lembrarMsgSaldos(env, u, id);
+      }
+      if (msgs.length) fez.push(`${msgs.length} aviso${msgs.length > 1 ? 's' : ''} do Financeiro`);
+    }
+  } catch (e) { await erro('Financeiro', e); }
 
   const resumo = fez.length ? fez.join(', ') : 'nada na vez';
   await db(env).run(

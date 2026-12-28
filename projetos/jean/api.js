@@ -74,6 +74,7 @@ import { avisosDoCortex } from './comandos.js';
 import { visitanteAtivo, renovarVisitante, rotaLiberadaParaVisitante, FERRAMENTAS_DO_VISITANTE, INSTRUCAO_VISITANTE } from './visitante.js';
 import { rotaDespertador } from './despertador.js';
 import { rotasFinanceiro, entenderLancamento } from './financeiro.js';
+import { rotaCopia } from './copia.js';
 import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, entenderPedidoDeCasa, acharAparelhos, ErroCasa } from './casa.js';
 import { listarRotinas, criarRotina, pausarRotina, excluirRotina, dispararRotina } from './rotinas.js';
 import { agendaConfigurada, urlParaConectar, voltaDoGoogle, estadoDaAgenda, desconectar, eventosDaAgenda, ErroAgenda } from './agenda.js';
@@ -238,6 +239,8 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
   if (rota === 'casa') return await rotasCasa({ request, env, data, u, metodo, json });
   // 23/12: Financeiro do dono (financeiro.js; página /projetos/jean/financeiro/)
   if (rota === 'financeiro') return await rotasFinanceiro({ request, env, u, partes, metodo, json });
+  // 28/12: copia de seguranca (Pulso > Ajustes)
+  if (rota === 'copia' && metodo === 'GET') return await rotaCopia({ request, env, u, json });
   if (rota === 'lembretes') return await rotasLembretes({ request, env, data, u, id, sub, metodo, json, waitUntil });
   if (rota === 'missoes') return await rotasMissoes({ request, env, data, u, id, sub, metodo, json });
 
@@ -798,6 +801,7 @@ async function listaDireta(env, u, texto) {
 async function financeiroDireto(env, u, conversaId, texto) {
   const p = await entenderLancamento(env, u, texto).catch(() => null);
   if (!p) return null;
+  if (p.aviso) return { resposta: p.aviso, ferramenta: 'financeiro_ver' }; // 28/12: assinatura já cadastrada
   const r = await executar(env, u, conversaId, p.nome, p.args);
   if (!r.acao) return null; // não fechou (item ambíguo etc.): a Jean normal pergunta
   return { resposta: 'Confere e confirme no cartão:', ferramenta: p.nome, acao: r.acao };

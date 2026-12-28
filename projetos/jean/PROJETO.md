@@ -1084,6 +1084,37 @@ Telegram → palavra de chamada "Jean" no tablet.
     pix" / "gastei 50 no posto no sicredi" / "a luz deu 201,30" caindo em jan/2027, fechar
     janeiro e reabrir, tela no celular sem erro.
 
+- 28/12 - **Financeiro: assinaturas, avisos no Telegram, resumo do mês, desafio e cópia**
+  (pedido do dono: ideias 1, 2, 3, 6, 7 e 8; na 6, cadastrar as assinaturas dele para saber
+  quanto paga e separar o que é assinatura na fatura). Migration 0059.
+  - Assinaturas (`jean_fin_assinaturas`): nome (lista de serviços comuns para escolher),
+    valor, mensal/anual, cartão ou Pix, dia, primeira e última cobrança. Entram sozinhas na
+    prévia da fatura (ou no ciclo da entrada, se Pix); anual só no mês de aniversário. Totais
+    por mês e por ano, quanto de cada fatura é assinatura. "Cancelei" guarda a última
+    cobrança (meses passados continuam contando); "Apagar" é só para cadastro errado.
+    "Parece assinatura": gasto com o mesmo nome em 2+ meses e valor parecido, ou na categoria
+    Assinaturas, ainda sem cadastro -> "Cadastrar" / "Não é". Gasto de assinatura já
+    cadastrada (página ou "gastei 21,90 no spotify no inter") avisa em vez de contar 2 vezes.
+  - Avisos no Telegram (despertador, uma vez por dia, `fin_avisos_feito:<id>`): 9h, contas
+    que vencem hoje/amanhã no mês aberto com botão "Paguei" (`fp:<item>:<mês>`); no dia
+    escolhido, pedido dos saldos (responder a mensagem vira "saldos: ..." e um cartão só, sem
+    Gemini); sexta 18h, o desafio. Liga/desliga na página (bloco "Avisos no Telegram"), padrão
+    tudo ligado e saldos no dia 1. Respeita "lembretes no Telegram" desligado.
+  - Resumo do mês: ao fechar o mês e no botão "Ver resumo" dos meses fechados (entrou, saiu,
+    sobrou, guardou, comparação com o anterior, categorias com assinaturas).
+  - Desafio de guardar: meta por semana (segunda a domingo), "Guardei" (página ou "guardei
+    100 no Inter", cartão `fin_guardar`) soma no guardado do mês aberto e na semana
+    (`jean_fin_depositos`, com desfazer); sequência de semanas; semanas antes do começo não
+    contam. Saldos de uma vez: "saldos: Sicredi 1.200, Inter 350" (`fin_saldos`).
+  - Cópia de segurança: Pulso › Ajustes › "Baixar cópia" (`GET /api/p/jean/copia`, `copia.js`):
+    memórias, notas, tarefas, caderno, listas, lembretes ativos, rotinas e o Financeiro.
+    Sem senhas, tokens, chaves Pix (só banco e tipo) e sem as conversas. Bloqueada no
+    modo visitante (lista fechada de rotas).
+  - Testes locais: 48 conferências no servidor (assinaturas por mês/ano/fatura, anual,
+    cancelar, sugestões, frases diretas, desafio e desfazer, resumo, cópia sem Pix, avisos
+    pelo despertador com Telegram de mentira, botão Paguei, resposta dos saldos), o que a
+    Jean vê (sem Pix) e a tela em 5 larguras (320 a 1920) sem rolagem lateral nem erro.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

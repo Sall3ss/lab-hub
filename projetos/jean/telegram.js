@@ -24,6 +24,7 @@
 import { db } from '../../lib/db.js';
 import { desligarVisitante } from './visitante.js';
 import { itensDaLista, itemPorId, mudarItem, limparMarcados } from './listas.js';
+import { pagarPeloTelegram } from './financeiro.js';
 
 // JEAN_TELEGRAM_API: so para teste local (um Telegram de mentira); em producao fica vazio.
 const apiTg = (env) => env.JEAN_TELEGRAM_API || 'https://api.telegram.org/';
@@ -230,6 +231,18 @@ async function botaoLista(env, cb, u, chatId, tipo, id) {
   await tg(env, 'editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: textoDaLista(x.lista, itens), ...(itens.length ? { reply_markup: tecladoDaLista(x.lista, itens) } : {}) }).catch(() => {});
 }
 
+// 28/12: avisos do Financeiro (despertador). Quem recebe (respeita "lembretes no Telegram"
+// desligado) e mensagem com botoes que devolve o id (a dos saldos e respondida pelo dono).
+export async function donoComAvisos(env) {
+  if (!telegramConfigurado(env)) return null;
+  const [chat, quer] = await Promise.all([ler(env, 'telegram_chat'), ler(env, 'telegram_lembretes')]);
+  return chat && quer !== '0' && quer !== 0 ? chat : null;
+}
+export async function mandarComBotoes(env, chatId, texto, teclado) {
+  const m = await tg(env, 'sendMessage', { chat_id: chatId, text: String(texto).slice(0, 3500), ...(teclado ? { reply_markup: teclado } : {}) });
+  return m && m.message_id;
+}
+
 // Uma tela da Jean deu o aviso do lembrete: vai tambem para o Telegram do dono.
 export async function lembreteNoTelegram(env, usuarioId, texto, id, tipo) {
   const msg = tipo === 'timer' ? '⏲️ **Acabou o ' + texto + '**' : '⏰ **Lembrete:** ' + texto;
@@ -345,6 +358,13 @@ async function mensagem(env, msg, fala) {
     await fala.contar(env, 'gemini_foto');
     // a foto não fica guardada: só a descrição entra na conversa
     falaDono = (texto || '(mandou uma foto sem texto)') + '\n\n[Foto que o dono mandou - o que tem nela, descrito por você: ' + visto + ']';
+  }
+
+  // 28/12: resposta a mensagem que pediu os saldos ("Sicredi 1.200, Inter 350") vira "saldos: ...",
+  // que o Financeiro entende sem o Gemini e devolve um cartao so.
+  if (msg.reply_to_message && falaDono && !/^saldos?\b/i.test(falaDono)) {
+    const ms = await ler(env, 'fin_saldos_msg');
+    if (ms && ms.id === msg.reply_to_message.message_id) falaDono = 'saldos: ' + falaDono;
   }
 
   // Mensagem nova substitui o pedido que esperava o Gemini (a resposta leva a conversa toda).
@@ -474,6 +494,17 @@ async function botao(env, cb, fala) {
     await desligarVisitante(env);
     await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Modo visitante desligado' });
     return tg(env, 'editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: (cb.message.text || '') + '\n\n✅ Modo visitante desligado.' }).catch(() => {});
+  }
+  const fp = String(cb.data || '').match(/^fp:(\d+):(\d{4}-\d{2})$/);
+  if (u && fp) {
+    // 28/12: "Paguei" do aviso de vencimento: marca paga e tira so aquele botao da mensagem.
+    const r = await pagarPeloTelegram(env, u, Number(fp[1]), fp[2]);
+    await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: r.erro ? r.erro : r.nome + ' marcada como paga' });
+    if (!r.erro) {
+      const resto = ((cb.message.reply_markup && cb.message.reply_markup.inline_keyboard) || []).filter((l) => !l.some((b) => b.callback_data === cb.data));
+      await tg(env, 'editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: (cb.message.text || '') + '\n✅ ' + r.nome + ' paga.', reply_markup: { inline_keyboard: resto } }).catch(() => {});
+    }
+    return null;
   }
   const li = String(cb.data || '').match(/^(l|lc):(\d+)$/);
   if (u && li) return botaoLista(env, cb, u, chatId, li[1], Number(li[2]));

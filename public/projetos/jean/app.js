@@ -1623,7 +1623,7 @@
     if (abaAtual === 'ajustes') {
       if (!tg.dados && !tg.carregando && !tg.erro) carregarTelegram();
       if (!casa.dados && !casa.carregando && !casa.erro) carregarCasa();
-      corpoPainel.innerHTML = secaoPainel() + secaoEscuta() + secaoTelegram() + secaoCasa();
+      corpoPainel.innerHTML = secaoPainel() + secaoEscuta() + secaoTelegram() + secaoCasa() + secaoCopia();
       return;
     }
     var topo = secaoLembretes() + secaoListas() + secaoRotinas();
@@ -1900,6 +1900,12 @@
   }
   var TIPO_CASA = { luz: 'Luz', fita: 'Fita de LED', tomada: 'Tomada', interruptor: 'Interruptor', ventilador: 'Ventilador', outro: 'Só leitura' };
   // ---- Modo painel (20/12, pedido do dono): este aparelho é o tablet do setup (quadro.js)
+  // 28/12: cópia de segurança (arquivo .json; sem senhas, tokens nem chaves Pix).
+  function secaoCopia() {
+    return '<section class="projeto" id="sec-copia"><div class="projeto-topo"><h3>Cópia de segurança</h3></div>' +
+      '<p class="ag-detalhe">Baixa um arquivo com memórias, notas, tarefas, caderno, listas, lembretes, rotinas e o Financeiro inteiro, para guardar fora da nuvem. Não leva senhas, tokens, chaves Pix nem as conversas.</p>' +
+      '<a class="mini botao-link" href="' + API + '/copia" download>Baixar cópia</a></section>';
+  }
   function secaoPainel() {
     if (embutido) return '';
     var q = QuadroJean.situacao();
