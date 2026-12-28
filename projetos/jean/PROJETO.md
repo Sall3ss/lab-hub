@@ -1098,14 +1098,17 @@ Telegram → palavra de chamada "Jean" no tablet.
   - Avisos no Telegram (despertador, uma vez por dia, `fin_avisos_feito:<id>`): 9h, contas
     que vencem hoje/amanhã no mês aberto com botão "Paguei" (`fp:<item>:<mês>`); no dia
     escolhido, pedido dos saldos (responder a mensagem vira "saldos: ..." e um cartão só, sem
-    Gemini); sexta 18h, o desafio. Liga/desliga na página (bloco "Avisos no Telegram"), padrão
+    Gemini); dia 25 às 18h, a meta de guardar do mês (ver abaixo). Liga/desliga na página (bloco "Avisos no Telegram"), padrão
     tudo ligado e saldos no dia 1. Respeita "lembretes no Telegram" desligado.
   - Resumo do mês: ao fechar o mês e no botão "Ver resumo" dos meses fechados (entrou, saiu,
     sobrou, guardou, comparação com o anterior, categorias com assinaturas).
-  - Desafio de guardar: meta por semana (segunda a domingo), "Guardei" (página ou "guardei
-    100 no Inter", cartão `fin_guardar`) soma no guardado do mês aberto e na semana
-    (`jean_fin_depositos`, com desfazer); sequência de semanas; semanas antes do começo não
-    contam. Saldos de uma vez: "saldos: Sicredi 1.200, Inter 350" (`fin_saldos`).
+  - Desafio de guardar: nasceu semanal e, no mesmo dia, o dono pediu MENSAL ("prefiro que seja
+    feito no mês, guardar dinheiro ou investir"). Virou a "Meta de guardar do mês" (junto com a
+    meta que já existia; `fin_meta:<id>` = {valor, desde}): conta os "Guardei" do mês (página
+    ou "guardei 100 no Inter", cartão `fin_guardar`; `jean_fin_depositos`, com desfazer), não o
+    rendimento; sequência de meses batidos; aviso no Telegram dia 25 às 18h (só quando o mês
+    aberto é o do calendário). Migration 0060: quem tinha o semanal ficou com valor x 52 / 12
+    por mês (arredondado em R$ 50); meta já existente não muda. Saldos de uma vez: "saldos: Sicredi 1.200, Inter 350" (`fin_saldos`).
   - Cópia de segurança: Pulso › Ajustes › "Baixar cópia" (`GET /api/p/jean/copia`, `copia.js`):
     memórias, notas, tarefas, caderno, listas, lembretes ativos, rotinas e o Financeiro.
     Sem senhas, tokens, chaves Pix (só banco e tipo) e sem as conversas. Bloqueada no

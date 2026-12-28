@@ -66,7 +66,7 @@
     $('mes-hoje').setAttribute('aria-label', estado.nome_mes + (ehAberto ? ', mês aberto' : '. Voltar ao mês aberto, ' + nomeMes(estado.mes_padrao)));
     $('novo-gasto').hidden = $('baixar').hidden = !!estado.vazio;
     if (estado.vazio) { principal.innerHTML = comeco(); ligarComeco(); return; }
-    principal.innerHTML = faixaFechado() + resumo() + alertas() + ciclos() + faturas() + assinaturas() + guardado() + desafio() + listas();
+    principal.innerHTML = faixaFechado() + resumo() + alertas() + ciclos() + faturas() + assinaturas() + guardado() + metaDoMes() + listas();
   }
 
   function comeco() {
@@ -173,22 +173,11 @@
     var barras = '<div class="barras" role="img" aria-label="Guardado nos últimos 6 meses: ' + g.serie.map(function (s) { return nomeMesCurto(s.mes) + ' ' + fmt(s.total); }).join(', ') + '">' +
       g.serie.map(function (s) { return '<div class="' + (s.mes === mes ? 'atual' : '') + '"><i style="height:' + Math.max(2, Math.round(s.total / max * 100)) + '%"></i><span>' + nomeMesCurto(s.mes) + '</span></div>'; }).join('') + '</div>';
     var itens = g.itens.length ? '<ul class="lista">' + g.itens.map(function (i) { return linhaLista(i, 'valor'); }).join('') + '</ul>' : '<p class="vazio-bloco">Nada cadastrado.</p>';
-    var m = estado.meta, metaHtml;
-    if (m.valor) {
-      var feito = Math.max(0, m.guardado_no_mes), pct = Math.min(100, Math.round(feito / m.valor * 100));
-      metaHtml = '<p class="texto-suave">Guardar <b class="num">' + fmt(m.valor) + '</b> por mês</p><div class="meta-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="Meta do mês"><i style="width:' + pct + '%"></i></div>' +
-        '<p class="texto-suave">' + (feito >= m.valor ? 'Meta do mês batida.' : 'Faltam <b class="num">' + fmt(m.valor - feito) + '</b> neste mês.') + '</p>';
-    } else if (m.sugestao) {
-      metaHtml = '<p class="texto-suave">Sem meta ainda. Pela sua sobra média, dá para começar guardando <b class="num">' + fmt(m.sugestao) + '</b> por mês.</p>';
-    } else {
-      metaHtml = '<p class="texto-suave">Sem meta ainda. Depois de 2 meses com salário e contas lançados, eu sugiro um valor pela sua sobra média.</p>';
-    }
     var fg = estado.fgts.itens.map(function (i) { return linhaLista(i, 'valor'); }).join('');
     return '<section class="secao" aria-labelledby="t-guardado"><div class="secao-topo"><h2 id="t-guardado">Guardado</h2><span class="dica">o valor fica até você atualizar</span>' +
       '<button type="button" class="botao" data-novo="guardado">+ Onde guardo</button></div><div class="guardado">' +
       '<article class="bloco"><div class="total-grande">' + fmt(g.total) + '</div><p class="texto-suave">' + (g.variacao >= 0 ? '+' : '−') + 'R$ ' + semRS(g.variacao) + ' desde ' + nomeMes(somaMes(mes, -1)) + '</p>' + barras + '<div style="margin-top:1rem">' + itens + '</div></article>' +
-      '<article class="bloco"><h3>Meta de guardar</h3>' + metaHtml + '<div class="mais-linha"><button type="button" class="botao" id="definir-meta">' + (m.valor ? 'Mudar meta' : 'Definir meta') + '</button></div>' +
-      '<h3 style="margin-top:1.5rem">Fora do guardado</h3>' + (fg ? '<ul class="lista">' + fg + '</ul>' : '<p class="vazio-bloco">FGTS não cadastrado.</p>') +
+      '<article class="bloco"><h3>Fora do guardado</h3>' + (fg ? '<ul class="lista">' + fg + '</ul>' : '<p class="vazio-bloco">FGTS não cadastrado.</p>') +
       '<div class="mais-linha"><button type="button" class="botao leve" data-novo="fgts">+ FGTS ou outro</button></div></article></div></section>';
   }
   function linhaLista(i, acao) {
@@ -230,12 +219,12 @@
       '</section>';
   }
 
-  // 28/12: avisos no Telegram (vencimento, saldos, desafio). Mudou, grava na hora.
+  // 28/12: avisos no Telegram (vencimento, saldos, meta do mês). Mudou, grava na hora.
   function avisosHtml() {
     var a = estado.avisos || {}, dias = '<option value="">Não pedir</option>';
     for (var d = 1; d <= 28; d++) dias += '<option value="' + d + '"' + (a.saldos_dia === d ? ' selected' : '') + '>Todo dia ' + d + '</option>';
     return '<label class="chave-linha"><input type="checkbox" id="av-venc"' + (a.vencimento ? ' checked' : '') + ' /><span>Contas vencendo<small>na véspera e no dia, às 9h, com o botão "Paguei"</small></span></label>' +
-      '<label class="chave-linha"><input type="checkbox" id="av-desafio"' + (a.desafio ? ' checked' : '') + ' /><span>Desafio de guardar<small>sexta às 18h, quanto falta na semana</small></span></label>' +
+      '<label class="chave-linha"><input type="checkbox" id="av-desafio"' + (a.desafio ? ' checked' : '') + ' /><span>Meta de guardar<small>dia 25 às 18h, quanto falta no mês</small></span></label>' +
       '<label class="campo"><span>Pedir os saldos das contas (você responde a mensagem e eu lanço)</span><select id="av-saldos">' + dias + '</select></label>' +
       '<p class="texto-suave">Chegam no Telegram da Jean, se ele estiver ligado em Jean › Pulso › Ajustes.</p>';
   }
@@ -314,35 +303,38 @@
       }, opener);
   }
 
-  // ------------------------------------------------ desafio de guardar (28/12)
-  function desafio() {
-    var d = estado.desafio, gs = estado.guardadas || [], corpo;
-    if (!d) {
-      corpo = '<h3>Desafio de guardar</h3><p class="texto-suave">Escolha quanto guardar por semana (segunda a domingo). Cada vez que guardar, toque em "Guardei" ou diga à Jean: "guardei 100 no Inter". Na sexta às 18h ela te conta no Telegram quanto falta.</p>' +
-        '<div class="mais-linha"><button type="button" class="botao principal" id="definir-desafio">Começar desafio</button></div>';
+  // ------------------------------------------------ meta de guardar do mês (28/12)
+  // Dono: "prefiro que seja feito no mês, guardar dinheiro ou investir". Conta os "Guardei" do
+  // mês (o que ele pôs de lado), não o rendimento; o total do guardado continua acima.
+  function metaDoMes() {
+    var m = estado.meta, gs = estado.guardadas || [], corpo;
+    var guardou = '<p class="texto-suave">Guardado ou investido em ' + esc(estado.nome_mes) + ': <b class="num">' + fmt(m.guardei_no_mes) + '</b></p>';
+    if (!m.valor) {
+      corpo = '<h3>Sem meta ainda</h3>' + guardou + '<p class="texto-suave">' + (m.sugestao ? 'Pela sua sobra média, dá para começar guardando <b class="num">' + fmt(m.sugestao) + '</b> por mês.' : 'Escolha quanto quer guardar ou investir por mês.') +
+        ' Cada vez que guardar, toque em "Guardei" ou diga à Jean: "guardei 100 no Inter". No dia 25 ela te conta no Telegram quanto falta.</p>' +
+        '<div class="mais-linha"><button type="button" class="botao principal" id="definir-meta">Definir meta</button></div>';
     } else {
-      var pct = Math.min(100, Math.round(d.semana.guardado / d.valor * 100));
-      corpo = '<h3>Esta semana <small class="texto-suave">' + dataCurta(d.semana.inicio) + ' a ' + dataCurta(d.semana.fim) + '</small></h3>' +
-        '<p class="texto-suave"><b class="num">' + fmt(d.semana.guardado) + '</b> de <b class="num">' + fmt(d.valor) + '</b></p>' +
-        '<div class="meta-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="Desafio da semana"><i style="width:' + pct + '%"></i></div>' +
-        '<p class="texto-suave">' + (d.semana.falta ? 'Faltam <b class="num">' + fmt(d.semana.falta) + '</b> até domingo.' : 'Semana batida.') + (d.sequencia ? ' Sequência: <b>' + d.sequencia + ' semana' + (d.sequencia > 1 ? 's' : '') + '</b>.' : '') + '</p>' +
-        '<ol class="semanas" aria-label="Semanas do desafio">' + d.semanas.map(function (s, k) {
-          var atual = k === d.semanas.length - 1;
-          return '<li class="' + (s.ok ? 'ok' : atual ? 'atual' : 'nao') + '"><i aria-hidden="true"></i><span>' + dataCurta(s.inicio) + '</span><span class="sr">' + (s.ok ? 'batida' : atual ? 'em andamento' : 'não batida') + ', ' + fmt(s.guardado) + '</span></li>';
-        }).join('') + '</ol>' +
-        '<div class="mais-linha"><button type="button" class="botao leve" id="definir-desafio">Mudar desafio</button></div>';
+      var pct = Math.min(100, Math.round(m.guardei_no_mes / m.valor * 100));
+      corpo = '<h3>Guardar <span class="num">' + fmt(m.valor) + '</span> por mês</h3>' + guardou +
+        '<div class="meta-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="Meta de ' + esc(estado.nome_mes) + '"><i style="width:' + pct + '%"></i></div>' +
+        '<p class="texto-suave">' + (m.falta ? 'Faltam <b class="num">' + fmt(m.falta) + '</b> até o fim do mês.' : 'Meta do mês batida.') + (m.sequencia ? ' Sequência: <b>' + m.sequencia + (m.sequencia > 1 ? ' meses' : ' mês') + '</b>.' : '') + '</p>' +
+        (m.meses.length > 1 ? '<ol class="semanas" aria-label="Meses da meta">' + m.meses.map(function (x, k) {
+          var atual = k === m.meses.length - 1;
+          return '<li class="' + (x.ok ? 'ok' : atual ? 'atual' : 'nao') + '"><i aria-hidden="true"></i><span>' + nomeMesCurto(x.mes) + '</span><span class="sr">' + (x.ok ? 'batida' : atual ? 'em andamento' : 'não batida') + ', ' + fmt(x.guardei) + '</span></li>';
+        }).join('') + '</ol>' : '') +
+        '<div class="mais-linha"><button type="button" class="botao leve" id="definir-meta">Mudar meta</button></div>';
     }
     var lista = gs.length ? '<article class="bloco"><h3>Últimas vezes que guardou</h3><ul class="lista">' + gs.map(function (g) {
       return '<li><span class="item-botao" style="cursor:default"><b>' + esc(g.nome || 'investimento') + '</b><small>' + dataCurta(g.data) + (g.origem === 'jean' ? ' · pela Jean' : '') + '</small></span>' +
         '<span class="lado"><span class="num">' + fmt(g.valor) + '</span><button type="button" class="icone" data-desfazer-guardei="' + g.id + '" aria-label="Desfazer: ' + fmt(g.valor) + ' em ' + esc(g.nome || '') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></span></li>';
     }).join('') + '</ul></article>' : '';
-    return '<section class="secao" aria-labelledby="t-desafio"><div class="secao-topo"><h2 id="t-desafio">Desafio de guardar</h2><span class="dica">soma no guardado e conta na semana</span>' +
+    return '<section class="secao" aria-labelledby="t-meta"><div class="secao-topo"><h2 id="t-meta">Meta de guardar do mês</h2><span class="dica">guardar ou investir: soma no guardado e conta na meta</span>' +
       '<button type="button" class="botao" id="guardei">+ Guardei</button></div><div class="grade-2"><article class="bloco">' + corpo + '</article>' + lista + '</div></section>';
   }
   function dlgGuardei(opener) {
     var gs = porTipo('guardado');
     if (!gs.length) return aviso('Cadastre antes onde você guarda (Guardado › + Onde guardo).');
-    abrir('Guardei', campoDinheiro('valor', 'Quanto guardou agora', null, 'Soma no que já tem lá (não troca o total).') + opcoes('onde', 'Onde', gs.map(function (g) { return [g.id, g.nome]; }), ''),
+    abrir('Guardei', campoDinheiro('valor', 'Quanto guardou ou investiu agora', null, 'Soma no que já tem lá (não troca o total) e conta na meta do mês.') + opcoes('onde', 'Onde', gs.map(function (g) { return [g.id, g.nome]; }), ''),
       CANCELAR + btn('salvar', 'Guardar', 'principal', 'submit'), {
         salvar: function () {
           var c = centavos(valorDe('valor')); exigir(c, 'Digite o valor.');
@@ -351,15 +343,6 @@
         },
       }, opener);
   }
-  function dlgDesafio(opener) {
-    var d = estado.desafio;
-    abrir('Desafio de guardar', campoDinheiro('valor', 'Quanto guardar por semana', d ? d.valor : null, estado.meta.valor ? 'Sua meta é ' + fmt(estado.meta.valor) + ' por mês (~' + fmt(Math.round(estado.meta.valor * 12 / 52)) + ' por semana).' : estado.meta.sugestao ? 'Pela sua sobra, dá uns ' + fmt(Math.round(estado.meta.sugestao * 12 / 52)) + ' por semana.' : ''),
-      (d ? btn('tirar', 'Parar desafio', 'leve esquerda') : '') + CANCELAR + btn('salvar', 'Salvar', 'principal', 'submit'), {
-        salvar: function () { var c = centavos(valorDe('valor')); exigir(c, 'Digite o valor.'); return chamar('PUT', '/desafio', { valor: c }).then(function () { return 'Desafio salvo.'; }); },
-        tirar: function () { return chamar('PUT', '/desafio', { valor: null }).then(function () { return 'Desafio parado. O que você guardou continua no Guardado.'; }); },
-      }, opener);
-  }
-
   // ------------------------------------------------ resumo do mês (28/12)
   function dlgResumo(m, opener) {
     chamar('GET', '?mes=' + m).then(function (j) {
@@ -379,6 +362,7 @@
         (cat.length ? '<h3 class="resumo-sub">Para onde foram os gastos</h3><ul class="categorias">' + cat.map(function (c) {
           return '<li><span>' + esc(c.categoria) + '</span><span class="num">' + fmt(c.valor) + '</span><i aria-hidden="true"><b style="width:' + Math.max(3, Math.round(c.valor / max * 100)) + '%"></b></i></li>';
         }).join('') + '</ul>' : '<p class="texto-suave">Nenhum gasto avulso lançado no mês.</p>') +
+        (j.meta.valor ? '<p class="texto-suave">Meta de guardar: <b class="num">' + fmt(j.meta.guardei_no_mes) + '</b> de <b class="num">' + fmt(j.meta.valor) + '</b>' + (j.meta.falta ? ' (faltaram ' + fmt(j.meta.falta) + ').' : ', batida.') + '</p>' : '') +
         (j.assinaturas.no_mes ? '<p class="texto-suave">Assinaturas: <b class="num">' + fmt(j.assinaturas.no_mes) + '</b> no mês (' + fmt(j.assinaturas.por_ano) + ' por ano).</p>' : '');
       abrir('Resumo de ' + j.nome_mes, corpo, btn('cancelar', 'Fechar', 'principal'), {}, opener);
     }).catch(function (e) { aviso(e.message); });
@@ -401,10 +385,9 @@
     if (d.assinatura) return dlgAssinatura(estado.assinaturas.itens.filter(function (x) { return x.id === Number(d.assinatura); })[0], b);
     if (d.cadastrarSug) return dlgAssinatura(null, b, estado.assinaturas.sugestoes[Number(d.cadastrarSug)]);
     if (d.ignorarSug) { var s = estado.assinaturas.sugestoes[Number(d.ignorarSug)]; return chamar('POST', '/assinaturas/ignorar', { chave: s.chave }).then(function () { aviso('Certo: ' + s.nome + ' não é assinatura.'); return carregar(mes); }).catch(function (e) { aviso(e.message); }); }
-    if (d.desfazerGuardei) return confirmar('Desfazer este "guardei"? O valor sai do guardado e da semana do desafio.', 'Desfazer', function () { return chamar('DELETE', '/guardei/' + d.desfazerGuardei); }, 'Desfeito.', b);
+    if (d.desfazerGuardei) return confirmar('Desfazer este "guardei"? O valor sai do guardado e da meta do mês.', 'Desfazer', function () { return chamar('DELETE', '/guardei/' + d.desfazerGuardei); }, 'Desfeito.', b);
     if (b.id === 'nova-assinatura') return dlgAssinatura(null, b);
     if (b.id === 'guardei') return dlgGuardei(b);
-    if (b.id === 'definir-desafio') return dlgDesafio(b);
     if (b.id === 'ver-resumo') return dlgResumo(mes, b);
     if (d.tirarParcelado) return confirmar('Tirar este parcelado? As parcelas deixam de aparecer nos meses.', 'Tirar', function () { return chamar('DELETE', '/parcelados/' + d.tirarParcelado); }, 'Parcelado tirado.', b);
     if (b.id === 'mais-alertas') { alertasAbertos = true; desenhar(); var al = principal.querySelector('.alertas li:nth-child(4) button'); if (al) al.focus(); return; }
@@ -656,10 +639,10 @@
   // ------------------------------------------------ meta
   function dlgMeta(opener) {
     var m = estado.meta;
-    abrir('Meta de guardar', campoDinheiro('valor', 'Quanto guardar por mês', m.valor || m.sugestao, m.sugestao ? 'Sugestão pela sua sobra média: ' + fmt(m.sugestao) + '.' : 'A barra acompanha quanto o guardado cresceu no mês.'),
+    abrir('Meta de guardar do mês', campoDinheiro('valor', 'Quanto guardar ou investir por mês', m.valor || m.sugestao, m.sugestao ? 'Sugestão pela sua sobra média: ' + fmt(m.sugestao) + '.' : 'Conta o que você guardar ou investir no mês (botão "Guardei" ou "guardei 100 no Inter" para a Jean).'),
       (m.valor ? btn('tirar', 'Tirar meta', 'leve esquerda') : '') + CANCELAR + btn('salvar', 'Salvar', 'principal', 'submit'), {
         salvar: function () { var c = centavos(valorDe('valor')); exigir(c, 'Digite o valor.'); return chamar('PUT', '/meta', { valor: c }).then(function () { return 'Meta salva.'; }); },
-        tirar: function () { return chamar('PUT', '/meta', { valor: null }).then(function () { return 'Meta tirada.'; }); },
+        tirar: function () { return chamar('PUT', '/meta', { valor: null }).then(function () { return 'Meta tirada. O que você guardou continua no Guardado.'; }); },
       }, opener);
   }
 

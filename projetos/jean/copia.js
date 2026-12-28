@@ -40,7 +40,7 @@ export async function rotaCopia({ request, env, u, json }) {
       chaves_pix: await q('SELECT banco, tipo_chave FROM jean_fin_pix WHERE usuario_id = ? ORDER BY ordem, id', u.id),
       ajustes: {
         mes_aberto: await cfg('fin_mes_aberto:' + u.id), meta: await cfg('fin_meta:' + u.id),
-        desafio: await cfg('fin_desafio:' + u.id), avisos: await cfg('fin_avisos:' + u.id),
+        avisos: await cfg('fin_avisos:' + u.id),
       },
     },
   };

@@ -67,7 +67,7 @@ export function declaracoes({ emMissao } = {}) {
         data: txt('Data AAAA-MM-DD (padrão: hoje).'),
       }, required: ['valor', 'descricao', 'forma'] } },
     // 28/12: guardei (desafio), saldos de uma vez, assinaturas.
-    { name: 'fin_guardar', description: 'PROPÕE registrar que o dono GUARDOU/investiu dinheiro ("guardei 100 no Inter", "coloquei 200 na Rico"): soma no guardado daquele investimento e conta para o desafio semanal de guardar. Diferente de fin_lancar_valor, que troca o total ("tenho 9 mil no Inter").',
+    { name: 'fin_guardar', description: 'PROPÕE registrar que o dono GUARDOU/investiu dinheiro ("guardei 100 no Inter", "coloquei 200 na Rico"): soma no guardado daquele investimento e conta para a meta de guardar do mês. Diferente de fin_lancar_valor, que troca o total ("tenho 9 mil no Inter").',
       parameters: { type: 'object', properties: { item: txt('Onde guardou, como está no Guardado (ex.: "Inter", "Rico", "Mercado Pago").'), valor: txt('Quanto guardou agora, em reais (ex.: "100").') }, required: ['item', 'valor'] } },
     { name: 'fin_saldos', description: 'PROPÕE atualizar de uma vez os SALDOS das contas bancárias ("Sicredi 1.200, Inter 350"), num só cartão.',
       parameters: { type: 'object', properties: { saldos: { type: 'array', items: { type: 'object', properties: { item: txt('Conta (ex.: "Sicredi").'), valor: txt('Saldo em reais.') }, required: ['item', 'valor'] } } }, required: ['saldos'] } },

@@ -67,9 +67,6 @@ export async function mesPadrao(env, u) {
 }
 const diasAte = (data) => Math.round((Date.parse(data + 'T12:00:00Z') - Date.parse(hojeBR() + 'T12:00:00Z')) / 864e5);
 const ultimoDia = (mes) => new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).getUTCDate();
-const somaDias = (data, n) => new Date(Date.parse(data + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
-// Semana do desafio: segunda a domingo (Brasília).
-export const segundaDe = (data) => somaDias(data, -((new Date(data + 'T12:00:00Z').getUTCDay() + 6) % 7));
 const chaveNome = (s) => semAcento(s).replace(/[^a-z0-9]+/g, ' ').trim();
 
 async function lerJson(env, chave, padrao) {
@@ -83,8 +80,8 @@ async function gravarConfig(env, chave, valor) {
 }
 
 // Avisos no Telegram (28/12): vencimento (véspera e dia), lembrete dos saldos num dia do mês
-// e o empurrão do desafio na sexta. Tudo ligado de começo; o dono muda na página.
-const AVISOS_PADRAO = { vencimento: true, saldos_dia: 1, desafio: true };
+// e o empurrão da meta de guardar no dia 25 ("desafio"). Tudo ligado de começo; o dono muda na página.
+const AVISOS_PADRAO = { vencimento: true, saldos_dia: 1, desafio: true }; // desafio = aviso da meta do mês
 export async function avisosDoDono(env, u) { return { ...AVISOS_PADRAO, ...(await lerJson(env, 'fin_avisos:' + u.id, {})) }; }
 
 // Assinatura cobrada num mês: entre desde e ate; anual só no mês de aniversário.
@@ -219,17 +216,22 @@ export async function estadoDoMes(env, u, mes, { paraJean = false } = {}) {
     }
   }
 
-  // Meta de guardar: o dono ainda não sabe (23/12). Sugestão = metade da sobra média dos
-  // meses anteriores com entrada lançada (precisa de 2), arredondada em R$ 50.
-  const metaLinha = await db(env).first('SELECT valor FROM jean_config WHERE chave = ?', 'fin_meta:' + u.id);
-  const metaValor = metaLinha ? Number(metaLinha.valor) || null : null;
+  // Meta de guardar do mês (28/12, dono: "prefiro que seja no mês, guardar ou investir"; virou
+  // também o desafio). Conta o que ele GUARDOU/INVESTIU no mês ("Guardei"), não o rendimento.
+  // Sugestão = metade da sobra média dos meses anteriores com entrada lançada (precisa de 2),
+  // arredondada em R$ 50.
+  const metaCfg = await lerMeta(env, u);
   const sobras = [];
   for (let k = 1; k <= 3; k++) {
     const c = ciclosEm(somaMes(mes, -k)).ciclos.filter((x) => x.sobra !== null && !x.entrada.herdado);
     if (c.length) sobras.push(c.reduce((s, x) => s + x.sobra, 0));
   }
   const media = sobras.length >= 2 ? sobras.reduce((a, b) => a + b, 0) / sobras.length : null;
-  const meta = { valor: metaValor, guardado_no_mes: guardado.variacao, sugestao: media && media > 0 ? Math.max(5000, Math.round(media / 2 / 5000) * 5000) : null, meses_para_sugestao: sobras.length };
+  const meta = {
+    valor: metaCfg ? metaCfg.valor : null, guardado_no_mes: guardado.variacao,
+    ...(await estadoMeta(env, u, metaCfg, mes)),
+    sugestao: media && media > 0 ? Math.max(5000, Math.round(media / 2 / 5000) * 5000) : null, meses_para_sugestao: sobras.length,
+  };
 
   const parceladosDoMes = parcelados.map((p) => ({ id: p.id, descricao: p.descricao, valor_parcela: p.valor_parcela, parcelas: p.parcelas, primeiro_mes: p.primeiro_mes, parcela_agora: parcelaEm(p, mes), cartao_id: p.cartao_id, pago_por: p.pago_por, ultimo_mes: somaMes(p.primeiro_mes, p.parcelas - 1) }))
     .filter((p) => difMeses(mes, p.ultimo_mes) >= 0); // os que já acabaram somem
@@ -257,12 +259,10 @@ export async function estadoDoMes(env, u, mes, { paraJean = false } = {}) {
     anterior: { mes: somaMes(mes, -1), entrou: mesAntes.entrou, saiu: mesAntes.saiu, guardou: totalDe('guardado', somaMes(mes, -2)) > 0 ? guardado.anterior - totalDe('guardado', somaMes(mes, -2)) : null },
   };
 
-  const desafioCfg = await lerJson(env, 'fin_desafio:' + u.id, null);
-  const desafio = desafioCfg && desafioCfg.valor ? await estadoDesafio(env, u, desafioCfg.valor, desafioCfg.desde) : null;
   const guardadas = await db(env).all(
     'SELECT d.id, d.data, d.valor, d.origem, i.nome FROM jean_fin_depositos d LEFT JOIN jean_fin_itens i ON i.id = d.item_id WHERE d.usuario_id = ? ORDER BY d.data DESC, d.id DESC LIMIT 8', u.id);
 
-  if (paraJean) return resumoParaJean({ padrao, fechado: !!(aberto && mes < aberto), mes, ciclos, sem_entrada, faturas, guardado, saldos, fgts, parceladosDoMes, combinados, meta, alertas, historico, gastosDoMes, itens, assinaturas: assinaturasDoMes, resumoMes, desafio });
+  if (paraJean) return resumoParaJean({ padrao, fechado: !!(aberto && mes < aberto), mes, ciclos, sem_entrada, faturas, guardado, saldos, fgts, parceladosDoMes, combinados, meta, alertas, historico, gastosDoMes, itens, assinaturas: assinaturasDoMes, resumoMes });
 
   const pix = await db(env).all('SELECT id, banco, tipo_chave, chave FROM jean_fin_pix WHERE usuario_id = ? ORDER BY ordem, id', u.id);
   return {
@@ -270,29 +270,36 @@ export async function estadoDoMes(env, u, mes, { paraJean = false } = {}) {
     mes_padrao: padrao, fechado: !!(aberto && mes < aberto),
     itens, ciclos, sem_entrada, faturas, guardado, saldos, fgts, parcelados: parceladosDoMes, combinados,
     gastos: gastosDoMes, meta, alertas, pix, historico, categorias: CATEGORIAS,
-    assinaturas: assinaturasDoMes, resumo_mes: resumoMes, desafio, guardadas, avisos: await avisosDoDono(env, u),
+    assinaturas: assinaturasDoMes, resumo_mes: resumoMes, guardadas, avisos: await avisosDoDono(env, u),
   };
 }
 
-// Desafio de guardar (28/12): meta por semana (segunda a domingo), contando os "guardei".
-// Sequência = semanas seguidas batidas; a semana atual só entra quando já bateu. Semanas de
-// antes do desafio começar não aparecem (não são "não batidas").
-async function estadoDesafio(env, u, valor, desde) {
-  const seg = segundaDe(hojeBR()), inicio = somaDias(seg, -7 * 11), primeira = desde ? segundaDe(desde) : inicio;
-  const ds = await db(env).all('SELECT data, valor FROM jean_fin_depositos WHERE usuario_id = ? AND data >= ?', u.id, inicio);
-  const semanas = [];
-  for (let k = 11; k >= 0; k--) {
-    const s = somaDias(seg, -7 * k), fim = somaDias(s, 6);
-    const g = ds.filter((d) => d.data >= s && d.data <= fim).reduce((a, d) => a + d.valor, 0);
-    if (s >= primeira) semanas.push({ inicio: s, guardado: g, ok: g >= valor });
+// fin_meta:<id> = {"valor", "desde"} (antes de 28/12 era só o número, sem "desde").
+async function lerMeta(env, u) {
+  const v = await lerJson(env, 'fin_meta:' + u.id, null);
+  if (typeof v === 'number') return v > 0 ? { valor: v, desde: null } : null;
+  return v && Number(v.valor) > 0 ? { valor: Number(v.valor), desde: mesValido(v.desde) ? v.desde : null } : null;
+}
+// Quanto foi guardado/investido ("Guardei") no mês e nos 5 anteriores; sequência = meses
+// seguidos batidos (o mês da tela só entra quando já bateu). Meses de antes da meta não contam.
+async function estadoMeta(env, u, cfg, mes) {
+  const inicio = somaMes(mes, -5);
+  const primeiro = cfg && cfg.desde && cfg.desde > inicio ? (cfg.desde > mes ? mes : cfg.desde) : inicio;
+  const ds = await db(env).all('SELECT mes, SUM(valor) AS total FROM jean_fin_depositos WHERE usuario_id = ? AND mes BETWEEN ? AND ? GROUP BY mes', u.id, primeiro, mes);
+  const meses = [];
+  for (let k = 5; k >= 0; k--) {
+    const m = somaMes(mes, -k);
+    if (m < primeiro) continue;
+    const g = (ds.find((d) => d.mes === m) || {}).total || 0;
+    meses.push({ mes: m, guardei: g, ok: !!cfg && g >= cfg.valor });
   }
   let sequencia = 0;
-  for (let k = semanas.length - 1; k >= 0; k--) {
-    if (semanas[k].ok) sequencia++;
-    else if (k !== semanas.length - 1) break;
+  for (let k = meses.length - 1; k >= 0; k--) {
+    if (meses[k].ok) sequencia++;
+    else if (k !== meses.length - 1) break;
   }
-  const atual = semanas[semanas.length - 1];
-  return { valor, semana: { inicio: seg, fim: somaDias(seg, 6), guardado: atual.guardado, falta: Math.max(0, valor - atual.guardado) }, sequencia, semanas: semanas.slice(-8) };
+  const g = meses[meses.length - 1].guardei;
+  return { guardei_no_mes: g, falta: cfg ? Math.max(0, cfg.valor - g) : null, sequencia, meses: cfg ? meses : [] };
 }
 
 // O que a Jean (Gemini) vê: valores em reais, sem ids de banco e SEM chaves Pix.
@@ -317,7 +324,9 @@ function resumoParaJean(e) {
     parcelados: e.parceladosDoMes.map((p) => `${p.descricao}: ${p.parcela_agora ? 'parcela ' + p.parcela_agora + '/' + p.parcelas : 'começa ' + nomeMes(p.primeiro_mes)} de ${reais(p.valor_parcela)} (${p.cartao_id ? 'cartão ' + (cartao.get(p.cartao_id) || '') : 'Pix, ' + (entrada.get(p.pago_por) || '')})`),
     combinados: e.combinados.map((c) => `${c.pessoa}${c.descricao ? ' (' + c.descricao + ')' : ''}: falta ${reais(c.falta)}`),
     gastos_do_mes: e.gastosDoMes.slice(0, 15).map((g) => `${g.data.slice(8, 10)}/${g.data.slice(5, 7)} ${g.descricao} (${g.categoria}) ${reais(g.valor)} · ${g.cartao_id ? 'cartão ' + (cartao.get(g.cartao_id) || '') : 'Pix/débito'}`),
-    meta: e.meta.valor ? `guardar ${reais(e.meta.valor)} por mês; neste mês o guardado mudou ${reais(e.meta.guardado_no_mes)}` : (e.meta.sugestao ? `sem meta; sugestão: ${reais(e.meta.sugestao)} por mês` : 'sem meta ainda'),
+    meta_de_guardar: e.meta.valor
+      ? `guardar/investir ${reais(e.meta.valor)} por mês; neste mês guardou ${reais(e.meta.guardei_no_mes)}${e.meta.falta ? ', faltam ' + reais(e.meta.falta) : ' (meta batida)'}; sequência de ${e.meta.sequencia} mês(es) batido(s); o total guardado mudou ${reais(e.meta.guardado_no_mes)} (inclui rendimento)`
+      : (e.meta.sugestao ? `sem meta; sugestão: ${reais(e.meta.sugestao)} por mês` : 'sem meta ainda') + `; neste mês guardou ${reais(e.meta.guardei_no_mes)}`,
     alertas: e.alertas.map((a) => a.texto),
     historico_12_meses: e.historico.itens.filter((i) => i.tipo === 'conta' || i.tipo === 'cartao').map((i) => `${i.nome}: ${i.valores.map((v, k) => v === null ? null : nomeMes(e.historico.meses[k]) + ' ' + reais(v)).filter(Boolean).slice(-6).join(', ') || 'sem histórico'}`),
     assinaturas: {
@@ -332,7 +341,6 @@ function resumoParaJean(e) {
       categorias_dos_gastos: e.resumoMes.categorias.map((c) => `${c.categoria} ${reais(c.valor)}`),
       mes_anterior: `${nomeMes(e.resumoMes.anterior.mes)}: entrou ${e.resumoMes.anterior.entrou === null ? '-' : reais(e.resumoMes.anterior.entrou)}, saiu ${reais(e.resumoMes.anterior.saiu)}, guardou ${e.resumoMes.anterior.guardou === null ? '-' : reais(e.resumoMes.anterior.guardou)}`,
     },
-    desafio_de_guardar: e.desafio ? `${reais(e.desafio.valor)} por semana; nesta semana guardou ${reais(e.desafio.semana.guardado)}${e.desafio.semana.falta ? ', faltam ' + reais(e.desafio.semana.falta) : ' (batido)'}; sequência de ${e.desafio.sequencia} semana(s)` : 'sem desafio (o dono liga na página Financeiro)',
   };
 }
 
@@ -445,7 +453,7 @@ export async function gravarValor(env, u, itemId, mes, valor, pago) {
   return { ok: true, item: i, antes: atual };
 }
 
-/** "Guardei 100 no Inter" (28/12): soma no guardado do mês aberto e conta para o desafio. */
+/** "Guardei 100 no Inter" (28/12): soma no guardado do mês aberto e conta para a meta do mês. */
 export async function gravarDeposito(env, u, itemId, valor, origem) {
   const i = await itemDoDono(env, u, itemId, ['guardado']);
   if (!i) return { erro: 'Investimento não encontrado.' };
@@ -508,13 +516,15 @@ export async function pagarPeloTelegram(env, u, itemId, mes) {
 // ------------------------------------------------------------------ avisos do dia (Telegram)
 // Chamado pelo despertador a cada minuto; trabalha UMA vez por dia (marca em
 // fin_avisos_feito:<id>): de manhã (9h) vencimentos e, no dia escolhido, o lembrete dos
-// saldos; sexta às 18h, o desafio. Devolve as mensagens; quem manda é o despertador.
+// saldos; dia 25 às 18h, a meta de guardar do mês. Devolve as mensagens; quem manda é o despertador.
 export async function avisosDoDia(env, u) {
   const agoraBR = new Date(Date.now() - FUSO_MS), hora = agoraBR.getUTCHours(), hoje = hojeBR();
   if (hora < 9 || hora >= 22) return [];
   const feito = await lerJson(env, 'fin_avisos_feito:' + u.id, {});
-  const sexta = agoraBR.getUTCDay() === 5 && hora >= 18;
-  if (feito.manha === hoje && (!sexta || feito.sexta === hoje)) return [];
+  // Meta do mês: dia 25 às 18h, só quando o mês aberto é o do calendário (com janeiro aberto
+  // em dezembro, o que se guarda já conta para janeiro: avisar em dezembro confundiria).
+  const diaMeta = Number(hoje.slice(8, 10)) >= 25 && hora >= 18;
+  if (feito.manha === hoje && (!diaMeta || feito.meta === hoje.slice(0, 7))) return [];
   const itens = await itensAtivos(env, u);
   if (!itens.length) return [];
   const cfg = await avisosDoDono(env, u), msgs = [];
@@ -553,15 +563,15 @@ export async function avisosDoDia(env, u) {
       }
     }
   }
-  if (sexta && feito.sexta !== hoje) {
-    feito.sexta = hoje;
-    const d = await lerJson(env, 'fin_desafio:' + u.id, null);
-    if (cfg.desafio && d && d.valor) {
-      const e = await estadoDesafio(env, u, d.valor, d.desde);
+  if (diaMeta && feito.meta !== hoje.slice(0, 7)) {
+    feito.meta = hoje.slice(0, 7);
+    const m = await lerMeta(env, u);
+    if (cfg.desafio && m && mes === hoje.slice(0, 7)) {
+      const e = await estadoMeta(env, u, m, mes);
       msgs.push({
-        texto: e.semana.falta
-          ? `🐷 Desafio da semana: você guardou ${reais(e.semana.guardado)} de ${reais(e.valor)}. Faltam ${reais(e.semana.falta)} até domingo.${e.sequencia ? ` Sequência: ${e.sequencia} semana${e.sequencia > 1 ? 's' : ''}.` : ''}\n\nQuando guardar, me diga: "guardei 100 no Inter".`
-          : `🎉 Desafio da semana batido: ${reais(e.semana.guardado)} guardados. Sequência: ${e.sequencia} semana${e.sequencia > 1 ? 's' : ''}.`,
+        texto: e.falta
+          ? `🐷 Meta de guardar de ${nomeMes(mes)}: você guardou/investiu ${reais(e.guardei_no_mes)} de ${reais(m.valor)}. Faltam ${reais(e.falta)} até o fim do mês.${e.sequencia ? ` Sequência: ${e.sequencia} ${e.sequencia > 1 ? 'meses' : 'mês'}.` : ''}\n\nQuando guardar ou investir, me diga: "guardei 100 no Inter".`
+          : `🎉 Meta de guardar de ${nomeMes(mes)} batida: ${reais(e.guardei_no_mes)} guardados. Sequência: ${e.sequencia} ${e.sequencia > 1 ? 'meses' : 'mês'}.`,
       });
     }
   }
@@ -754,7 +764,8 @@ export async function rotasFinanceiro({ request, env, u, partes, metodo, json })
     else {
       const v = Number(corpo.valor);
       if (!centavosOk(v) || !v) return json({ erro: 'Valor da meta inválido.' }, 400);
-      await db(env).run('INSERT INTO jean_config (chave, valor, atualizada_em) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizada_em = excluded.atualizada_em', chave, String(v), new Date().toISOString());
+      const antes = await lerMeta(env, u); // mudar o valor não zera a sequência
+      await gravarConfig(env, chave, { valor: v, desde: antes && antes.desde ? antes.desde : await mesPadrao(env, u) });
     }
     await audit('meta', 'jean_config', null, { valor: corpo.valor });
     return json({ ok: true });
@@ -794,7 +805,7 @@ export async function rotasFinanceiro({ request, env, u, partes, metodo, json })
     }
   }
 
-  // Guardei (28/12): soma no guardado e conta para o desafio. Desfazer tira a soma.
+  // Guardei (28/12): soma no guardado e conta para a meta do mês. Desfazer tira a soma.
   if (recurso === 'guardei') {
     if (metodo === 'POST') {
       const r = await gravarDeposito(env, u, corpo.item_id, Number(corpo.valor), 'tela');
@@ -811,18 +822,6 @@ export async function rotasFinanceiro({ request, env, u, partes, metodo, json })
       await audit('guardei-desfazer', 'jean_fin_depositos', d.id, { antes: d });
       return json({ ok: true });
     }
-  }
-
-  if (recurso === 'desafio' && metodo === 'PUT') {
-    const chave = 'fin_desafio:' + u.id;
-    if (corpo.valor === null) await db(env).run('DELETE FROM jean_config WHERE chave = ?', chave);
-    else {
-      const v = Number(corpo.valor);
-      if (!centavosOk(v) || !v) return json({ erro: 'Valor do desafio inválido.' }, 400);
-      await gravarConfig(env, chave, { valor: v, desde: hojeBR() });
-    }
-    await audit('desafio', 'jean_config', null, { valor: corpo.valor });
-    return json({ ok: true });
   }
 
   if (recurso === 'avisos' && metodo === 'PUT') {
