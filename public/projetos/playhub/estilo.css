@@ -142,6 +142,7 @@ button { user-select: none; -webkit-user-select: none; -webkit-touch-callout: no
 .passo h3 { margin: 0 0 .35rem; font-size: 1rem; }
 .passo p { margin: 0 0 .5rem; color: var(--suave); font-size: .92rem; }
 .passo p b { color: var(--texto); }
+.passo code { font: .85em ui-monospace, Consolas, monospace; background: #08090b; padding: .05rem .3rem; border-radius: 4px; overflow-wrap: anywhere; }
 .campo { display: grid; gap: .35rem; max-width: 20rem; }
 .campo span { font-size: .9rem; color: var(--suave); }
 .campo input { min-height: var(--toque); padding: 0 .85rem; border-radius: var(--raio); border: 1px solid var(--borda); background: var(--fundo); font-size: 16px; }

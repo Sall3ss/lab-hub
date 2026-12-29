@@ -39,6 +39,19 @@ Beta.
 - **Próximo passo:** o dono instala no PC CASA (Playnite, extensão pelo agente) e confere:
   jogos aparecendo com capa, "Jogar no PC" abrindo o jogo, Jean abrindo pelo cartão. Depois,
   etapa 2 (instalar jogo com cartão, PlayNite Watcher no Moonlight, rotinas da Jean).
+- 29/12: **agente 1.1.0** (pedidos do dono no primeiro teste no PC CASA):
+  - Ligar e desligar pelo atalho **"Playhub - ligar e desligar"** na área de trabalho (como o
+    Cortex), para nada rodar quando não está jogando. O `instalar` cria o atalho e não põe mais
+    para ligar com o Windows; `iniciar-com-windows` / `parar-de-iniciar` ficaram opcionais.
+    Ligado e parado, o agente é um Node de ~40 MB perguntando à nuvem a cada 8 s, sem uso de
+    processador; desligado, a página e a Jean avisam que o PC está desligado.
+  - O Playnite do dono está no **disco E** e o agente só procurava nos lugares padrão. Agora
+    procura sozinho (registro do Windows, Playnite aberto, pastas comuns em todos os discos),
+    aceita `instalar "E:\..."` e entende o Playnite portátil (extensões dentro da pasta dele,
+    sem `unins000.exe`). A pasta fica no `config.json`.
+  - No PC CASA o Node está em `C:\Program Files\nodejs\node.exe`, fora do caminho do
+    PowerShell: os comandos vão com o caminho completo (ou com o Path do usuário corrigido).
+  - O dono colou a primeira chave do PC na conversa: orientado a desconectar e gerar outra.
 - 29/12: o dono não entrava no painel do Sunshine (`https://localhost:47990`) por não saber
   o usuário e a senha. Caminho do próprio Sunshine (docs/troubleshooting.md, "Forgotten
   Credentials"): `sunshine.exe --creds <usuário> <senha>` na pasta dele, como administrador,
@@ -125,7 +138,7 @@ Exige Sunshine v2025.122+ e, no Windows 11, o Console Host como terminal padrão
 | Peça | Onde | O que faz |
 | --- | --- | --- |
 | Extensão do Playnite | `public/projetos/playhub/agente/extensao/` (`Playhub.psm1`, `extension.yaml`) | PowerShell, ~90 linhas, só ASCII (o PowerShell 5.1 lê arquivo sem BOM como ANSI). Nos eventos do Playnite (abriu, biblioteca atualizou, jogo abriu/fechou/instalou) grava `%APPDATA%\Playhub\biblioteca.json` e `jogando.json`. Sem internet, sem login, não muda nada no Playnite; jogo oculto fica fora. Menu "Playhub: mandar a lista agora". |
-| Agente do PC | `public/projetos/playhub/agente/playhub-agente.mjs` (1.0.0), em `C:\Playhub` | Node sem dependências, molde do Cortex: chave em DPAPI, trava de um agente por PC, laço que religa, atualiza sozinho. `conectar`, `instalar` (copia a extensão para `%APPDATA%\Playnite\Extensions\Playhub_Ponte`, liga com o Windows e já liga), `ligar`, `desligar`, `estado`, `remover`. Pergunta a cada 8 s; manda a lista só quando muda; reduz capas a 240 px com o System.Drawing do Windows (fora do Playnite). |
+| Agente do PC | `public/projetos/playhub/agente/playhub-agente.mjs` (1.1.0), em `C:\Playhub` | Node sem dependências, molde do Cortex: chave em DPAPI, trava de um agente por PC, laço que religa, atualiza sozinho. `conectar`, `instalar` (copia a extensão para `%APPDATA%\Playnite\Extensions\Playhub_Ponte`, liga com o Windows e já liga), `ligar`, `desligar`, `estado`, `remover`. Pergunta a cada 8 s; manda a lista só quando muda; reduz capas a 240 px com o System.Drawing do Windows (fora do Playnite). |
 | Pedidos (lista fechada) | `maquina.js` + agente | `abrir_jogo` = `Playnite.DesktopApp.exe --start <GUID>` sem shell, só id que está na lista local e instalado; `tela_cheia` = `Playnite.FullscreenApp.exe`; `atualizar_lista`. Pedido com mais de 2 min vira "vencido" e não roda; pego e sem resposta em 2 min vira "falhou". Dois toques iguais não viram dois pedidos. |
 | Nuvem | `migrations/0064_playhub_base.sql`, `api.js` (tela), `maquina.js` (PC) | `playhub_pcs` (só o hash da chave), `playhub_jogos`, `playhub_pedidos`. A lista inteira entra num comando só (`json_each`), regravando só a linha que mudou (limite grátis do D1). Capas no R2 (`<dono>/playhub-<guid>.jpg`), só JPEG até 300 KB e só de jogo da lista; saem com o jogo e com o PC desconectado. Auditoria em conectar, desconectar e cada pedido (com a origem: tela ou jean). |
 | Página `/playhub` | `public/projetos/playhub/` | Grade de capas (espaço reservado, sem pular), busca sem acento, Todos/Instalados/Favoritos, loja, ordem (recentes, A a Z, mais jogados), "Modo TV", "Jogando agora", janela do jogo com "Jogar no PC" acompanhando o pedido, aba PC (conectar com chave uma vez só, comandos prontos, mandar a lista de novo, desconectar com confirmação). Tema escuro de sala, um destaque âmbar. Passou por better-accessibility e mobile-native. |
@@ -137,9 +150,9 @@ Decisões de 29/12 (construção):
 - **Abrir pelo executável, não pelo `playnite://`:** o Playnite aceita `--start <id>` e
   `--startfullscreen` (`CmdLineOptions.cs`); o agente chama o exe com argumentos separados,
   sem passar por shell nem pelo tratador de endereços do Windows.
-- **Liga com o Windows por padrão** (diferente do Cortex, que o dono liga à mão): o agente do
-  Playhub só pergunta se há pedido, e a Jean precisa dele ligado para abrir jogo.
-- **Playnite portátil não é suportado pelo `instalar`** (procura `%APPDATA%\Playnite`).
+- ~~Liga com o Windows por padrão~~ (trocado na 1.1.0 a pedido do dono): o dono liga e
+  desliga pelo atalho; ligar com o Windows é opcional. Desligado, a Jean não abre jogo.
+- Playnite em outro disco e portátil: suportados desde a 1.1.0 (ver Estado).
 
 ## Pendente do dono
 

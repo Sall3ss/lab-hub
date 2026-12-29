@@ -142,7 +142,7 @@
     if (!tem) {
       var pc = estado.pcs[0], av = pc.playnite && pc.playnite.aviso;
       c.innerHTML = '<div class="vazio"><h2>A lista de jogos ainda não chegou</h2><p>' +
-        esc(!pc.online ? 'O PC ' + pc.nome + ' está desligado, ou o agente do Playhub não está rodando nele.' : av || 'Abra o Playnite no PC. Em até 1 minuto os jogos aparecem aqui.') +
+        esc(!pc.online ? 'O PC ' + pc.nome + ' está desligado, ou o Playhub está desligado nele (atalho "Playhub - ligar e desligar").' : av || 'Abra o Playnite no PC. Em até 1 minuto os jogos aparecem aqui.') +
         '</p><button type="button" class="btn" id="vazio-pc">Ver o PC</button></div>';
       $('#vazio-pc').onclick = abrirPc;
       return;
@@ -188,7 +188,7 @@
     var e = $('#jogo-estado'); e.className = 'jogo-estado';
     var bt = $('#jogar');
     if (!j.instalado) { bt.disabled = true; e.textContent = 'Não está instalado. Instale pelo Playnite no PC; pelo Playhub chega na etapa 2.'; }
-    else if (!on) { bt.disabled = true; e.textContent = 'O PC está desligado ou o agente do Playhub não está rodando.'; }
+    else if (!on) { bt.disabled = true; e.textContent = 'O PC está desligado, ou o Playhub está desligado nele: dois cliques no atalho "Playhub - ligar e desligar".'; }
     else { bt.disabled = false; e.textContent = ''; }
     $('#janela-jogo').showModal();
     if (!bt.disabled) bt.focus();
@@ -267,8 +267,10 @@
           '<button type="button" class="btn btn-fino btn-perigo" data-desconectar="' + p.id + '" data-nome="' + esc(p.nome) + '">Desconectar</button></div></div>';
       }).join('');
       corpo.innerHTML = (itens || '<p class="alerta">Nenhum PC conectado ainda.</p>') +
-        (r.pcs.length ? '<div class="passo"><h3>Ligar ou desligar o agente</h3><p>Ele liga sozinho com o Windows. Para mexer à mão, no PowerShell do PC:</p>' +
-          blocoCmd('cd C:\\Playhub\nnode playhub-agente.mjs ligar\n# outros: desligar, estado, remover') + '</div>' : '') +
+        (r.pcs.length ? '<div class="passo"><h3>Ligar e desligar</h3><p>No PC, <b>dois cliques no atalho "Playhub - ligar e desligar"</b> da área de trabalho: liga quando está desligado e desliga quando está ligado. Desligado, nada dele roda no PC, e a página e a Jean não abrem jogo.</p>' +
+          '<p>Se o atalho sumiu, no PowerShell do PC:</p>' +
+          blocoCmd('cd C:\\Playhub\nnode playhub-agente.mjs criar-atalho') +
+          '<p>Para ele ligar sozinho quando você entrar no Windows (opcional): <code>node playhub-agente.mjs iniciar-com-windows</code>. Para voltar a ligar só pelo atalho: <code>parar-de-iniciar</code>.</p></div>' : '') +
         '<form class="passo" id="f-pc" novalidate><h3>Conectar um PC</h3>' +
         '<p>Use no PC que tem o Playnite e o Sunshine. A chave aparece uma vez só.</p>' +
         '<label class="campo"><span>Nome do PC</span><input name="nome" data-mask="upper" maxlength="40" autocomplete="off" placeholder="CASA" aria-describedby="msg-pc"></label>' +
@@ -321,7 +323,10 @@
           'node playhub-agente.mjs conectar ' + PAINEL + ' ' + r.chave) +
         '<p>Deve aparecer <b>"Conectado! Este PC aparece no Playhub como ' + esc(r.nome) + '"</b>.</p></div>' +
       '<div class="passo"><h3>3. Instalar a ponte no Playnite e ligar</h3><p>No mesmo PowerShell:</p>' + blocoCmd('node playhub-agente.mjs instalar') +
-        '<p>Isso põe a extensão do Playhub no Playnite, faz o agente ligar sozinho com o Windows e já liga. Depois <b>feche e abra o Playnite</b> (inclusive pelo ícone perto do relógio). Em até 1 minuto os jogos aparecem aqui.</p></div>' +
+        '<p>Isso põe a extensão do Playhub no Playnite, cria na área de trabalho o atalho <b>Playhub - ligar e desligar</b> e já liga. Depois <b>feche e abra o Playnite</b> (inclusive pelo ícone perto do relógio). Em até 1 minuto os jogos aparecem aqui.</p>' +
+        '<p>Ele procura o Playnite sozinho, em qualquer disco. Se disser que não achou, rode com a pasta do Playnite (a que tem o <code>Playnite.DesktopApp.exe</code>), por exemplo:</p>' +
+        blocoCmd('node playhub-agente.mjs instalar "E:\\Playnite"') +
+        '<p>Daqui para frente: dois cliques no atalho liga; dois cliques de novo desliga.</p></div>' +
       '<div class="acoes"><button type="button" class="btn" id="pc-voltar">Pronto, voltar</button></div>';
     ligarCopiar(corpo);
     $('#pc-voltar').onclick = abrirPc;

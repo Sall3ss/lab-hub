@@ -15,9 +15,17 @@
 //
 // Uso (a aba PC do Playhub mostra os comandos prontos):
 //   node playhub-agente.mjs conectar <endereço do painel> <chave>   grava config.json
-//   node playhub-agente.mjs instalar     põe a extensão no Playnite, liga com o Windows e já liga
+//   node playhub-agente.mjs instalar ["<pasta do Playnite>"]   põe a extensão no Playnite, cria o atalho e já liga
+//                                        (sem pasta, procura: registro, Playnite aberto, pastas comuns em todos os discos)
+//   node playhub-agente.mjs criar-atalho "Playhub - ligar e desligar" na área de trabalho
+//   node playhub-agente.mjs alternar     liga se estiver desligado, desliga se estiver ligado
 //   node playhub-agente.mjs ligar | desligar | estado
-//   node playhub-agente.mjs remover      tira a extensão do Playnite e o "ligar com o Windows"
+//   node playhub-agente.mjs iniciar-com-windows | parar-de-iniciar   (opcional) ligar sozinho
+//   node playhub-agente.mjs remover      tira a extensão, o atalho e o "ligar com o Windows"
+//
+// 1.1.0 (29/12, pedido do dono): quem liga e desliga é o dono, pelo atalho (como no Cortex),
+// para não deixar nada rodando quando não está jogando. Desligado, nada dele roda no PC, e a
+// página e a Jean avisam que o PC está desligado. Ligar com o Windows virou opcional.
 //   node playhub-agente.mjs              roda nesta janela (para ver o que acontece)
 //
 // Autoria: Claude (Opus 5.5), Lab Hub, 29/12/2026.
@@ -28,7 +36,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
-const VERSAO = '1.0.0';
+const VERSAO = '1.1.0';
 const WIN = process.platform === 'win32';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const EU = resolve(fileURLToPath(import.meta.url));
@@ -43,8 +51,10 @@ const APPDATA = process.env.APPDATA || '';
 const PASTA_DADOS = process.env.PLAYHUB_DADOS || join(APPDATA, 'Playhub');
 const ARQ_BIBLIOTECA = join(PASTA_DADOS, 'biblioteca.json');
 const ARQ_JOGANDO = join(PASTA_DADOS, 'jogando.json');
-const PASTA_EXTENSAO = join(APPDATA, 'Playnite', 'Extensions', 'Playhub_Ponte');
 const INICIAR_WIN = join(APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Playhub agente.cmd');
+const ARQ_ALTERNAR = join(AQUI, 'playhub-alternar.cmd');
+const ARQ_ICONE = join(AQUI, 'playhub.ico');
+const NOME_ATALHO = 'Playhub - ligar e desligar.lnk';
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_CAPA = 300 * 1024;
 
@@ -117,17 +127,51 @@ function jogandoAgora() {
   const j = lerJson(ARQ_JOGANDO);
   return j && typeof j.id === 'string' && GUID.test(j.id) ? j.id.toLowerCase() : null;
 }
-function exePlaynite(b, nome) {
-  const pasta = b && typeof b.playnite === 'string' ? b.playnite : join(process.env.LOCALAPPDATA || '', 'Playnite');
-  const exe = join(pasta, nome);
-  return existsSync(exe) ? exe : null;
+// ---------------------------------------------------------------- onde está o Playnite
+// 1.1.0 (29/12): o Playnite pode estar em outro disco (o do dono está no E:) ou ser a versão
+// portátil. Instalado com instalador (tem unins000.exe), as extensões ficam em
+// %APPDATA%\Playnite\Extensions; portátil, dentro da própria pasta dele (PlaynitePaths.cs).
+// A pasta achada no "instalar" fica no config.json.
+const ehPastaPlaynite = (p) => typeof p === 'string' && !!p && existsSync(join(p, 'Playnite.DesktopApp.exe'));
+function dadosPlaynite(programa) {
+  const portatil = !existsSync(join(programa, 'unins000.exe'));
+  return { programa, portatil, extensao: join(portatil ? programa : join(APPDATA, 'Playnite'), 'Extensions', 'Playhub_Ponte') };
 }
-function estadoPlaynite() {
+function procurarPlaynite() {
+  const lista = [join(process.env.LOCALAPPDATA || '', 'Playnite')];
+  if (WIN) {
+    // Registro (desinstalar programas), Playnite aberto agora e pastas comuns em todos os discos.
+    const r = powershell([
+      '$c = @()',
+      "foreach ($k in 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*') {",
+      "  Get-ItemProperty $k -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Playnite*' -and $_.InstallLocation } | ForEach-Object { $c += $_.InstallLocation } }",
+      "Get-Process Playnite.DesktopApp, Playnite.FullscreenApp -ErrorAction SilentlyContinue | Where-Object { $_.Path } | ForEach-Object { $c += (Split-Path $_.Path) }",
+      "Get-PSDrive -PSProvider FileSystem | ForEach-Object { foreach ($s in 'Playnite', 'Program Files\\Playnite', 'Program Files (x86)\\Playnite', 'Games\\Playnite', 'Jogos\\Playnite', 'Programas\\Playnite') { $c += (Join-Path $_.Root $s) } }",
+      "$c | ForEach-Object { $_.TrimEnd('\\') }",
+    ].join('\n'));
+    lista.push(...String(r.stdout || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+  }
+  const vistos = new Set();
+  return lista.map((p) => resolve(p)).filter((p) => { const k = p.toLowerCase(); if (vistos.has(k)) return false; vistos.add(k); return ehPastaPlaynite(p); });
+}
+// O Playnite deste PC: o do config.json, senão o que a extensão contou, senão a pasta padrão.
+function playniteDe(cfg, b) {
+  for (const p of [cfg && cfg.playnite && cfg.playnite.programa, b && b.playnite, join(process.env.LOCALAPPDATA || '', 'Playnite')]) {
+    if (ehPastaPlaynite(p)) return dadosPlaynite(p);
+  }
+  return null;
+}
+function exePlaynite(cfg, b, nome) {
+  const pl = playniteDe(cfg, b);
+  return pl && existsSync(join(pl.programa, nome)) ? join(pl.programa, nome) : null;
+}
+function estadoPlaynite(cfg) {
   const b = biblioteca();
-  const achado = !!exePlaynite(b, 'Playnite.DesktopApp.exe');
-  const extensao = existsSync(join(PASTA_EXTENSAO, 'Playhub.psm1'));
+  const pl = playniteDe(cfg, b);
+  const achado = !!pl;
+  const extensao = !!pl && existsSync(join(pl.extensao, 'Playhub.psm1'));
   let aviso = null;
-  if (!achado && !b) aviso = 'Playnite não encontrado neste PC (instale pelo playnite.link).';
+  if (!achado && !b) aviso = 'Playnite não encontrado neste PC. Rode o instalar com a pasta dele, ex.: node playhub-agente.mjs instalar "E:\\Playnite".';
   else if (!extensao) aviso = 'Extensão do Playhub não instalada (rode: node playhub-agente.mjs instalar).';
   else if (!b) aviso = 'A extensão ainda não gravou a lista: feche e abra o Playnite.';
   return { achado, extensao, lista_em: b ? b.gerado_em : null, aviso };
@@ -219,12 +263,12 @@ async function executar(cfg, p) {
     const jogo = b && b.jogos.find((g) => String(g.id).toLowerCase() === id);
     if (!jogo) throw new Error('o jogo não está na lista do Playnite deste PC');
     if (!jogo.instalado) throw new Error('o jogo não está instalado');
-    const exe = exePlaynite(b, 'Playnite.DesktopApp.exe') || (WIN ? null : 'Playnite.DesktopApp.exe');
+    const exe = exePlaynite(cfg, b, 'Playnite.DesktopApp.exe') || (WIN ? null : 'Playnite.DesktopApp.exe');
     if (!exe) throw new Error('Playnite não encontrado neste PC');
     abrirPrograma(exe, ['--start', id]);
     log(`Abrindo ${jogo.nome} pelo Playnite.`);
   } else if (p.tipo === 'tela_cheia') {
-    const exe = exePlaynite(b, 'Playnite.FullscreenApp.exe') || (WIN ? null : 'Playnite.FullscreenApp.exe');
+    const exe = exePlaynite(cfg, b, 'Playnite.FullscreenApp.exe') || (WIN ? null : 'Playnite.FullscreenApp.exe');
     if (!exe) throw new Error('Playnite não encontrado neste PC');
     abrirPrograma(exe, []);
     log('Abrindo o Playnite em tela cheia.');
@@ -252,7 +296,7 @@ async function principal() {
     try {
       if (existsSync(ARQ_PARAR)) { await sair('Pedido de desligar recebido.'); break; }
       if (Date.now() - oiEm > 5 * 60000) {
-        const pl = estadoPlaynite();
+        const pl = estadoPlaynite(cfg);
         const oi = await painel(cfg, '/oi', { corpo: { versao: VERSAO, playnite: pl, jogando: jogandoAgora() } });
         if (!oiEm) log(`Conectado como PC "${oi.nome}".` + (pl.aviso ? ' Aviso: ' + pl.aviso : ''));
         oiEm = Date.now();
@@ -353,17 +397,79 @@ async function desligar() {
     else { try { process.kill(pid); } catch { /* */ } }
     try { unlinkSync(ARQ_TRAVA); } catch { /* */ }
   }
-  console.log('Agente do Playhub DESLIGADO. A Jean e a página não abrem jogo até ligar de novo.');
+  console.log('');
+  console.log('  Playhub DESLIGADO. Nada dele roda neste PC até você ligar de novo.');
+  console.log('  Enquanto isso, a página e a Jean não abrem jogo (avisam que o PC está desligado).');
+}
+function ligar() {
+  if (pidRodando()) { console.log('O Playhub já está ligado.'); return; }
+  try { unlinkSync(ARQ_PARAR); } catch { /* */ }
+  ligarEmSegundoPlano();
+  console.log('');
+  console.log('  Playhub LIGADO (minimizado na barra de tarefas).');
+  console.log('  A página e a Jean já podem abrir jogo neste PC. Para desligar: dois cliques no atalho de novo.');
+}
+async function alternar() {
+  if (!lerConfig()) { console.log('Este PC ainda não está conectado (passo 2 da aba PC do Playhub).'); process.exit(1); }
+  if (pidRodando()) await desligar(); else ligar();
 }
 
-async function instalar() {
+// Atalho na área de trabalho (a pasta vem do Windows: funciona com a área de trabalho no OneDrive).
+const aspas = (t) => "'" + String(t).replace(/'/g, "''") + "'";
+function powershell(ps) {
+  return spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')],
+    { encoding: 'utf8', windowsHide: true });
+}
+async function criarAtalho(cfg) {
+  criarLaco();
+  writeFileSync(ARQ_ALTERNAR, ['@echo off', 'title Playhub', `cd /d "${AQUI}"`,
+    `"${process.execPath}" "${EU}" alternar`, 'timeout /t 5 >nul', ''].join('\r\n'));
+  try {
+    const r = await fetch(cfg.painel + '/projetos/playhub/agente/playhub.ico', { signal: AbortSignal.timeout(30000) });
+    if (r.ok) writeFileSync(ARQ_ICONE, Buffer.from(await r.arrayBuffer()));
+  } catch { /* sem ícone próprio, fica o padrão */ }
+  const r = powershell([
+    "$d = [Environment]::GetFolderPath('Desktop')",
+    `$s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d ${aspas(NOME_ATALHO)}))`,
+    `$s.TargetPath = ${aspas(ARQ_ALTERNAR)}`, `$s.WorkingDirectory = ${aspas(AQUI)}`,
+    "$s.Description = 'Liga ou desliga o agente do Playhub neste PC'",
+    existsSync(ARQ_ICONE) ? `$s.IconLocation = ${aspas(ARQ_ICONE + ',0')}` : '',
+    '$s.Save()',
+  ].filter(Boolean).join('; '));
+  if (r.status !== 0) throw new Error('não consegui criar o atalho: ' + (r.stderr || r.error?.message || '').trim().slice(0, 200));
+  if (existsSync(INICIAR_WIN)) { unlinkSync(INICIAR_WIN); console.log('(Tirei o "ligar sozinho com o Windows": agora é você quem liga, pelo atalho.)'); }
+  console.log('Atalho "Playhub - ligar e desligar" criado na área de trabalho.');
+}
+function apagarAtalho() {
+  const r = powershell(`$a = Join-Path ([Environment]::GetFolderPath('Desktop')) ${aspas(NOME_ATALHO)}; if (Test-Path -LiteralPath $a) { Remove-Item -LiteralPath $a; 'APAGADO' }`);
+  if (/APAGADO/.test(r.stdout || '')) console.log('Atalho tirado da área de trabalho.');
+}
+
+async function instalar(pastaDada) {
   const cfg = lerConfig();
   if (!cfg) { console.log('Conecte este PC primeiro (passo 2 da aba PC).'); process.exit(1); }
-  if (!existsSync(join(APPDATA, 'Playnite'))) {
-    console.log('Não achei o Playnite deste usuário (%APPDATA%\\Playnite). Instale pelo playnite.link, abra uma vez e rode de novo.');
-    console.log('(Playnite portátil não é suportado por este instalador.)');
-    process.exit(1);
+  let programa = null;
+  if (pastaDada) {
+    programa = resolve(pastaDada.replace(/^"|"$/g, ''));
+    if (!ehPastaPlaynite(programa)) {
+      console.log(`Não achei o Playnite.DesktopApp.exe em ${programa}. Confira a pasta (é a que tem o Playnite.DesktopApp.exe).`);
+      process.exit(1);
+    }
+  } else {
+    console.log('Procurando o Playnite neste PC…');
+    const achados = procurarPlaynite();
+    if (!achados.length) {
+      console.log('Não achei o Playnite. Abra o Playnite e rode de novo, ou diga a pasta dele (a que tem o Playnite.DesktopApp.exe):');
+      console.log('  node playhub-agente.mjs instalar "E:\\Playnite"');
+      process.exit(1);
+    }
+    programa = achados[0];
+    if (achados.length > 1) console.log('Achei mais de um Playnite; uso o primeiro. Para escolher outro: node playhub-agente.mjs instalar "<pasta>". Achados:\n  ' + achados.join('\n  '));
   }
+  const pl = dadosPlaynite(programa);
+  console.log(`Playnite: ${pl.programa}${pl.portatil ? ' (portátil)' : ''}`);
+  gravarConfig({ ...cfg, playnite: { programa: pl.programa } });
+  const PASTA_EXTENSAO = pl.extensao;
   mkdirSync(PASTA_EXTENSAO, { recursive: true });
   for (const nome of ['extension.yaml', 'Playhub.psm1']) {
     const r = await fetch(cfg.painel + '/projetos/playhub/agente/extensao/' + nome, { signal: AbortSignal.timeout(30000) });
@@ -372,20 +478,21 @@ async function instalar() {
     writeFileSync(join(PASTA_EXTENSAO, nome), txt.replace(/\r?\n/g, '\r\n'));
   }
   console.log('Extensão "Playhub (ponte do Lab Hub)" instalada em:', PASTA_EXTENSAO);
-  criarLaco();
-  writeFileSync(INICIAR_WIN, `@echo off\r\nstart "Playhub agente" /min "${ARQ_LACO}"\r\n`);
-  console.log('O agente liga sozinho (minimizado) quando você entrar no Windows.');
-  if (!pidRodando()) ligarEmSegundoPlano();
+  await criarAtalho(cfg);
+  if (pidRodando()) { await desligar(); }   // religa para ler a pasta nova do Playnite
+  ligar();
   console.log('');
-  console.log('  Agente do Playhub LIGADO.');
   console.log('  Agora FECHE e ABRA o Playnite (inclusive pela bandeja, perto do relógio)');
   console.log('  para ele carregar a extensão. Em até 1 minuto os jogos aparecem no Playhub.');
+  console.log('  Daqui para frente: dois cliques no atalho "Playhub - ligar e desligar".');
 }
 
 async function remover() {
   await desligar();
   try { unlinkSync(INICIAR_WIN); console.log('Não liga mais sozinho com o Windows.'); } catch { /* */ }
-  if (existsSync(PASTA_EXTENSAO)) { rmSync(PASTA_EXTENSAO, { recursive: true, force: true }); console.log('Extensão tirada do Playnite (feche e abra o Playnite).'); }
+  if (WIN) apagarAtalho();
+  const pl = playniteDe(lerConfig(), biblioteca());
+  if (pl && existsSync(pl.extensao)) { rmSync(pl.extensao, { recursive: true, force: true }); console.log('Extensão tirada do Playnite (feche e abra o Playnite).'); }
   console.log('Para desconectar este PC de vez, use "Desconectar" na aba PC do Playhub.');
 }
 
@@ -396,10 +503,11 @@ if (cmd === 'conectar') {
     console.log('Uso: node playhub-agente.mjs conectar https://<painel> <chave ph_...>');
     process.exit(1);
   }
-  const cfg = { painel: a1.replace(/\/$/, ''), chave: a2 };
+  const antigo = lerConfig() || {};
+  const cfg = { painel: a1.replace(/\/$/, ''), chave: a2, ...(antigo.playnite ? { playnite: antigo.playnite } : {}) };
   gravarConfig(cfg);
   try {
-    const oi = await painel(cfg, '/oi', { corpo: { versao: VERSAO, playnite: estadoPlaynite() } });
+    const oi = await painel(cfg, '/oi', { corpo: { versao: VERSAO, playnite: estadoPlaynite(cfg) } });
     console.log(`Conectado! Este PC aparece no Playhub como "${oi.nome}".`);
     console.log('Falta: node playhub-agente.mjs instalar');
   } catch (e) {
@@ -407,21 +515,37 @@ if (cmd === 'conectar') {
   }
 } else if (cmd === 'instalar') {
   if (!WIN) { console.log('Só no Windows.'); process.exit(1); }
-  await instalar().catch((e) => { console.log('Não instalei:', e.message); process.exit(1); });
+  await instalar(a1).catch((e) => { console.log('Não instalei:', e.message); process.exit(1); });
 } else if (cmd === 'remover') {
   await remover();
+} else if (cmd === 'criar-atalho') {
+  if (!WIN) { console.log('Só no Windows.'); process.exit(1); }
+  const cfg = lerConfig();
+  if (!cfg) { console.log('Conecte este PC primeiro (passo 2 da aba PC).'); process.exit(1); }
+  await criarAtalho(cfg).catch((e) => { console.log(e.message); process.exit(1); });
+  if (!pidRodando()) ligar();
+} else if (cmd === 'alternar') {
+  await alternar();
+} else if (cmd === 'iniciar-com-windows') {
+  if (!WIN) { console.log('Só no Windows.'); process.exit(1); }
+  criarLaco();
+  writeFileSync(INICIAR_WIN, `@echo off\r\nstart "Playhub agente" /min "${ARQ_LACO}"\r\n`);
+  console.log('Pronto: o Playhub liga sozinho (minimizado) quando você entrar no Windows. O atalho continua desligando.');
+} else if (cmd === 'parar-de-iniciar') {
+  try { unlinkSync(INICIAR_WIN); console.log('O Playhub não liga mais sozinho com o Windows.'); } catch { console.log('Não estava ligando sozinho.'); }
 } else if (cmd === 'ligar') {
-  if (pidRodando()) console.log('O agente do Playhub já está ligado.');
-  else { try { unlinkSync(ARQ_PARAR); } catch { /* */ } ligarEmSegundoPlano(); console.log('Agente do Playhub LIGADO (minimizado na barra de tarefas).'); }
+  ligar();
 } else if (cmd === 'desligar') {
   await desligar();
 } else if (cmd === 'estado') {
-  const pl = estadoPlaynite();
-  console.log(`Agente: ${pidRodando() ? 'ligado' : 'desligado'} · versão ${VERSAO}`);
-  console.log(`Playnite: ${pl.achado ? 'encontrado' : 'não encontrado'} · extensão: ${pl.extensao ? 'instalada' : 'não instalada'} · lista: ${pl.lista_em || 'ainda não gravada'}`);
+  const cfgE = lerConfig();
+  const pl = estadoPlaynite(cfgE);
+  const onde = playniteDe(cfgE, biblioteca());
+  console.log(`Agente: ${pidRodando() ? 'ligado' : 'desligado'} · versão ${VERSAO} · liga com o Windows: ${existsSync(INICIAR_WIN) ? 'sim' : 'não'}`);
+  console.log(`Playnite: ${onde ? onde.programa + (onde.portatil ? ' (portátil)' : '') : 'não encontrado'} · extensão: ${pl.extensao ? 'instalada' : 'não instalada'} · lista: ${pl.lista_em || 'ainda não gravada'}`);
   if (pl.aviso) console.log('Aviso:', pl.aviso);
 } else if (!cmd) {
   principal().catch((e) => { log('Erro inesperado:', e.stack || e.message); process.exit(1); });
 } else {
-  console.log('Comandos: conectar | instalar | ligar | desligar | estado | remover | (vazio para rodar)');
+  console.log('Comandos: conectar | instalar | criar-atalho | alternar | ligar | desligar | estado | iniciar-com-windows | parar-de-iniciar | remover | (vazio para rodar)');
 }

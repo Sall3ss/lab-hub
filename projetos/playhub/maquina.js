@@ -19,7 +19,7 @@
 import { db } from '../../lib/db.js';
 import { arquivos, chaveDe, temDeposito } from '../../lib/arquivos.js';
 
-export const AGENTE_VERSAO = '1.0.0';            // muda junto com public/projetos/playhub/agente/playhub-agente.mjs
+export const AGENTE_VERSAO = '1.1.0';            // muda junto com public/projetos/playhub/agente/playhub-agente.mjs
 export const PC_ONLINE_MS = 90 * 1000;           // o agente pergunta a cada 8 s e grava "visto" a cada 30 s
 export const PEDIDO_VALE_MS = 2 * 60 * 1000;     // pedido mais velho que isso não roda (PC ligado depois)
 const VISTO_A_CADA_MS = 30 * 1000;               // poupa escrita no D1
