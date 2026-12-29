@@ -158,9 +158,10 @@ async function prepararPedido(env, u, r, nomeDono) {
   const sistema = instrucaoDeSistema({ nomeDono, hoje }) + '\n\n' + await contextoParaJean(env, u.id, null, 'Rotina agendada') +
     `\n\n## Esta é uma ROTINA agendada pelo dono ("${r.titulo}", ${rotinaEmTexto(r)})\nO dono não está digitando agora: a resposta vai ser FALADA no tablet e enviada no Telegram. Faça o que a rotina pede usando as ferramentas de consulta, e responda curto (até umas 6 frases), direto, sem tabela e sem código. Não pergunte nada de volta.`;
   let resposta = '', fim = null;
+  const turno = { deFora: false }; // 29/12 (escudo.js): vale para a rotina inteira
   for await (const p of responder(env, {
     sistema, historico: [{ papel: 'usuario', conteudo: r.texto }],
-    ferramentas: declaracoesDeConsulta(), executar: (nome, args) => executar(env, u, null, nome, args),
+    ferramentas: declaracoesDeConsulta(), executar: (nome, args) => executar(env, u, null, nome, args, null, { turno }),
   })) {
     if (p.fim) { fim = p; break; }
     if (p.texto) resposta += p.texto;

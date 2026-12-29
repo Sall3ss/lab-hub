@@ -27,6 +27,8 @@ import { estadoDoMes, mesPadrao, mesValido, validarLancamento, aplicarLancamento
 import { motivoDoNome, avisoVisitante, propostaDoVisitante, listaNoTelegram } from './telegram.js';
 import { nomeDaLista, todasAsListas, itensDaLista, adicionar, marcar, remover, limparMarcados, apagarLista, juntar } from './listas.js';
 import { ligarVisitante, FERRAMENTAS_DO_VISITANTE } from './visitante.js';
+import { CONSULTAS_DE_FORA, DIRETAS_SEMPRE_LIVRES, blindar, resumoDaDireta } from './escudo.js';
+import { podeSempre, sempreLiberada, liberarSempre } from './sempre-pode.js';
 
 const FASES = ['beta', 'pronto', 'migrado'];
 const TIPOS_MEMORIA = ['fato', 'preferencia', 'decisao', 'regra'];
@@ -243,11 +245,29 @@ const limpo = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
  */
 export async function executar(env, u, conversaId, nome, args, missaoId = null, opcoes = {}) {
   args = args || {};
+  // 29/12 (escudo.js): turno = { deFora } da resposta em andamento. Missão (sozinha, em
+  // segundo plano) conta sempre como "de fora": nada direto que mude algo sem o OK do dono.
+  const turno = opcoes.turno || { deFora: !!missaoId };
   try {
     // 20/12: modo visitante - só o que está na lista; sugestão vira cartão que só o dono aprova
     if (opcoes.visitante && !FERRAMENTAS_DO_VISITANTE.includes(nome)) return { resposta: { erro: 'modo visitante: quem está falando não é o dono, então isso não está liberado. Diga com gentileza que só o Matheus autoriza.' } };
-    if (CONSULTAS.has(nome)) return { resposta: await consultar(env, u, nome, args) };
-    if (DIRETAS.has(nome)) return { resposta: await direta(env, u, conversaId, nome, args) };
+    if (CONSULTAS.has(nome)) {
+      const r = await consultar(env, u, nome, args);
+      if (!CONSULTAS_DE_FORA.has(nome) || (r && r.erro)) return { resposta: r };
+      turno.deFora = true;
+      return { resposta: await blindar(env, nome, r) };
+    }
+    if (DIRETAS.has(nome)) {
+      if (!turno.deFora || DIRETAS_SEMPRE_LIVRES.has(nome)) return { resposta: await direta(env, u, conversaId, nome, args) };
+      // Escudo: depois de ler algo de fora, o que age na hora vira cartão.
+      const r = await db(env).run(
+        "INSERT INTO jean_acoes (usuario_id, conversa_id, ferramenta, argumentos, estado, criada_em, missao_id) VALUES (?, ?, ?, ?, 'pendente', ?, ?)",
+        u.id, conversaId, nome, JSON.stringify({ ...args, _resumo: resumoDaDireta(nome, args), _escudo: true }), new Date().toISOString(), missaoId,
+      );
+      const acao = { id: r.meta.last_row_id, ferramenta: nome, estado: 'pendente', resumo: resumoDaDireta(nome, args), escudo: true };
+      await somarUso(env, 'escudo_cartoes').catch(() => {});
+      return { resposta: { situacao: 'aguardando_confirmacao_do_dono', motivo: 'escudo de segurança: nesta resposta você leu conteúdo de fora, então o que age na hora virou cartão. Diga ao dono que deixou o cartão para ele confirmar.', acao_id: acao.id }, acao };
+    }
     const proposta = await validarProposta(env, u, nome, args);
     if (proposta.erro) return { resposta: { erro: proposta.erro } };
     const r = await db(env).run(
@@ -259,9 +279,16 @@ export async function executar(env, u, conversaId, nome, args, missaoId = null, 
       const foi = await propostaDoVisitante(env, u.id, acao).catch(() => false);
       return { resposta: { situacao: foi ? 'enviada_ao_dono_no_telegram' : 'guardada_para_o_dono_aprovar', acao_id: acao.id, resumo: proposta.resumo }, acao };
     }
+    // 29/12 (ideia 4, "Sempre pode"): o dono liberou esse tipo de cartão. Nunca em missão,
+    // nunca com visitante, nunca depois de ler conteúdo de fora.
+    if (!missaoId && !turno.deFora && sempreLiberada(nome) && await podeSempre(env, u, nome)) {
+      const feito = await decidirAcao(env, u, 'jean-sempre-pode', acao.id, 'confirmar');
+      if (feito.status === 200) return { resposta: { situacao: 'feito', como: 'o dono deixou esse tipo de ação liberado (Sempre pode): já está feito, diga em uma frase', resumo: proposta.resumo }, acao: { ...feito.corpo.acao, automatica: true } };
+      return { resposta: { situacao: 'aguardando_confirmacao_do_dono', acao_id: acao.id, resumo: proposta.resumo, aviso: feito.corpo.erro }, acao };
+    }
     return {
       resposta: { situacao: 'aguardando_confirmacao_do_dono', acao_id: acao.id, resumo: proposta.resumo },
-      acao,
+      acao: { ...acao, pode_sempre: sempreLiberada(nome) },
     };
   } catch (e) {
     console.error('[jean/ferramenta]', nome, e && e.message);
@@ -709,6 +736,19 @@ async function validarProposta(env, u, nome, a) {
   return { erro: 'ferramenta desconhecida' };
 }
 
+/**
+ * 29/12: o dono apertou "Sempre pode" no cartão: confirma este e libera o tipo (sempre-pode.js).
+ * Cartão do escudo, de visitante ou de missão não libera nada (só confirma pelo botão normal).
+ */
+export async function decidirSempre(env, u, ip, acaoId) {
+  const a = await db(env).first('SELECT ferramenta, argumentos, missao_id FROM jean_acoes WHERE id = ? AND usuario_id = ?', acaoId, u.id);
+  if (!a) return { status: 404, corpo: { erro: 'ação não encontrada' } };
+  if (!sempreLiberada(a.ferramenta) || a.missao_id || /"_(escudo|visitante)":true/.test(a.argumentos || '')) return { status: 400, corpo: { erro: 'Esse cartão não pode virar "Sempre pode": confirme pelo botão normal.' } };
+  const r = await decidirAcao(env, u, ip, acaoId, 'confirmar');
+  if (r.status === 200) await liberarSempre(env, u, a.ferramenta, ip);
+  return r;
+}
+
 /** O dono apertou Confirmar ou Recusar no cartao. */
 export async function decidirAcao(env, u, ip, acaoId, decisao) {
   const a = await db(env).first('SELECT * FROM jean_acoes WHERE id = ? AND usuario_id = ?', acaoId, u.id);
@@ -801,6 +841,12 @@ export async function decidirAcao(env, u, ip, acaoId, decisao) {
   } else if (a.ferramenta === 'propor_missao') {
     const m = await criarMissao(env, u, { objetivo: args.objetivo, titulo: args.titulo, projeto: args.projeto, conversaId: a.conversa_id });
     entidade = 'jean_missoes'; entidadeId = m.id; resultado = { missao_id: m.id };
+  } else if (args._escudo && DIRETAS.has(a.ferramenta)) {
+    // 29/12: ação direta que o escudo segurou; o dono confirmou, agora roda.
+    const limpos = Object.fromEntries(Object.entries(args).filter(([k]) => !k.startsWith('_')));
+    resultado = await direta(env, u, a.conversa_id, a.ferramenta, limpos);
+    if (resultado && resultado.erro) return { status: 409, corpo: { erro: String(resultado.erro) } };
+    entidade = 'jean_escudo'; entidadeId = null;
   } else {
     return { status: 400, corpo: { erro: 'ação desconhecida' } };
   }
@@ -817,7 +863,10 @@ export function publica(a) {
   try { args = JSON.parse(a.argumentos); } catch { /* nada */ }
   let resultado = null;
   try { resultado = a.resultado ? JSON.parse(a.resultado) : null; } catch { /* nada */ }
-  return { id: a.id, ferramenta: a.ferramenta, estado: a.estado, resumo: args._resumo || resumoDe(a.ferramenta, args), missao_id: a.missao_id || (resultado && resultado.missao_id) || null, so_telegram: !!args._visitante };
+  return {
+    id: a.id, ferramenta: a.ferramenta, estado: a.estado, resumo: args._resumo || resumoDe(a.ferramenta, args), missao_id: a.missao_id || (resultado && resultado.missao_id) || null, so_telegram: !!args._visitante,
+    escudo: !!args._escudo, pode_sempre: a.estado === 'pendente' && !args._escudo && !args._visitante && !a.missao_id && sempreLiberada(a.ferramenta),
+  };
 }
 
 function resumoDe(nome, args) {

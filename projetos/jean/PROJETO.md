@@ -1174,6 +1174,56 @@ Telegram → palavra de chamada "Jean" no tablet.
     nem erro. Corrigido no teste: "desliga o ar" achava a "Luz do qu-ar-to" (nome por pedaço
     agora só com 3+ letras, e TV/ar vão direto ao controle).
 
+- 29/12 - **Avaliação do OpenJarvis e do Kokoro; voz que não troca; escudo, filtro e mais 3
+  ideias** (pedido do dono: avaliar os dois projetos abertos com foco em segurança; Kokoro
+  recusado por ele, "das 5 ideias pode realizar as 5 dando prioridade as recomendadas 1 e 2").
+  - **Avaliação (só leitura do código, nada instalado):** OpenJarvis (Stanford, Apache-2.0) é
+    um assistente que roda num PC com Ollama: não encaixa (regra "nada na VPS"); tem estatística
+    de uso para a equipe deles (PostHog num IP solto da AWS, desligada por padrão, mas Enter =
+    "sim" no terminal), skills do catálogo OpenClaw (centenas de maliciosas achadas em 2026),
+    agentes que rodam comandos e WhatsApp não oficial (Baileys). Ficaram só as ideias.
+    Kokoro (voz local, Apache-2.0; espeak-ng GPL-3.0): código limpo, só baixa modelo/vozes do
+    Hugging Face; mas o português é fraco (3 vozes sem nota, desligadas no kokoro.js) e 86 a
+    92 MB não rodam bem no tablet. **Dono decidiu: fora.**
+  - **Voz que troca no meio** (motor.js `vozDoGemini`, voz.js): (1) o modelo reserva "lite"
+    entrava a cada sobrecarga e soa diferente: agora o principal é tentado 2 vezes (1,2 s entre
+    elas) e a reserva só entra com cota do dia, modelo sumido, demora ou 2 falhas; a tela recebe
+    `x-jean-voz-reserva` e o Monitor conta `voz_reserva`. (2) A voz do navegador vinha vazia
+    na 1ª fala (o Chrome carrega a lista atrasado) e saía a voz padrão: agora carrega ao abrir,
+    espera até 1,5 s e lembra a voz escolhida no aparelho (`jean.vozNavegador`). (3) Frases
+    curtas ("Oi?") só ficam guardadas se feitas com o modelo principal (cache `jean-falas-v2`;
+    a v1 é apagada). Estilo da voz pede a mesma voz e sotaque do começo ao fim.
+  - **1. Escudo** (`escudo.js`): resultado de `pesquisar_na_internet`, `ver_agenda`,
+    `resumo_do_dia` e `cortex_situacao` vai ao Gemini embrulhado como "conteúdo de fora";
+    frase com cara de ordem (pt/en) gera `alerta_de_seguranca` para a Jean contar ao dono e
+    evento no Monitor (tipo info, origem "escudo"). Depois de ler algo de fora, as ferramentas
+    DIRETAS viram cartão "🛡️ Confirme antes" até o fim da resposta (livres: timer, cronômetro,
+    modo visitante, motivo do nome, lista no Telegram); em missão, sempre; em rotina, a marca
+    vale para a rotina inteira. Foto e mensagem ENCAMINHADA do Telegram entram marcadas e não
+    viram comando direto. Telegram sem prévia de link (o servidor dele não visita endereço
+    plantado). Regras novas na personalidade.
+  - **2. Filtro do que sai**: antes de ir ao Gemini (conversa, contexto, resultado de
+    ferramenta, pesquisa, legenda da foto, texto da voz), CPF e CNPJ válidos, cartão (Luhn,
+    começando por 2 a 6), senha/token/chave Pix ditos com ":" ou "é", Pix aleatória e chaves de
+    serviços viram "[... oculto]". Falas da própria Jean também. Contagem `filtro_ocultos`.
+  - **3. Para onde vão os seus dados**: Pulso › Ajustes › Privacidade e segurança
+    (`seguranca.js`, GET `/seguranca`): 6 destinos com o que vai e o que nunca vai e se está
+    em uso, contagens de 7 dias e os últimos alertas.
+  - **4. Sempre pode** (`sempre-pode.js`): botão no cartão (tela e Telegram) confirma e libera
+    o tipo (13 tipos: notas, tarefas, memórias, agenda, ideia, cardápio, cobrança e Financeiro);
+    apagar, desmarcar, concluir, Cortex e cartão do escudo nunca. Nunca automático em missão,
+    com visitante ou depois de conteúdo de fora. "Voltar a perguntar" em Ajustes.
+    POST `/acoes/:id {decisao:'sempre'}`, DELETE `/sempre-pode/:ferramenta`.
+  - **5. Passos ao vivo**: evento `passo` na resposta ("Pesquisando na internet...", "Olhando
+    a agenda...") mostrado na bolha e no estado da conversa por voz.
+  - Testes locais: 42 conferências (filtro com casos que não podem sumir: telefone, valores,
+    datas, carimbo de tempo; ordens em pt/en; escudo no executor, missão e rotina; Sempre pode;
+    Gemini de mentira conferindo que CPF/cartão/senha não saem), 14 pela API e Telegram
+    (passos, cartões, Sempre pode no Telegram, encaminhada, sem prévia), 6 cenários da voz (sobrecarga, cota, demora) e
+    as telas em 320, 390, 962 e 1280 sem rolagem lateral nem erro. De novo as 50 + 24 de
+    ontem: ok. Corrigido no teste: o aviso do escudo não entrava no Monitor (a tabela só aceita
+    tipo erro/info) e mostrava o JSON cru.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer
@@ -1186,5 +1236,7 @@ Telegram → palavra de chamada "Jean" no tablet.
   (controle IR; autorizar "IR Control Hub Open Service" na Tuya) e chegar/sair de casa
   (localização em tempo real no Telegram) prontos, esperando os aparelhos.
 - Agenda Google: falta o dono conectar (Pulso › Agenda) e o primeiro lembrete real.
+- Segurança (29/12): escudo, filtro, Sempre pode e passos ao vivo no ar; ver no uso real se o
+  escudo segura demais (cartão onde não precisava) ou se o filtro esconde algo que não devia.
 - Futuro: segundo fator (TOTP) no login do hub (dono, 18/12).
 - Pendente: botão da Jean no Cyberidle (dono pediu para não mexer agora).

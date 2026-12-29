@@ -476,13 +476,19 @@
           } else if (ev.tipo === 'transcricao') {
             etapaVoz('Pensando');
             if (audio && audio.bolha) { audio.bolha.querySelector('.balao').textContent = ev.texto; audio.bolha.classList.remove('transcrevendo'); }
+          } else if (ev.tipo === 'passo') {
+            // 29/12 (ideia 5): o que a Jean está fazendo agora ("Olhando a agenda...")
+            mostrarPasso(el, ev.texto);
+            if (conversaVoz.ativa) { etapaVoz(String(ev.texto || '').replace(/\.+$/, '')); estadoVoz(ev.texto, 'pensando'); }
           } else if (ev.tipo === 'texto') {
+            mostrarPasso(el, '');
             var acompanhar = noFim();
             bruto += ev.t;
             el.classList.remove('pensando');
             md.innerHTML = TextoJean.paraHtml(bruto);
             if (acompanhar) descer();
           } else if (ev.tipo === 'acao') {
+            mostrarPasso(el, '');
             el.classList.remove('pensando');
             cartaoAcao(el, ev.acao);
             if (noFim()) descer();
@@ -514,6 +520,7 @@
       if (!bruto && !el.querySelector('.proposta')) el.remove();
       if (falha) mostrarFalha(falha);
       clearInterval(vigia);
+      mostrarPasso(el, '');
       if (estado.gerando === controle) estado.gerando = null;
       modoGerando(false);
       carregarLista();
@@ -522,6 +529,20 @@
     // Voz automatica: le a resposta assim que chega (na conversa por voz quem le e o laco dela).
     if (!falha && !parou && bruto && vozAutomatica && !conversaVoz.ativa) falarMensagem(el);
     return { bruto: bruto, falha: falha, parou: !!parou, el: el, tempos: tempos };
+  }
+
+  // 29/12 (ideia 5): linha de passo dentro da bolha enquanto a Jean usa as ferramentas.
+  function mostrarPasso(el, texto) {
+    var p = el.querySelector('.passo');
+    if (!texto) { if (p) p.remove(); return; }
+    if (!p) {
+      p = document.createElement('p');
+      p.className = 'passo';
+      p.setAttribute('role', 'status');
+      var md = el.querySelector('.md');
+      md.parentNode.insertBefore(p, md);
+    }
+    p.textContent = texto;
   }
 
   // ---------------------------------------------------------------- voz (etapa 4)
@@ -1030,12 +1051,16 @@
     var c = corpo.querySelector('.proposta[data-id="' + a.id + '"]') || document.createElement('div');
     c.className = 'proposta proposta-' + a.estado;
     c.dataset.id = a.id;
-    c.innerHTML = '<div class="proposta-texto"><span class="proposta-rotulo">' +
-      (a.estado === 'pendente' ? 'Proposta da Jean' : ROTULO_ESTADO[a.estado] || a.estado) + '</span><span></span></div>' +
+    // 29/12: cartão do escudo (li conteúdo de fora), "Sempre pode" e feito sozinha
+    var rotulo = a.estado === 'pendente' ? (a.escudo ? '🛡️ Confirme antes' : 'Proposta da Jean')
+      : a.estado === 'confirmada' && a.automatica ? 'Feito sozinha (Sempre pode)' : ROTULO_ESTADO[a.estado] || a.estado;
+    c.innerHTML = '<div class="proposta-texto"><span class="proposta-rotulo">' + rotulo + '</span><span></span></div>' +
       (a.estado === 'pendente' && a.so_telegram
         ? '<p class="proposta-aviso">Sugestão de visitante: só o Matheus aprova, pelo Telegram.</p>'
         : a.estado === 'pendente'
-        ? '<div class="proposta-botoes"><button type="button" class="secundario" data-decidir="recusar">Recusar</button>' +
+        ? (a.escudo ? '<p class="proposta-aviso">Nesta resposta eu li conteúdo de fora (internet, agenda, foto ou mensagem encaminhada), então pergunto antes de fazer.</p>' : '') +
+          '<div class="proposta-botoes"><button type="button" class="secundario" data-decidir="recusar">Recusar</button>' +
+          (a.pode_sempre ? '<button type="button" class="secundario" data-decidir="sempre" title="Confirma este e, da próxima vez, faço este tipo sem perguntar. Dá para desfazer em Pulso › Ajustes.">Sempre pode</button>' : '') +
           '<button type="button" class="primario" data-decidir="confirmar">Confirmar</button></div>'
         : '') + '<p class="erro" data-erro hidden></p>';
     c.querySelector('.proposta-texto span:last-child').textContent = a.resumo;
@@ -1056,6 +1081,7 @@
     try {
       var r = await api('/acoes/' + c.dataset.id, { method: 'POST', body: JSON.stringify({ decisao: b.dataset.decidir }) });
       cartaoAcao(c.closest('.msg'), r.acao);
+      if (b.dataset.decidir === 'sempre') seg.dados = null;
       if (!painel.hidden) carregarPainel();
       if (r.acao.ferramenta === 'propor_missao' || r.acao.missao_id) carregarMissoes();
     } catch (e) {
@@ -1491,7 +1517,7 @@
         (x.estado === 'erro' && x.erro ? '<p class="ag-detalhe mon-sub">' + esc(x.erro) + '</p>' : '');
     }).join('');
     var eventos = m.eventos.map(function (e) {
-      return '<div class="mon-evento mon-' + e.tipo + '"><span class="mon-hora">' + data(e.quando) + ' ' + horaDe(e.quando) + '</span>' +
+      return '<div class="mon-evento mon-' + (e.origem === 'escudo' ? 'alerta' : e.tipo) + '"><span class="mon-hora">' + data(e.quando) + ' ' + horaDe(e.quando) + '</span>' +
         '<span class="etiqueta">' + esc(e.origem) + '</span> ' + esc(e.texto) + '</div>';
     }).join('');
     var d = m.despertador;
@@ -1632,7 +1658,8 @@
     if (abaAtual === 'ajustes') {
       if (!tg.dados && !tg.carregando && !tg.erro) carregarTelegram();
       if (!casa.dados && !casa.carregando && !casa.erro) carregarCasa();
-      corpoPainel.innerHTML = secaoPainel() + secaoEscuta() + secaoTelegram() + secaoCasa() + secaoCopia();
+      if (!seg.dados && !seg.carregando && !seg.erro) carregarSeguranca();
+      corpoPainel.innerHTML = secaoPainel() + secaoEscuta() + secaoTelegram() + secaoCasa() + secaoSeguranca() + secaoCopia();
       return;
     }
     var topo = secaoLembretes() + secaoListas() + secaoRotinas();
@@ -2071,6 +2098,54 @@
   }
   var TIPO_CASA = { luz: 'Luz', fita: 'Fita de LED', tomada: 'Tomada', interruptor: 'Interruptor', ventilador: 'Ventilador', outro: 'Só leitura' };
   // ---- Modo painel (20/12, pedido do dono): este aparelho é o tablet do setup (quadro.js)
+  // 29/12: Privacidade e segurança (ideias 3 e 4 da avaliação do OpenJarvis): para onde vão os
+  // dados, o que o escudo e o filtro seguraram e o "Sempre pode".
+  var seg = { dados: null, carregando: false, erro: '' };
+  async function carregarSeguranca() {
+    if (seg.carregando || embutido) return;
+    seg.carregando = true;
+    var antes = JSON.stringify([seg.dados, seg.erro]);
+    try { seg.dados = await api('/seguranca'); seg.erro = ''; }
+    catch (e) { seg.erro = erroDeRede(e); }
+    finally { seg.carregando = false; }
+    if (!painel.hidden && abaAtual === 'ajustes' && JSON.stringify([seg.dados, seg.erro]) !== antes) desenharAgenda();
+  }
+  function secaoSeguranca() {
+    if (embutido) return '';
+    var h = '<section class="projeto" id="sec-seguranca"><div class="projeto-topo"><h3>Privacidade e segurança</h3></div><p class="erro" data-erro hidden></p>';
+    if (seg.erro) return h + '<p class="erro">' + esc(seg.erro) + '</p><button type="button" class="mini" data-seg-recarregar>Tentar de novo</button></section>';
+    if (!seg.dados) return h + '<p class="vazio-lateral">Carregando...</p></section>';
+    var d = seg.dados, s = d.semana;
+    h += '<p class="ag-detalhe">Últimos 7 dias: <b>' + s.ocultos + '</b> ' + (s.ocultos === 1 ? 'dado sensível ocultado' : 'dados sensíveis ocultados') + ' antes de ir ao Gemini · <b>' +
+      s.suspeitos + '</b> ' + (s.suspeitos === 1 ? 'texto suspeito' : 'textos suspeitos') + ' de fora · <b>' + s.cartoes + '</b> ' + (s.cartoes === 1 ? 'ação segurada' : 'ações seguradas') + ' pelo escudo.</p>';
+    if (d.alertas && d.alertas.length) {
+      h += '<ul class="seg-alertas">' + d.alertas.map(function (a) { return '<li><span class="mon-hora">' + data(a.quando) + ' ' + horaDe(a.quando) + '</span> ' + esc(a.texto) + '</li>'; }).join('') + '</ul>';
+    }
+    h += '<h4 class="seg-titulo">Sempre pode</h4>';
+    var lib = d.sempre.liberadas;
+    h += lib.length
+      ? '<p class="ag-detalhe">Faço sozinha, sem cartão (fora de missões e depois de ler conteúdo de fora):</p><ul class="seg-lista">' + lib.map(function (x) {
+          return '<li><span>' + esc(x.rotulo) + '</span><button type="button" class="mini" data-sempre-revogar="' + esc(x.ferramenta) + '">Voltar a perguntar</button></li>';
+        }).join('') + '</ul>'
+      : '<p class="ag-detalhe">Nada liberado: tudo que grava algo vem num cartão. Para liberar um tipo, toque em "Sempre pode" no cartão. Apagar, desmarcar e concluir sempre perguntam.</p>';
+    h += '<h4 class="seg-titulo">Para onde vão os seus dados</h4>';
+    h += d.destinos.map(function (x) {
+      return '<details class="seg-destino"><summary><span>' + esc(x.nome) + '</span><span class="fase">' + (x.ligado ? 'Em uso' : 'Desligado') + '</span></summary>' +
+        '<p class="seg-rotulo">O que vai</p><ul>' + x.vai.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
+        '<p class="seg-rotulo">O que nunca vai</p><ul>' + x.nunca.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
+        (x.nota ? '<p class="ag-detalhe">' + esc(x.nota) + '</p>' : '') + '</details>';
+    }).join('');
+    return h + '</section>';
+  }
+  corpoPainel.addEventListener('click', async function (ev) {
+    if (ev.target.closest('[data-seg-recarregar]')) { seg.erro = ''; seg.dados = null; desenharAgenda(); return carregarSeguranca(); }
+    var b = ev.target.closest('[data-sempre-revogar]');
+    if (!b) return;
+    b.disabled = true;
+    try { await api('/sempre-pode/' + encodeURIComponent(b.dataset.sempreRevogar), { method: 'DELETE' }); seg.dados = null; await carregarSeguranca(); }
+    catch (e) { b.disabled = false; mostrarErro(b.closest('section'), erroDeRede(e)); }
+  });
+
   // 28/12: cópia de segurança (arquivo .json; sem senhas, tokens nem chaves Pix).
   function secaoCopia() {
     return '<section class="projeto" id="sec-copia"><div class="projeto-topo"><h3>Cópia de segurança</h3></div>' +

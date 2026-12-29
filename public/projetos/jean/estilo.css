@@ -648,3 +648,17 @@ body.embutido .contexto-chip { display: inline-block; flex-shrink: 0; max-width:
 .cena-passo .p-valor { flex: 1 1 5rem; }
 .presenca-cenas { display: grid; grid-template-columns: auto 1fr; gap: .4rem .6rem; align-items: center; margin: .4rem 0; font-size: .9rem; }
 @media (max-width: 420px) { .presenca-cenas { grid-template-columns: 1fr; } }
+
+/* 29/12: passos ao vivo, alerta do escudo e Privacidade e segurança (Ajustes) */
+.passo { margin: 0 0 .35rem; font-size: .85rem; color: var(--ouro); }
+.passo::before { content: '› '; opacity: .7; }
+.mon-alerta .etiqueta { color: var(--ouro); border-color: rgb(255 196 107 / .45); }
+.seg-titulo { margin: .9rem 0 .25rem; font-size: .92rem; color: var(--texto); }
+.seg-alertas { list-style: none; margin: .3rem 0 0; padding: 0; font-size: .85rem; line-height: 1.4; overflow-wrap: anywhere; }
+.seg-alertas li { padding: .3rem 0; border-bottom: 1px dashed var(--borda); }
+.seg-lista { list-style: none; margin: .3rem 0 0; padding: 0; }
+.seg-lista li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; padding: .35rem 0; border-bottom: 1px dashed var(--borda); font-size: .9rem; }
+.seg-destino { border-bottom: 1px dashed var(--borda); padding: .15rem 0; }
+.seg-destino summary { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 2.75rem; font-size: .9rem; color: var(--texto); }
+.seg-destino ul { margin: .1rem 0 .4rem; padding-left: 1.1rem; font-size: .85rem; line-height: 1.45; color: var(--suave); }
+.seg-rotulo { margin: .3rem 0 0; font-size: .78rem; font-weight: 600; color: var(--ouro); }

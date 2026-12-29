@@ -205,7 +205,10 @@ var VozJean = (function () {
   // UMA vez com a voz dela e guardadas no aparelho (Cache do navegador, ~50 KB cada). Na
   // chamada tocam na hora. Sem a gravacao (ainda baixando, ou sem a voz do Gemini), a voz do
   // navegador fala, que tambem e imediata.
-  var CACHE_FALAS = 'jean-falas-v1', preparando = false;
+  // v2 (29/12): a v1 podia ter frases feitas com o modelo reserva (voz diferente); agora so
+  // entra frase feita com o modelo principal, e a v1 e apagada.
+  var CACHE_FALAS = 'jean-falas-v2', preparando = false;
+  try { if (window.caches) caches.delete('jean-falas-v1'); } catch (e) { /* nada */ }
   function chaveFala(texto) { return '/__jean-falas/' + encodeURIComponent(texto); }
   // No maximo `porVez` frases novas por abertura da pagina: cada uma gasta uma geracao da voz
   // do Gemini (uma vez so por aparelho); o repertorio completa ao longo de algumas aberturas.
@@ -222,6 +225,7 @@ var VozJean = (function () {
         var r = await fetch(API + '/falar', { method: 'POST', credentials: 'same-origin',
           headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto: lista[i] }) });
         if (!r.ok || !/event-stream/.test(r.headers.get('content-type') || '')) break; // sem a voz do Gemini agora: tenta outro dia
+        if (r.headers.get('x-jean-voz-reserva')) { try { await r.body.cancel(); } catch (e) { /* nada */ } break; } // voz reserva: não guarda
         var corpo = await r.text();
         if (corpo.indexOf('data:') < 0) break;
         await c.put(chaveFala(lista[i]), new Response(corpo, { headers: { 'content-type': 'text/event-stream', 'x-jean-voz': r.headers.get('x-jean-voz') || 'voz' } }));
@@ -255,16 +259,42 @@ var VozJean = (function () {
   }
 
   // Reserva: voz do proprio navegador (gratis, sem internet do lado do Google).
+  // 29/12 (dono: "às vezes ela troca a voz"): o Chrome entrega a lista de vozes ATRASADO; na
+  // primeira fala a lista vinha vazia e saia a voz padrao do aparelho, nas seguintes a escolhida.
+  // Agora a lista e carregada ao abrir a pagina, a voz escolhida fica lembrada neste aparelho
+  // (sempre a mesma) e a fala espera a lista por ate 1,5 s.
+  var vozes = [];
+  function carregarVozes() { try { var v = window.speechSynthesis.getVoices(); if (v && v.length) vozes = v; } catch (e) { /* nada */ } return vozes; }
+  if (window.speechSynthesis) {
+    carregarVozes();
+    try { window.speechSynthesis.addEventListener('voiceschanged', carregarVozes); } catch (e) { window.speechSynthesis.onvoiceschanged = carregarVozes; }
+  }
+  function esperarVozes() {
+    return new Promise(function (ok) {
+      if (carregarVozes().length || !window.speechSynthesis) return ok();
+      var t0 = Date.now();
+      (function olhar() { if (carregarVozes().length || Date.now() - t0 > 1500) return ok(); setTimeout(olhar, 100); })();
+    });
+  }
   function vozDoNavegadorPtBR() {
-    var vozes = (window.speechSynthesis && window.speechSynthesis.getVoices()) || [];
-    var pt = vozes.filter(function (v) { return /^pt[-_]BR/i.test(v.lang); });
-    if (!pt.length) pt = vozes.filter(function (v) { return /^pt/i.test(v.lang); });
-    return pt.find(function (v) { return /francisca|thalita|luciana|maria|vit[oó]ria|female|feminin/i.test(v.name); }) ||
+    var lista = carregarVozes();
+    var pt = lista.filter(function (v) { return /^pt[-_]BR/i.test(v.lang); });
+    if (!pt.length) pt = lista.filter(function (v) { return /^pt/i.test(v.lang); });
+    var lembrada = null;
+    try { lembrada = localStorage.getItem('jean.vozNavegador'); } catch (e) { /* nada */ }
+    var escolhida = (lembrada && pt.find(function (v) { return v.name === lembrada; })) ||
+      pt.find(function (v) { return /francisca|thalita|luciana|maria|vit[oó]ria|female|feminin/i.test(v.name); }) ||
       pt.find(function (v) { return /google/i.test(v.name); }) || pt[0] || null;
+    if (escolhida && escolhida.name !== lembrada) { try { localStorage.setItem('jean.vozNavegador', escolhida.name); } catch (e) { /* nada */ } }
+    return escolhida;
   }
 
   function pelaVozDoNavegador(a, texto, opcoes) {
     if (!window.speechSynthesis) { atual = null; if (a.aoTerminar) a.aoTerminar({ erro: 'sem voz' }); return; }
+    if (!vozes.length) { esperarVozes().then(function () { if (!a.parado && atual === a) pelaVozDoNavegadorDeFato(a, texto, opcoes); }); return; }
+    pelaVozDoNavegadorDeFato(a, texto, opcoes);
+  }
+  function pelaVozDoNavegadorDeFato(a, texto, opcoes) {
     ultimoMotor = 'voz do navegador (reserva)';
     // Frases curtas: o Chrome corta falas longas no meio.
     var frases = pronuncia(texto).match(/[^.!?]+[.!?]*/g) || [texto];

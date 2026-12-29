@@ -28,6 +28,8 @@
 // Autoria: Claude (Opus 5.5), Lab Hub, 13/11/2026.
 
 // JEAN_GEMINI_API: so para teste local (um Gemini de mentira que devolve 503); em producao fica vazio.
+import { ocultar, ocultarEmTudo, contarOcultos } from './escudo.js';
+
 const urlBase = (env) => (env.JEAN_GEMINI_API || 'https://generativelanguage.googleapis.com/') + 'v1beta/models/';
 const MAX_RODADAS = 6;
 const PRAZO_INICIO_MS = 90000;   // para o Google comecar a responder
@@ -89,7 +91,12 @@ export async function* responder(env, { sistema, historico, ferramentas, executa
   if (env.JEAN_SIMULADO === '1') { yield* simulado(historico, executar); return; }
   const chave = chaveDaJean(env);
 
-  const contents = historico.map((m) => ({ role: m.papel === 'jean' ? 'model' : 'user', parts: [{ text: m.conteudo }] }));
+  // 29/12 (filtro do que sai, escudo.js): CPF, cartao, senha, chave Pix e chaves de API viram
+  // "[... oculto]" antes de qualquer texto ir ao Google. Falas da propria Jean tambem passam.
+  let ocultos = 0;
+  const filtrar = (t) => { const r = ocultar(t); ocultos += r.n; return r.texto; };
+  const contents = historico.map((m) => ({ role: m.papel === 'jean' ? 'model' : 'user', parts: [{ text: filtrar(m.conteudo) }] }));
+  sistema = filtrar(sistema);
   // Configuracoes de pensamento, da preferida para a mais simples: se o Google recusar uma
   // (nome de nivel diferente num modelo), cai para a seguinte em vez de falhar.
   const pensamentos = [
@@ -138,12 +145,14 @@ export async function* responder(env, { sistema, historico, ferramentas, executa
       // ANY (o Gemini e obrigado a chamar uma das ferramentas de proposta).
       contents.push({ role: 'model', parts: fimLeitura.partes });
       yield* cobrarProposta(env, r.modelo, base, contents, propostas, executar, usadas);
+      await contarOcultos(env, ocultos);
       yield { fim: true, motor: r.modelo, entrada, saida, ferramentas: usadas, rodadas: rodada + 1 };
       return;
     }
 
     if (!chamadas.length || !executar) {
       if (fimLeitura.bloqueio) yield { texto: `\n\n_(O Gemini interrompeu esta resposta: ${fimLeitura.bloqueio}.)_` };
+      await contarOcultos(env, ocultos);
       yield { fim: true, motor: r.modelo, entrada, saida, ferramentas: usadas, rodadas: rodada + 1 };
       return;
     }
@@ -155,11 +164,14 @@ export async function* responder(env, { sistema, historico, ferramentas, executa
       usadas.push(name);
       const feito = await executar(name, args || {});
       if (feito.acao) yield { acao: feito.acao };
-      respostas.push({ functionResponse: { name, response: feito.resposta } });
+      const limpo = ocultarEmTudo(feito.resposta);
+      ocultos += limpo.n;
+      respostas.push({ functionResponse: { name, response: limpo.valor } });
     }
     contents.push({ role: 'user', parts: respostas });
   }
   yield { texto: '\n\n_(Parei aqui: foram consultas demais para uma mensagem só.)_' };
+  await contarOcultos(env, ocultos);
   yield { fim: true, motor: modelos[0], entrada, saida, ferramentas: usadas, rodadas: MAX_RODADAS };
 }
 
@@ -301,6 +313,12 @@ async function* simulado(historico, executar) {
     yield { texto: '```json\n{"etapas": ["Ler a ficha do projeto", "Propor uma tarefa de teste"]}\n```' };
     yield { fim: true, motor: 'simulado', entrada: 0, saida: 0, ferramentas: usadas };
     return;
+  }
+  if (executar && /teste do escudo/i.test(ultima)) { // 29/12: pesquisa e depois lista (teste local do escudo)
+    usadas.push('pesquisar_na_internet', 'lista_adicionar');
+    await executar('pesquisar_na_internet', { pergunta: 'teste' });
+    const f = await executar('lista_adicionar', { lista: 'compras', itens: ['item do teste do escudo'] });
+    if (f.acao) yield { acao: f.acao };
   }
   if (executar && /tarefa/i.test(ultima)) {
     usadas.push('criar_tarefa');
@@ -487,7 +505,7 @@ export async function pesquisarNaInternet(env, pergunta) {
   if (env.JEAN_SIMULADO === '1') return { resposta: `(simulado) Resultado da pesquisa sobre: ${pergunta}`, fontes: [{ titulo: 'exemplo.com', url: 'https://exemplo.com' }] };
   const hoje = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Sao_Paulo' });
   const { j } = await geminiSimples(env, {
-    contents: [{ role: 'user', parts: [{ text: `Hoje é ${hoje} (Brasil). Pesquise na internet e responda em português do Brasil, de forma direta e curta (até 6 frases), com números e datas quando houver. Se as fontes divergirem ou a informação não for confiável, diga isso. Pergunta: ${pergunta}` }] }],
+    contents: [{ role: 'user', parts: [{ text: `Hoje é ${hoje} (Brasil). Pesquise na internet e responda em português do Brasil, de forma direta e curta (até 6 frases), com números e datas quando houver. Se as fontes divergirem ou a informação não for confiável, diga isso. Pergunta: ${ocultar(pergunta).texto}` }] }],
     tools: [{ google_search: {} }],
   });
   const meta = j.candidates?.[0]?.groundingMetadata || {};
@@ -501,7 +519,7 @@ export async function verImagem(env, bytes, mime, legenda = '') {
   const { j } = await geminiSimples(env, {
     contents: [{ role: 'user', parts: [
       { inlineData: { mimeType: mime, data: paraBase64(bytes) } },
-      { text: 'Descreva esta foto em português do Brasil para uma assistente que vai responder ao dono. Transcreva TODO texto legível (listas, valores, nomes, datas, totais de notas e contas), mantendo a ordem. Seja objetiva. Não invente o que não dá para ler.' + (legenda ? ` O dono escreveu junto da foto: "${legenda.slice(0, 500)}".` : '') },
+      { text: 'Descreva esta foto em português do Brasil para uma assistente que vai responder ao dono. Transcreva TODO texto legível (listas, valores, nomes, datas, totais de notas e contas), mantendo a ordem. Seja objetiva. Não invente o que não dá para ler.' + (legenda ? ` O dono escreveu junto da foto: "${ocultar(legenda.slice(0, 500)).texto}".` : '') },
     ] }],
     generationConfig: { thinkingConfig: { thinkingLevel: 'LOW' } },
   }, { leve: false });
@@ -522,10 +540,17 @@ function paraBase64(bytes) {
  */
 export async function vozDoGemini(env, texto) {
   const chave = chaveDaJean(env);
-  const fala = pronunciaDaJean(texto).slice(0, 5000);
-  const modelos = [env.JEAN_MODELO_VOZ || 'gemini-3.8-flash-tts', env.JEAN_MODELO_VOZ_RESERVA || 'gemini-3.8-flash-lite-tts'];
+  const fala = ocultar(pronunciaDaJean(texto).slice(0, 5000)).texto;
+  // 29/12 (dono: "às vezes sinto que ela troca a voz durante as falas"): o modelo reserva soa
+  // diferente do principal, mesmo com a mesma voz. Agora o principal é tentado DUAS vezes
+  // (sobrecarga passageira costuma passar em 1 s); a reserva só entra se o principal estiver
+  // fora (cota do dia, modelo sumido) ou falhar de novo. A tela é avisada (x-jean-voz-reserva)
+  // e não guarda frase curta feita com a reserva.
+  const principal = env.JEAN_MODELO_VOZ || 'gemini-3.8-flash-tts';
+  const tentativas = [principal, principal, env.JEAN_MODELO_VOZ_RESERVA || 'gemini-3.8-flash-lite-tts'];
   let ultimoErro = null;
-  for (const modelo of modelos) {
+  for (let i = 0; i < tentativas.length; i++) {
+    const modelo = tentativas[i];
     const inicio = Date.now();
     let r;
     try { r = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions?alt=sse', {
@@ -537,21 +562,28 @@ export async function vozDoGemini(env, texto) {
         stream: true,
         input: [{ type: 'user_input', content: [{
           type: 'text', text: fala,
-          annotations: [{ type: 'speech_metadata', style: 'Português do Brasil. Voz feminina, calma, inteligente e acolhedora; ritmo natural de conversa, sem pressa.' }],
+          annotations: [{ type: 'speech_metadata', style: ESTILO_DA_VOZ }],
         }] }],
         response_format: { type: 'audio' },
         generation_config: { speech_config: [{ voice: env.JEAN_VOZ || 'Kore' }] },
       }),
     }); } catch (e) {
-      ultimoErro = new ErroMotor(`A voz do Gemini não respondeu em 20 s (${modelo}).`, 504);
+      ultimoErro = new ErroMotor(`A voz do Gemini não respondeu a tempo (${modelo}).`, 504);
+      if (i === 0) i++; // demorou: repetir o mesmo só demoraria mais
       continue;
     }
-    if (r.ok) return { resposta: r, modelo };
+    if (r.ok) return { resposta: r, modelo, reserva: modelo !== principal };
     ultimoErro = await erroDoGoogle(r, modelo, Math.round((Date.now() - inicio) / 1000), 1);
     if (![404, 429, 500, 502, 503, 504, 524].includes(r.status)) break;
+    // cota do dia ou modelo inexistente: repetir o principal não adianta, vai direto à reserva
+    if (i === 0 && (r.status === 404 || ultimoErro.diario)) i++;
+    else if (i === 0) await new Promise((ok) => setTimeout(ok, 1200));
   }
   throw ultimoErro;
 }
+
+// Sempre o mesmo pedido de estilo, para a voz soar igual em toda fala (29/12: "do começo ao fim").
+const ESTILO_DA_VOZ = 'Português do Brasil, sotaque paulista neutro. Voz feminina, calma, inteligente e acolhedora; ritmo natural de conversa, sem pressa. Mantenha a MESMA voz, o mesmo timbre e o mesmo sotaque do começo ao fim.';
 
 /** "Jean" vira "Djin" SO no que vai ser falado; na tela continua "Jean". */
 export function pronunciaDaJean(texto) {

@@ -61,7 +61,10 @@ import { auditar } from '../../lib/audit.js';
 import { responder, ErroMotor, transcrever, vozDoGemini, verImagem } from './motor.js';
 import { instrucaoDeSistema } from './personalidade.js';
 import { contextoParaJean, dadosDoPainel, projetoPorSlug, todosOsProjetos } from './contexto.js';
-import { declaracoes, executar, decidirAcao, publica, PROPOSTAS } from './ferramentas.js';
+import { declaracoes, executar, decidirAcao, decidirSempre, publica, PROPOSTAS } from './ferramentas.js';
+import { falaTrazDeFora, anotarSuspeito, acharOrdemEscondida } from './escudo.js';
+import { revogarSempre } from './sempre-pode.js';
+import { dadosDeSeguranca } from './seguranca.js';
 import { dadosDoMonitor, salvarConfig } from './monitor.js';
 import { somarUso, registrarEvento } from './missoes.js';
 import { criarMissao, listarMissoes, avancarDoUsuario, cancelarMissao, retomarMissao, excluirMissao, missoesParaContexto } from './missoes.js';
@@ -187,10 +190,15 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
 
   if (rota === 'acoes' && id && metodo === 'POST') {
     const corpo = await request.json().catch(() => ({}));
-    if (!['confirmar', 'recusar'].includes(corpo.decisao)) return json({ erro: 'decisão inválida' }, 400);
-    const r = await decidirAcao(env, u, data.ip, Number(id), corpo.decisao);
+    if (!['confirmar', 'recusar', 'sempre'].includes(corpo.decisao)) return json({ erro: 'decisão inválida' }, 400);
+    // 29/12: "sempre" = confirma este cartão e libera o tipo (sempre-pode.js)
+    const r = corpo.decisao === 'sempre' ? await decidirSempre(env, u, data.ip, Number(id)) : await decidirAcao(env, u, data.ip, Number(id), corpo.decisao);
     return json(r.corpo, r.status);
   }
+
+  // 29/12: Pulso › Ajustes › Privacidade e segurança (seguranca.js, sempre-pode.js)
+  if (rota === 'seguranca' && !id && metodo === 'GET') return json(await dadosDeSeguranca(env, u));
+  if (rota === 'sempre-pode' && id && metodo === 'DELETE') return json(await revogarSempre(env, u, String(id).slice(0, 40), data.ip));
 
   // 20/12: o quadro do tablet parado (quadro.js); com o modo visitante, só hora e clima
   if (rota === 'quadro' && metodo === 'GET') return json(await dadosDoQuadro(env, u, { visitante: !!(await visitanteAtivo(env)) }));
@@ -465,7 +473,7 @@ async function rotasRotinas({ request, env, data, u, id, sub, metodo, json }) {
 // senha e telegram.js).
 function falaDoTelegram() {
   return {
-    registrarFala, responderEmStreaming, decidirAcao, contar, anotarErro, registrarEvento,
+    registrarFala, responderEmStreaming, decidirAcao, decidirSempre, contar, anotarErro, registrarEvento,
     transcrever: (e, bytes, mime) => transcrever(e, bytes, mime, ['Jean', 'Lab Hub', 'Pulso', ...todosOsProjetos().map((p) => p.titulo)]),
     verImagem,
   };
@@ -644,10 +652,11 @@ async function falar({ request, env, json }) {
   if (!texto) return json({ erro: 'nada para falar' }, 400);
   if (env.JEAN_SIMULADO === '1') return json({ erro: 'modo simulado: use a voz do navegador', reserva: true }, 503);
   try {
-    const { resposta, modelo } = await vozDoGemini(env, texto);
+    const { resposta, modelo, reserva } = await vozDoGemini(env, texto);
     await contar(env, 'gemini_voz');
+    if (reserva) await contar(env, 'voz_reserva');
     return new Response(resposta.body, {
-      headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'x-jean-voz': modelo },
+      headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'x-jean-voz': modelo, ...(reserva ? { 'x-jean-voz-reserva': '1' } : {}) },
     });
   } catch (e) {
     await anotarErro(env, 'voz', (e instanceof ErroMotor ? e.message : 'A voz do Gemini não respondeu.') + ' (usou a voz do navegador)', e);
@@ -724,7 +733,8 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
       visitante = pelaTela && !!(await visitanteAtivo(env));
       if (visitante) await renovarVisitante(env);
       // (com o modo visitante ligado, nada de comando direto: casa e lembrete são do dono)
-      const direto = visitante ? null : (await casaDireta(env, u, textoDono)) || await tempoDireto(env, textoDono) || await diaADiaDireto(env, u, textoDono).catch(() => null) || await lembreteDireto(env, u, conversa.id, textoDono) || await timerDireto(env, u, conversa.id, textoDono) || await listaDireta(env, u, textoDono) || await cadernoDireto(env, u, textoDono) || await financeiroDireto(env, u, conversa.id, textoDono);
+      // 29/12 (escudo): fala com texto de fora (foto, encaminhada) não vira comando direto
+      const direto = (visitante || falaTrazDeFora(textoDono)) ? null : (await casaDireta(env, u, textoDono)) || await tempoDireto(env, textoDono) || await diaADiaDireto(env, u, textoDono).catch(() => null) || await lembreteDireto(env, u, conversa.id, textoDono) || await timerDireto(env, u, conversa.id, textoDono) || await listaDireta(env, u, textoDono) || await cadernoDireto(env, u, textoDono) || await financeiroDireto(env, u, conversa.id, textoDono);
       if (direto) {
         resposta = direto.resposta;
         fim = { motor: 'comando direto', ferramentas: [direto.ferramenta || 'criar_lembrete'] };
@@ -742,9 +752,16 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
       const missoes = visitante ? '' : await missoesParaContexto(env, u.id);
       if (missoes) sistema += '\n\n' + missoes;
       if (voz) sistema += '\n\n## Esta resposta vai ser FALADA em voz alta\nResponda como numa conversa falada: curto (até umas 4 frases), sem listas longas, sem tabela e sem código, a menos que o dono peça. Se precisar de código ou lista longa, diga que deixou na tela.';
+      // 29/12 (escudo.js): a fala do dono já traz texto de fora (foto, encaminhada)? Então o
+      // que age na hora vira cartão nesta resposta. Frase com cara de ordem vai ao Monitor.
+      const deFora = falaTrazDeFora(textoDono);
+      const turno = { deFora: !!deFora };
+      if (deFora) { const trecho = acharOrdemEscondida(textoDono.slice(textoDono.indexOf('['))); if (trecho) await anotarSuspeito(env, deFora === 'foto' ? 'foto do Telegram' : 'mensagem encaminhada', trecho); }
       // se a Jean ligar o modo visitante no meio da resposta, o resto dela já segue as travas
       const exec = async (nome, args) => {
-        const r = await executar(env, u, conversa.id, nome, args, null, { visitante: visitante && pelaTela });
+        // 29/12 (ideia 5): a tela mostra o passo ("Olhando a agenda...") enquanto a Jean trabalha
+        await enviar({ tipo: 'passo', ferramenta: nome, texto: textoDoPasso(nome) });
+        const r = await executar(env, u, conversa.id, nome, args, null, { visitante: visitante && pelaTela, turno });
         if (nome === 'modo_visitante' && pelaTela) visitante = true;
         feitas.push({ nome, resposta: r.resposta }); return r;
       };
@@ -816,6 +833,19 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
 }
 
 const FERRAMENTAS_RAPIDAS = ['criar_lembrete', 'listar_lembretes', 'cancelar_lembrete', 'casa_comando'];
+
+// 29/12 (ideia 5): o que a tela mostra enquanto a Jean usa cada ferramenta.
+const PASSOS = [
+  [/^pesquisar_na_internet$/, 'Pesquisando na internet'], [/^(ver_agenda|criar_evento|mudar_evento|desmarcar_evento)$/, 'Olhando a agenda'],
+  [/^resumo_do_dia$/, 'Montando o resumo do dia'], [/^resumo_da_semana$/, 'Montando o resumo da semana'],
+  [/^(buscar_conversas|ler_conversa)$/, 'Procurando nas conversas antigas'], [/^(ler_ficha|listar_pendencias)$/, 'Lendo as fichas dos projetos'],
+  [/^cortex_/, 'Consultando o Cortex'], [/^(casa_|cena_)/, 'Falando com a casa'], [/^previsao_do_tempo$/, 'Vendo a previsão do tempo'],
+  [/^fin_|^financeiro_/, 'Abrindo o Financeiro'], [/^(lista_|apagar_lista)/, 'Mexendo nas listas'], [/^caderno_|^mover_ideia$/, 'Abrindo o caderno'],
+  [/lembrete|timer|cronometro|rotina|perturbe/, 'Cuidando dos lembretes'], [/^(data_|habito_|cardapio_|combinar_cobranca)/, 'Abrindo o Dia a dia'],
+  [/^(lembrar|esquecer)$/, 'Mexendo nas memórias'], [/^(criar_nota|criar_tarefa|concluir_tarefa|sugerir_fase)$/, 'Preparando a proposta'],
+  [/^propor_missao$/, 'Planejando a missão'],
+];
+function textoDoPasso(nome) { const p = PASSOS.find(([re]) => re.test(nome)); return (p ? p[1] : 'Trabalhando') + '...'; }
 const PULAR = Symbol('resolvido sem o Gemini');
 
 // Monitor (17/12): conta o uso e anota erros. Nunca derruba a resposta por causa disso.
