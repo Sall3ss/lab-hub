@@ -32,5 +32,13 @@
     "fase": "beta",
     "criado_em": "2026-12-14",
     "jean": false
+  },
+  {
+    "slug": "playhub",
+    "titulo": "Playhub",
+    "ideia": "Uma biblioteca única com todos os jogos (Steam, Epic, GOG, Ubisoft, EA, Amazon e outros), usando o Playnite no PC de casa: cada jogo abre e instala pelo launcher dele, e o Sunshine transmite para a TV da sala.",
+    "objetivo": "Achar e abrir qualquer jogo num lugar só, inclusive pela TV com controle, e comandar pela Jean (voz, Telegram e rotinas) sem que senha ou passe das plataformas saia do PC.",
+    "fase": "beta",
+    "criado_em": "2026-12-29"
   }
 ]

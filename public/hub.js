@@ -93,6 +93,22 @@
       '<path class="eg" d="M99 36 L104 24 L118 24"/><text class="et" x="98" y="21">SHEAR</text>' +
       '<path class="eg" d="M88 76 L110 70"/><text class="et" x="98" y="66">PIVÔ</text>' +
       '<text class="et" x="76" y="148">COMB</text>',
+    // Playhub: TV com o "play", sinal da transmissao e o controle (29/12/2026).
+    playhub:
+      '<line class="eg" x1="8" y1="140" x2="112" y2="140"/>' +
+      '<path class="el" d="M16 14 L104 14 L104 66 L16 66 Z"/><path class="eg" d="M20 18 L100 18 L100 62 L20 62 Z"/>' +
+      '<path class="el" d="M54 31 L54 49 L69 40 Z"/>' +
+      '<path class="el" d="M52 66 L48 74 L72 74 L68 66"/>' +
+      '<path class="eg" d="M60 78 L60 88" stroke-dasharray="2 2"/>' +
+      '<path class="el" d="M52 86 Q60 80 68 86 M48 82 Q60 74 72 82"/>' +
+      '<path class="el" d="M30 100 Q36 94 48 96 L72 96 Q84 94 90 100 L98 124 Q100 134 92 134 Q86 134 80 124 L40 124 Q34 134 28 134 Q20 134 22 124 Z"/>' +
+      '<path class="el" d="M38 104 V114 M33 109 H43"/>' +
+      '<circle class="el" cx="80" cy="105" r="2.4"/><circle class="el" cx="86" cy="110" r="2.4"/><circle class="el" cx="74" cy="110" r="2.4"/><circle class="el" cx="80" cy="115" r="2.4"/>' +
+      '<circle class="eg" cx="50" cy="116" r="4"/><circle class="eg" cx="70" cy="116" r="4"/>' +
+      '<circle class="ez" cx="60" cy="104" r="1.8"/>' +
+      '<path class="eg" d="M104 22 L112 22"/><text class="et" x="88" y="10">TV 4K</text>' +
+      '<path class="eg" d="M72 82 L90 78"/><text class="et" x="84" y="74">LINK</text>' +
+      '<path class="eg" d="M90 100 L106 92"/><text class="et" x="94" y="89">P1</text>',
     // Módulo genérico (cubo em perspectiva) para projeto sem desenho próprio.
     padrao:
       '<line class="eg" x1="14" y1="140" x2="106" y2="140"/>' +

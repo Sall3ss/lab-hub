@@ -207,6 +207,13 @@
    cartão (`titulo-longo`). 21/12: revisão com as skills de interface (8 correções de
    acessibilidade e celular, visual igual). Estado e próximos passos em `projetos/nova-era-barbershop/PROJETO.md`.
 
+12. 🟡 **Playhub (29/12): biblioteca única de jogos, em `/playhub`.** Nome do dono. Playnite no
+   PC de casa (cada jogo abre e instala pelo launcher dele), Sunshine transmitindo pelo Fire TV
+   Stick (Moonlight oficial) para o projetor ou a TV e a Jean comandando por uma ponte nossa (agente no modelo do Cortex; nenhuma
+   senha ou passe de plataforma sai do PC). Criado pelo `novo-projeto.mjs` com esquema próprio
+   no cartão (TV, sinal e controle). Análise de segurança do Playnite, Sunshine e PlayNite
+   Watcher na ficha: `projetos/playhub/PROJETO.md`.
+
 ## ClipStudio: arquivado em 15/10/2026
 
 O dono pausou o projeto e pediu o hub limpo. Tudo saiu do código (tela, motor, ficha,
