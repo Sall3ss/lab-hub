@@ -36,7 +36,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
-const VERSAO = '1.1.0';
+const VERSAO = '1.2.0';
 const WIN = process.platform === 'win32';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const EU = resolve(fileURLToPath(import.meta.url));
@@ -173,10 +173,49 @@ function estadoPlaynite(cfg) {
   let aviso = null;
   if (!achado && !b) aviso = 'Playnite não encontrado neste PC. Rode o instalar com a pasta dele, ex.: node playhub-agente.mjs instalar "E:\\Playnite".';
   else if (!extensao) aviso = 'Extensão do Playhub não instalada (rode: node playhub-agente.mjs instalar).';
+  else if (!b) {
+    const erro = erroDaExtensao(pl);
+    aviso = erro ? 'A extensão deu erro no Playnite: ' + erro
+      : existsSync(ARQ_JOGANDO) ? 'A extensão carregou, mas ainda não gravou a lista: feche e abra o Playnite.'
+        : 'O Playnite ainda não carregou a extensão: feche e abra o Playnite (inclusive pelo ícone perto do relógio) e veja se ela está ligada em Complementos.';
+  }
   else if (!b) aviso = 'A extensão ainda não gravou a lista: feche e abra o Playnite.';
   return { achado, extensao, lista_em: b ? b.gerado_em : null, aviso };
 }
 const marcaDe = (arq) => { try { const s = statSync(arq); return s.isFile() ? `${s.size}-${Math.round(s.mtimeMs)}` : null; } catch { return null; } };
+
+// 1.2.0 (29/12): o último erro da extensão no registro do Playnite (playnite.log), para o dono
+// ver o motivo sem abrir nada. Só lê as linhas com "Playhub".
+function erroDaExtensao(pl) {
+  try {
+    const arq = join(pl.portatil ? pl.programa : join(APPDATA, 'Playnite'), 'playnite.log');
+    if (!existsSync(arq)) return null;
+    const tam = statSync(arq).size, ini = Math.max(0, tam - 512 * 1024);
+    const txt = readFileSync(arq).subarray(ini).toString('utf8');
+    const linhas = txt.split(/\r?\n/).filter((l) => /Playhub/i.test(l) && /ERROR|nao gravei|pulado|Failed|Cannot/i.test(l));
+    return linhas.length ? linhas[linhas.length - 1].replace(/\s+/g, ' ').trim().slice(-220) : null;
+  } catch { return null; }
+}
+
+// 1.2.0: extensão nova no painel é trocada sozinha (a versão vem do extension.yaml).
+async function atualizarExtensao(cfg) {
+  const pl = playniteDe(cfg, biblioteca());
+  if (!pl || !existsSync(join(pl.extensao, 'extension.yaml'))) return;
+  const versaoDe = (txt) => (String(txt).match(/^Version:\s*(\S+)/m) || [])[1] || '';
+  try {
+    const local = versaoDe(readFileSync(join(pl.extensao, 'extension.yaml'), 'utf8'));
+    const base = cfg.painel.replace(/\/$/, '') + '/projetos/playhub/agente/extensao/';
+    const yaml = await (await fetch(base + 'extension.yaml', { signal: AbortSignal.timeout(30000) })).text();
+    const nova = versaoDe(yaml);
+    if (!nova || nova === local) return;
+    const psm = await fetch(base + 'Playhub.psm1', { signal: AbortSignal.timeout(30000) });
+    const txt = await psm.text();
+    if (!psm.ok || !txt.includes('function ExportarBiblioteca')) throw new Error('arquivo da extensão não confere');
+    writeFileSync(join(pl.extensao, 'Playhub.psm1'), txt.replace(/\r?\n/g, '\r\n'));
+    writeFileSync(join(pl.extensao, 'extension.yaml'), yaml.replace(/\r?\n/g, '\r\n'));
+    log(`Extensão do Playnite atualizada (${local || '?'} -> ${nova}). FECHE e ABRA o Playnite para ela valer.`);
+  } catch (e) { log('Não consegui atualizar a extensão do Playnite:', e.message); }
+}
 
 // ---------------------------------------------------------------- lista e capas
 const capasRuins = new Set();      // capa que o Windows não conseguiu abrir (ex.: .webp): não insiste
@@ -282,6 +321,7 @@ async function executar(cfg, p) {
 
 // ---------------------------------------------------------------- laço principal
 let parando = false;
+let ultimoAviso;
 async function principal() {
   const cfg = lerConfig();
   if (!cfg || !cfg.painel || !cfg.chave) {
@@ -291,6 +331,7 @@ async function principal() {
   travar();
   try { unlinkSync(ARQ_PARAR); } catch { /* */ }
   log(`Playhub agente ${VERSAO} · painel ${cfg.painel}`);
+  await atualizarExtensao(cfg);
   let espera = 8000, oiEm = 0, listaEm = 0, mtimeLista = 0;
   while (!parando) {
     try {
@@ -298,7 +339,8 @@ async function principal() {
       if (Date.now() - oiEm > 5 * 60000) {
         const pl = estadoPlaynite(cfg);
         const oi = await painel(cfg, '/oi', { corpo: { versao: VERSAO, playnite: pl, jogando: jogandoAgora() } });
-        if (!oiEm) log(`Conectado como PC "${oi.nome}".` + (pl.aviso ? ' Aviso: ' + pl.aviso : ''));
+        if (!oiEm) log(`Conectado como PC "${oi.nome}".`);
+        if (pl.aviso !== ultimoAviso) { if (pl.aviso) log('Aviso: ' + pl.aviso); else if (ultimoAviso) log('Tudo certo com o Playnite: lista gravada pela extensão.'); ultimoAviso = pl.aviso; }
         oiEm = Date.now();
         if (oi.versao_atual && oi.versao_atual !== VERSAO) await atualizar(cfg, oi.versao_atual);
       }

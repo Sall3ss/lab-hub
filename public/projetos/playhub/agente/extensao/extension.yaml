@@ -1,6 +1,6 @@
 Id: Playhub_Ponte
 Name: Playhub (ponte do Lab Hub)
 Author: Lab Hub
-Version: 1.0
+Version: 1.1
 Module: Playhub.psm1
 Type: Script

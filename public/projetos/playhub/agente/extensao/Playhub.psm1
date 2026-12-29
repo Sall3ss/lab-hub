@@ -25,25 +25,34 @@ function Gravar($nome, $obj) {
 
 function ExportarBiblioteca() {
     try {
+        # 1.1 (29/12): o PowerShell entrega a data "ultima vez" ja como data (sem o .Value);
+        # o .Value dava erro e a lista inteira nao era gravada. E um jogo com problema agora
+        # so fica de fora, em vez de derrubar a lista.
+        $script:Falhas = 0
         $jogos = foreach ($g in $PlayniteApi.Database.Games) {
             if ($g.Hidden) { continue }
-            $capa = $null
-            if ($g.CoverImage -and -not ($g.CoverImage -match '^https?://')) {
-                $capa = $PlayniteApi.Database.GetFullFilePath($g.CoverImage)
-            }
-            $plataforma = $null
-            if ($g.Source) { $plataforma = $g.Source.Name }
-            $ultima = $null
-            if ($g.LastActivity) { $ultima = $g.LastActivity.Value.ToUniversalTime().ToString('o') }
-            [ordered]@{
-                id         = $g.Id.ToString()
-                nome       = $g.Name
-                plataforma = $plataforma
-                instalado  = [bool]$g.IsInstalled
-                favorito   = [bool]$g.Favorite
-                tempo_s    = [int64]$g.Playtime
-                ultima_vez = $ultima
-                capa       = $capa
+            try {
+                $capa = $null
+                if ($g.CoverImage -and -not ($g.CoverImage -match '^https?://')) {
+                    $capa = $PlayniteApi.Database.GetFullFilePath($g.CoverImage)
+                }
+                $plataforma = $null
+                if ($g.Source) { $plataforma = $g.Source.Name }
+                $ultima = $null
+                if ($g.LastActivity) { $ultima = ([datetime]$g.LastActivity).ToUniversalTime().ToString('o') }
+                [ordered]@{
+                    id         = $g.Id.ToString()
+                    nome       = $g.Name
+                    plataforma = $plataforma
+                    instalado  = [bool]$g.IsInstalled
+                    favorito   = [bool]$g.Favorite
+                    tempo_s    = [int64]$g.Playtime
+                    ultima_vez = $ultima
+                    capa       = $capa
+                }
+            } catch {
+                $script:Falhas++
+                if ($script:Falhas -le 3) { $__logger.Error("Playhub: jogo pulado ($($g.Name)): $($_.Exception.Message)") }
             }
         }
         Gravar 'biblioteca.json' ([ordered]@{
