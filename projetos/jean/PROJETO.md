@@ -1280,7 +1280,8 @@ para quais músculos".
   (localização em tempo real no Telegram) prontos, esperando os aparelhos.
 - Agenda Google: falta o dono conectar (Pulso › Agenda) e o primeiro lembrete real.
 - Treinos (29/12): o dono responder as 4 perguntas em /treinos e usar uma semana; ajustar o
-  plano pelo que ele achar (exercícios que a academia dele não tem = Trocar).
+  plano pelo que ele achar. A academia dele tem leg press, polias e máquinas (confirmado pelo
+  dono em 29/12): o catálogo de academia serve inteiro, sem restringir aparelho.
 - Segurança (29/12): escudo, filtro, Sempre pode e passos ao vivo no ar; ver no uso real se o
   escudo segura demais (cartão onde não precisava) ou se o filtro esconde algo que não devia.
 - Futuro: segundo fator (TOTP) no login do hub (dono, 18/12).
