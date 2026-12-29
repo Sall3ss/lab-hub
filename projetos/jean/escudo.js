@@ -106,7 +106,7 @@ export async function contarOcultos(env, n) {
 // ------------------------------------------------------------------ 1. escudo
 
 /** Consultas cujo resultado traz texto escrito por OUTRAS pessoas. */
-export const CONSULTAS_DE_FORA = new Set(['pesquisar_na_internet', 'ver_agenda', 'resumo_do_dia', 'cortex_situacao']);
+export const CONSULTAS_DE_FORA = new Set(['pesquisar_na_internet', 'ver_agenda', 'resumo_do_dia', 'cortex_situacao', 'playhub_situacao']);
 
 /**
  * Ferramentas diretas que continuam na hora mesmo depois de ler algo de fora: nao mudam nada
@@ -138,7 +138,7 @@ export function acharOrdemEscondida(texto) {
   return null;
 }
 
-const NOME_DA_ORIGEM = { pesquisar_na_internet: 'pesquisa na internet', ver_agenda: 'agenda', resumo_do_dia: 'resumo do dia (agenda)', cortex_situacao: 'Cortex', foto: 'foto do Telegram', encaminhada: 'mensagem encaminhada' };
+const NOME_DA_ORIGEM = { pesquisar_na_internet: 'pesquisa na internet', ver_agenda: 'agenda', resumo_do_dia: 'resumo do dia (agenda)', cortex_situacao: 'Cortex', playhub_situacao: 'Playhub (nomes de jogos das lojas)', foto: 'foto do Telegram', encaminhada: 'mensagem encaminhada' };
 
 /**
  * Embrulha o resultado de uma consulta de fora. Se achar frase com cara de ordem, anota no

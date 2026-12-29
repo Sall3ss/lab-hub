@@ -620,6 +620,12 @@ Telegram → palavra de chamada "Jean" no tablet.
     `cortex_tentar_de_novo` (vídeo com falha), `cortex_puxar_resto`. Se o Cortex recusar
     (ex.: "já está no quadro"), o cartão fica pendente com o motivo dele.
   - Fora da lista, de propósito: aprovar/descartar/apagar cortes, contas do YouTube, PCs.
+  - **29/12: Playhub** (biblioteca de jogos do PC de casa): consulta `playhub_situacao` (PC
+    ligado, jogo aberto agora, busca pelo nome, horas jogadas; tratada como conteúdo de fora
+    no escudo, porque nome de jogo vem de loja) e propostas com cartão `playhub_abrir_jogo`
+    (só jogo instalado, PC ligado) e `playhub_modo_tv` (Playnite em tela cheia). Pelas rotas
+    do Playhub (auditoria com origem "jean"). Ela não liga a TV nem o PC. Fora da lista:
+    desconectar PC. Ficha: `projetos/playhub/PROJETO.md`.
   - Instrução escondida: o que vem do projeto vai ao modelo marcado como DADO; a personalidade
     manda relatar e não seguir; e ação só nasce da lista, com o OK do dono.
   - Testado aqui (modo simulado): consulta, proposta → confirmar (vídeo entra na fila, tarefa

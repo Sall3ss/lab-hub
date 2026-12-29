@@ -2,24 +2,89 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0e0f12" />
   <title>Playhub</title>
   <!-- Projeto "playhub" do Lab Hub. Tudo que e deste projeto fica nesta pasta: para
-       migrar, ela sai inteira, sem depender de nada do hub. -->
+       migrar, ela sai inteira, sem depender de nada do hub. Biblioteca unica dos jogos do
+       Playnite do PC de casa (etapa 1 da ponte, 29/12/2026). Autoria: Claude (Opus 5.5). -->
   <link rel="stylesheet" href="./estilo.css" />
 </head>
 <body>
   <header class="barra">
-    <a class="voltar" href="/">← Hub</a>
+    <a class="voltar" href="/" aria-label="Voltar ao Lab Hub">‹ Hub</a>
     <h1>Playhub</h1>
     <span class="fase">Beta</span>
+    <button class="pc" id="pc" type="button" aria-haspopup="dialog">
+      <span class="pc-luz" aria-hidden="true"></span><span class="pc-txt">PC</span>
+    </button>
   </header>
 
-  <main class="area" id="app">
-    <p class="vazio">Página em branco. É aqui que o projeto vai ser construído.</p>
+  <main class="area">
+    <p class="jogando" id="jogando" hidden></p>
+
+    <section class="ferramentas" id="ferramentas" hidden aria-label="Buscar e filtrar">
+      <label class="busca">
+        <span class="sr">Buscar jogo</span>
+        <input id="busca" type="search" placeholder="Buscar jogo" autocomplete="off" spellcheck="false" enterkeyhint="search" />
+      </label>
+      <div class="filtros" role="group" aria-label="Mostrar">
+        <button type="button" data-filtro="todos" aria-pressed="true">Todos <span></span></button>
+        <button type="button" data-filtro="instalados" aria-pressed="false">Instalados <span></span></button>
+        <button type="button" data-filtro="favoritos" aria-pressed="false">Favoritos <span></span></button>
+      </div>
+      <div class="selecoes">
+        <label class="sel" id="sel-plataforma" hidden><span class="sr">Plataforma</span>
+          <select id="plataforma"><option value="">Todas as lojas</option></select>
+        </label>
+        <label class="sel"><span class="sr">Ordem</span>
+          <select id="ordem">
+            <option value="recentes">Recentes</option>
+            <option value="nome">A a Z</option>
+            <option value="tempo">Mais jogados</option>
+          </select>
+        </label>
+        <button type="button" class="btn" id="modo-tv" title="Abre o Playnite em tela cheia no PC, para jogar com controle pela TV">Modo TV</button>
+      </div>
+    </section>
+
+    <p class="aviso-linha" id="aviso" role="status" aria-live="polite"></p>
+    <div id="conteudo" aria-busy="true"><p class="carregando">Carregando a biblioteca…</p></div>
   </main>
 
+  <dialog class="janela" id="janela-jogo" aria-labelledby="jogo-nome">
+    <div class="jogo">
+      <div class="jogo-capa" id="jogo-capa"></div>
+      <div class="jogo-info">
+        <h2 id="jogo-nome"></h2>
+        <p class="jogo-meta" id="jogo-meta"></p>
+        <p class="jogo-estado" id="jogo-estado" role="status" aria-live="polite"></p>
+        <div class="acoes">
+          <button type="button" class="btn btn-cor" id="jogar">Jogar no PC</button>
+          <button type="button" class="btn" data-fechar>Fechar</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="janela" id="janela-pc" aria-labelledby="pc-titulo">
+    <div class="pc-cab">
+      <h2 id="pc-titulo">PC de casa</h2>
+      <button type="button" class="btn btn-fino" data-fechar>Fechar</button>
+    </div>
+    <div id="pc-corpo"></div>
+  </dialog>
+
+  <dialog class="janela janela-pequena" id="janela-confirmar" aria-labelledby="confirmar-texto">
+    <p id="confirmar-texto"></p>
+    <div class="acoes">
+      <button type="button" class="btn btn-perigo" id="confirmar-sim">Desconectar</button>
+      <button type="button" class="btn" data-fechar>Cancelar</button>
+    </div>
+  </dialog>
+
   <script src="/navegador.js"></script>
+  <script src="/campos.js"></script>
   <script src="./app.js"></script>
   <!-- A Jean (assistente do hub) por cima desta tela: botao "J" e Ctrl+K. E da base e
        opcional: se o projeto migrar e o arquivo nao existir mais, nada quebra. -->

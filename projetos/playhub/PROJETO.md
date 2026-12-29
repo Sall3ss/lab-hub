@@ -28,7 +28,21 @@ Beta.
 - 29/12: criado (nome escolhido pelo dono) com cartão e esquema próprio no hub (TV, sinal e
   controle; `ESQUEMAS` no hub.js) e atalho `/playhub`. Página em branco. Análise de segurança
   e viabilidade feita (abaixo); construção começa na conversa `[Playhub]`.
-- **Próximo passo:** etapa 1 da ponte (conferir antes a versão atual das integrações no Codeberg).
+- 29/12: integrações conferidas no Codeberg (abaixo): liberadas para instalar.
+- 29/12: **etapa 1 da ponte pronta** (aprovada pelo dono; detalhes em "Etapa 1" abaixo):
+  extensão do Playnite, agente do PC 1.0.0, tabelas (migration 0064), página `/playhub` e
+  comandos da Jean. Testada local: lista, capas, pedidos, recusas, chave falsa, pedido vencido,
+  jogo que sai do Playnite, fluxo "Jogar no PC" no navegador (PC 1280 e celular 390) e os
+  comandos da Jean contra o banco. **Não testado no Windows de verdade** (extensão dentro do
+  Playnite, reduzir capas com o System.Drawing, abrir o jogo pelo Playnite): é o primeiro
+  teste do dono.
+- **Próximo passo:** o dono instala no PC CASA (Playnite, extensão pelo agente) e confere:
+  jogos aparecendo com capa, "Jogar no PC" abrindo o jogo, Jean abrindo pelo cartão. Depois,
+  etapa 2 (instalar jogo com cartão, PlayNite Watcher no Moonlight, rotinas da Jean).
+- 29/12: o dono não entrava no painel do Sunshine (`https://localhost:47990`) por não saber
+  o usuário e a senha. Caminho do próprio Sunshine (docs/troubleshooting.md, "Forgotten
+  Credentials"): `sunshine.exe --creds <usuário> <senha>` na pasta dele, como administrador,
+  e reiniciar o serviço. Passado ao dono; a senha é escolhida e digitada só por ele, no PC.
 - Toda tela deste projeto passa pelas skills de interface da base antes de ficar pronta
   (`.claude/skills/LEIA-ME.md`); conferir no PC (1280) e no celular (390).
 
@@ -75,8 +89,17 @@ Beta.
 - **Integrações das plataformas mudaram de mãos:** o repositório PlayniteExtensions foi
   arquivado e aponta para codeberg.org/CrowIsTaken/PlayniteExtensions (pequeno, ativo em 27/12).
   Lida a versão arquivada; **conferir a que é distribuída hoje antes de o dono instalar.**
-- Integrações oficiais: Steam, Epic, GOG, Ubisoft, Amazon, Xbox, Battle.net, Rockstar, Humble,
-  itch. **EA não tem** (saiu com o fim do Origin): jogo da EA comprado na Steam/Epic vem por
+- **Conferido em 29/12 (código de 27/12, commit 97753251, lido numa pasta isolada):** quem
+  publica no Codeberg é o próprio autor do Playnite (commits de "Crow", e-mail do Nemec), a
+  licença continua MIT e o catálogo oficial (`JosefNemec/PlayniteAddonDatabase`) aponta para
+  lá. Os pacotes continuam saindo de `playnite.link`. Os endereços no código são só as
+  plataformas (Steam, Epic, GOG, Ubisoft, Amazon, Xbox, Battle.net, itch), mais IGDB e
+  PCGamingWiki para os dados dos jogos. O login continua guardado do mesmo jeito (Epic e
+  Amazon com o SID, como já dito acima). Versões atuais: Steam 2.57, Epic 2.35, GOG 2.27,
+  Ubisoft 2.13, Battle.net 2.28, Xbox 2.17, Amazon 2.11, itch 2.8, Rockstar 2.10.
+- Integrações oficiais: Steam, Epic, GOG, Ubisoft, Amazon, Xbox, Battle.net, Rockstar e itch.
+  **Humble não é mais oficial** (correção de 29/12: no catálogo só há complementos de
+  terceiros, que ficam de fora). **EA não tem** (saiu com o fim do Origin): jogo da EA comprado na Steam/Epic vem por
   elas; o que é só do EA app entra à mão no Playnite (caminho do jogo; abrir chama o EA app)
   ou por complemento de terceiro (só depois de lido).
 
@@ -97,8 +120,32 @@ Exige Sunshine v2025.122+ e, no Windows 11, o Console Host como terminal padrão
 2. Aparelho com Moonlight oficial na HDMI (Google TV Streamer/Chromecast com Google TV, Fire TV
    Stick 4K, Apple TV): mais estável e sem app não oficial na TV.
 
+## Etapa 1 da ponte (feita em 29/12)
+
+| Peça | Onde | O que faz |
+| --- | --- | --- |
+| Extensão do Playnite | `public/projetos/playhub/agente/extensao/` (`Playhub.psm1`, `extension.yaml`) | PowerShell, ~90 linhas, só ASCII (o PowerShell 5.1 lê arquivo sem BOM como ANSI). Nos eventos do Playnite (abriu, biblioteca atualizou, jogo abriu/fechou/instalou) grava `%APPDATA%\Playhub\biblioteca.json` e `jogando.json`. Sem internet, sem login, não muda nada no Playnite; jogo oculto fica fora. Menu "Playhub: mandar a lista agora". |
+| Agente do PC | `public/projetos/playhub/agente/playhub-agente.mjs` (1.0.0), em `C:\Playhub` | Node sem dependências, molde do Cortex: chave em DPAPI, trava de um agente por PC, laço que religa, atualiza sozinho. `conectar`, `instalar` (copia a extensão para `%APPDATA%\Playnite\Extensions\Playhub_Ponte`, liga com o Windows e já liga), `ligar`, `desligar`, `estado`, `remover`. Pergunta a cada 8 s; manda a lista só quando muda; reduz capas a 240 px com o System.Drawing do Windows (fora do Playnite). |
+| Pedidos (lista fechada) | `maquina.js` + agente | `abrir_jogo` = `Playnite.DesktopApp.exe --start <GUID>` sem shell, só id que está na lista local e instalado; `tela_cheia` = `Playnite.FullscreenApp.exe`; `atualizar_lista`. Pedido com mais de 2 min vira "vencido" e não roda; pego e sem resposta em 2 min vira "falhou". Dois toques iguais não viram dois pedidos. |
+| Nuvem | `migrations/0064_playhub_base.sql`, `api.js` (tela), `maquina.js` (PC) | `playhub_pcs` (só o hash da chave), `playhub_jogos`, `playhub_pedidos`. A lista inteira entra num comando só (`json_each`), regravando só a linha que mudou (limite grátis do D1). Capas no R2 (`<dono>/playhub-<guid>.jpg`), só JPEG até 300 KB e só de jogo da lista; saem com o jogo e com o PC desconectado. Auditoria em conectar, desconectar e cada pedido (com a origem: tela ou jean). |
+| Página `/playhub` | `public/projetos/playhub/` | Grade de capas (espaço reservado, sem pular), busca sem acento, Todos/Instalados/Favoritos, loja, ordem (recentes, A a Z, mais jogados), "Modo TV", "Jogando agora", janela do jogo com "Jogar no PC" acompanhando o pedido, aba PC (conectar com chave uma vez só, comandos prontos, mandar a lista de novo, desconectar com confirmação). Tema escuro de sala, um destaque âmbar. Passou por better-accessibility e mobile-native. |
+| Jean | `projetos/jean/comandos.js` | `playhub_situacao` (consulta: PC ligado, jogo aberto, busca, horas; marcada como conteúdo de fora no escudo, porque nome de jogo vem de loja), `playhub_abrir_jogo` e `playhub_modo_tv` (cartão). Pelas rotas do Playhub, nunca pelas tabelas. Visitante não comanda (regra geral dela). |
+
+Decisões de 29/12 (construção):
+- **A extensão só grava arquivo:** script do Playnite roda na mesma linha da tela dele
+  (`PSThreadOptions.UseCurrentThread`), então trabalho pesado travaria o Playnite.
+- **Abrir pelo executável, não pelo `playnite://`:** o Playnite aceita `--start <id>` e
+  `--startfullscreen` (`CmdLineOptions.cs`); o agente chama o exe com argumentos separados,
+  sem passar por shell nem pelo tratador de endereços do Windows.
+- **Liga com o Windows por padrão** (diferente do Cortex, que o dono liga à mão): o agente do
+  Playhub só pergunta se há pedido, e a Jean precisa dele ligado para abrir jogo.
+- **Playnite portátil não é suportado pelo `instalar`** (procura `%APPDATA%\Playnite`).
+
 ## Pendente do dono
 
-- Quando for instalar: Playnite + Sunshine no PC de casa (ele já tem o Sunshine), sem
-  complementos de terceiros.
+- Instalar no PC CASA: Playnite (só integrações oficiais), depois aba PC do Playhub
+  (gerar chave, conectar, `node playhub-agente.mjs instalar`, fechar e abrir o Playnite).
+- Sunshine: redefinir usuário e senha do painel com `--creds` (ver Estado) e atualizar para a
+  v2025.122+ antes da etapa 2 (PlayNite Watcher).
+- Fire Stick: Moonlight da loja da Amazon, parear por PIN, controle por Bluetooth.
 
