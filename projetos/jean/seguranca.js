@@ -20,7 +20,7 @@ export async function dadosDeSeguranca(env, u) {
   const destinos = [
     {
       nome: 'Google Gemini (a inteligência da Jean)', ligado: !!env.JEAN_GEMINI_API_KEY,
-      vai: ['suas mensagens e as últimas falas da conversa', 'fichas dos projetos, memórias e missões (o contexto)', 'áudios para transcrever e fotos do Telegram para descrever (não ficam guardados)', 'o texto que a Jean fala em voz alta', 'perguntas de pesquisa na internet'],
+      vai: ['suas mensagens e as últimas falas da conversa', 'fichas dos projetos, memórias e missões (o contexto)', 'áudios para transcrever e fotos do Telegram para descrever (não ficam guardados)', 'o texto que a Jean fala em voz alta', 'perguntas de pesquisa na internet', 'treinos e peso, só quando você pergunta sobre eles'],
       nunca: ['CPF, CNPJ, número de cartão, senha, chave Pix e chaves de serviços: o filtro troca por "[oculto]" antes de sair', 'chaves Pix do Financeiro (só aparecem na página)'],
       nota: 'Plano grátis: o Google pode usar o conteúdo para melhorar os produtos dele.',
     },

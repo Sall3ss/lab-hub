@@ -27,6 +27,8 @@ import { estadoDoMes, mesPadrao, mesValido, validarLancamento, aplicarLancamento
 import { motivoDoNome, avisoVisitante, propostaDoVisitante, listaNoTelegram } from './telegram.js';
 import { nomeDaLista, todasAsListas, itensDaLista, adicionar, marcar, remover, limparMarcados, apagarLista, juntar } from './listas.js';
 import { ligarVisitante, FERRAMENTAS_DO_VISITANTE } from './visitante.js';
+import { treinoDeHoje, planoAtivo, lerPerfil, progressoParaJean, explicarExercicio, registrarTreinoDoPlano, validarSessao, registrarSessao, validarPeso, registrarPeso, treinoEmTexto, diaDaSemana, DIAS, NOME_DIA } from './treinos.js';
+import { GRUPOS, EXERCICIOS } from './treinos-catalogo.js';
 import { CONSULTAS_DE_FORA, DIRETAS_SEMPRE_LIVRES, blindar, resumoDaDireta } from './escudo.js';
 import { podeSempre, sempreLiberada, liberarSempre } from './sempre-pode.js';
 
@@ -179,6 +181,18 @@ export function declaracoes({ emMissao } = {}) {
       parameters: { type: 'object', properties: { habito: txt('Nome do hábito'), dia: txt('"hoje" (padrão), "ontem" ou AAAA-MM-DD'), desmarcar: { type: 'boolean', description: 'true = tira a marca' } }, required: ['habito'] } },
     { name: 'habito_apagar', description: 'PROPÕE apagar um hábito e o histórico dele (cartão).',
       parameters: { type: 'object', properties: { habito: txt('Nome do hábito') }, required: ['habito'] } },
+    { name: 'treino_hoje', description: 'Mostra o TREINO DE HOJE do plano do dono (academia, calistenia em casa ou descanso), com as séries e a sugestão de carga a partir da última vez. Use para "qual meu treino hoje?", "o que eu treino amanhã?" (passe o dia).',
+      parameters: { type: 'object', properties: { dia: txt('Dia da semana ("seg", "ter"... ou "amanhã"); vazio = hoje') } } },
+    { name: 'treino_plano', description: 'Mostra o PLANO DE TREINO da semana inteira (que dia é academia, casa ou descanso e os exercícios). O plano é montado e mudado pelo dono na página Treinos (/treinos); você não altera o plano.',
+      parameters: { type: 'object', properties: {} } },
+    { name: 'exercicio_explicar', description: 'Explica um EXERCÍCIO da biblioteca: músculos trabalhados, como fazer, erros comuns, cuidados e substitutos. Ou, com "grupo", lista os exercícios de um músculo ("o que trabalha glúteo em casa?").',
+      parameters: { type: 'object', properties: { exercicio: txt('Nome do exercício ("agachamento búlgaro")'), grupo: txt('Ou o músculo: peito, costas, ombros, biceps, triceps, quadriceps, posterior, gluteos, panturrilha, core, cardio'), local: txt('"academia" ou "casa" (para a lista por músculo)') } } },
+    { name: 'treino_progresso', description: 'Mostra a EVOLUÇÃO nos treinos: treinos por semana (8 semanas), peso registrado e maiores cargas. Use para "como estou indo nos treinos?", "quanto emagreci?".',
+      parameters: { type: 'object', properties: {} } },
+    { name: 'treino_registrar', description: 'Registra NA HORA que o dono treinou. "fiz o treino de hoje" = do_plano true. Outra atividade ("joguei bola 1 hora", "caminhei 40 min") = local "outra" com titulo e minutos.',
+      parameters: { type: 'object', properties: { do_plano: { type: 'boolean', description: 'true = o treino de hoje do plano' }, local: txt('"academia", "casa" ou "outra"'), titulo: txt('Nome da atividade ("Futebol", "Caminhada")'), minutos: { type: 'integer', description: 'Duração em minutos' }, esforco: { type: 'integer', description: 'Esforço de 1 a 10, se ele disse' }, nota: txt('Observação curta') } } },
+    { name: 'peso_registrar', description: 'Anota NA HORA o PESO do dono no dia ("pesei 82,5"), e a cintura se ele disser.',
+      parameters: { type: 'object', properties: { kg: { type: 'number', description: 'Peso em kg' }, cintura_cm: { type: 'number', description: 'Cintura em cm (opcional)' }, dia: txt('"hoje" (padrão) ou AAAA-MM-DD') }, required: ['kg'] } },
     { name: 'cardapio_ver', description: 'Mostra o cardápio da semana salvo (almoço e jantar por dia) e os ingredientes. Use para "o que tem pra jantar hoje?".',
       parameters: { type: 'object', properties: {} } },
     { name: 'cardapio_salvar', description: 'PROPÕE salvar o CARDÁPIO DA SEMANA (cartão). Primeiro monte com o dono na conversa (pergunte o que ele gosta e quantas pessoas, se não souber; use as memórias). Ao confirmar, salva e põe os ingredientes que faltam na lista de compras. Mande só os ingredientes que ele provavelmente NÃO tem (nada de sal, óleo, água).',
@@ -224,12 +238,12 @@ export function declaracoes({ emMissao } = {}) {
   ];
 }
 
-const CONSULTAS = new Set(['casa_cenas', 'previsao_do_tempo', 'datas_ver', 'habitos_ver', 'cardapio_ver', 'financeiro_ver', 'caderno_ver', 'pesquisar_na_internet', 'resumo_da_semana', 'lista_ver', 'resumo_do_dia', 'ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes', 'listar_rotinas', 'casa_aparelhos', ...CONSULTAS_PROJETOS]);
+const CONSULTAS = new Set(['treino_hoje', 'treino_plano', 'exercicio_explicar', 'treino_progresso', 'casa_cenas', 'previsao_do_tempo', 'datas_ver', 'habitos_ver', 'cardapio_ver', 'financeiro_ver', 'caderno_ver', 'pesquisar_na_internet', 'resumo_da_semana', 'lista_ver', 'resumo_do_dia', 'ler_ficha', 'listar_pendencias', 'buscar_conversas', 'ler_conversa', 'ver_agenda', 'listar_lembretes', 'listar_rotinas', 'casa_aparelhos', ...CONSULTAS_PROJETOS]);
 // Rotina do tipo "pedido" roda sozinha: so consulta, nunca grava nem propoe (18/12).
 // 19/12: a casa entra ("todo dia as 19h acende a fita"): comando desfazivel, que o dono pediu.
 export function declaracoesDeConsulta() { return declaracoes().filter((d) => CONSULTAS.has(d.name) || d.name === 'casa_comando' || d.name === 'casa_cena'); }
 // Lembrete simples: o dono pediu e desfaz quando quiser, entao grava direto (17/12).
-const DIRETAS = new Set(['casa_cena', 'cena_salvar', 'data_marcar', 'data_resolvida', 'habito_criar', 'habito_marcar', 'caderno_anotar', 'nao_perturbe', 'lista_adicionar', 'lista_marcar', 'lista_remover', 'lista_no_telegram', 'criar_timer', 'cronometro', 'criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina', 'casa_comando', 'motivo_do_nome', 'modo_visitante']);
+const DIRETAS = new Set(['treino_registrar', 'peso_registrar', 'casa_cena', 'cena_salvar', 'data_marcar', 'data_resolvida', 'habito_criar', 'habito_marcar', 'caderno_anotar', 'nao_perturbe', 'lista_adicionar', 'lista_marcar', 'lista_remover', 'lista_no_telegram', 'criar_timer', 'cronometro', 'criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina', 'casa_comando', 'motivo_do_nome', 'modo_visitante']);
 export const FERRAMENTAS_DE_LEMBRETE = ['criar_timer', 'cronometro', 'criar_lembrete', 'cancelar_lembrete', 'criar_rotina', 'cancelar_rotina'];
 export const FIN_PROPOSTAS = ['fin_lancar_valor', 'fin_marcar_pago', 'fin_gasto', 'fin_guardar', 'fin_saldos', 'fin_assinatura'];
 export const DIA_PROPOSTAS = ['combinar_cobranca', 'cardapio_salvar', 'data_apagar', 'habito_apagar', 'cena_apagar'];
@@ -345,6 +359,19 @@ async function direta(env, u, conversaId, nome, a) {
     await auditar(env, { quem: u.email, acao: 'data-resolver', entidade: 'jean_datas', entidade_id: r.id });
     return { situacao: 'resolvida', titulo: r.titulo, proxima_data: r.proxima || null };
   }
+  if (nome === 'treino_registrar') {
+    if (a.do_plano || (!a.titulo && !a.local)) return await registrarTreinoDoPlano(env, u, { minutos: a.minutos, esforco: a.esforco, nota: a.nota });
+    const v = validarSessao({ local: a.local || 'outra', titulo: a.titulo, minutos: a.minutos, esforco: a.esforco, nota: a.nota });
+    if (v.erro) return { erro: v.erro };
+    const r = await registrarSessao(env, u, v.sessao);
+    return { situacao: 'registrado', atividade: v.sessao.titulo, minutos: v.sessao.minutos, habito_marcado: r.habito };
+  }
+  if (nome === 'peso_registrar') {
+    const v = validarPeso({ kg: a.kg, cintura_cm: a.cintura_cm, dia: a.dia === 'hoje' ? '' : a.dia });
+    if (v.erro) return { erro: v.erro };
+    await registrarPeso(env, u, v.peso);
+    return { situacao: 'peso_anotado', dia: v.peso.dia, kg: v.peso.kg, cintura_cm: v.peso.cintura_cm };
+  }
   if (nome === 'habito_criar') {
     const r = await criarHabito(env, u, a);
     return r.erro ? { erro: r.erro } : { situacao: r.atualizado ? 'habito_atualizado' : 'habito_criado', nome: r.nome, meta_por_semana: r.vezes_semana };
@@ -428,6 +455,31 @@ async function consultar(env, u, nome, args) {
     const l = await listarDatas(env, u);
     return { hoje: hojeBR(), datas: l.map((d) => ({ numero: d.id, tipo: d.tipo, titulo: d.titulo, data: d.data, dia_semana: d.dia_semana, quando: d.quando, ...(d.idade ? { faz_anos: d.idade } : {}), ...(d.repete_meses && d.tipo === 'prazo' ? { repete_a_cada_meses: d.repete_meses } : {}) })), vazio: !l.length };
   }
+  if (nome === 'treino_hoje') {
+    const t = semAcentoT(args.dia || '');
+    let ds = diaDaSemana();
+    if (/amanha/.test(t)) ds = diaDaSemana(new Date(Date.parse(hojeBR() + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10));
+    else { const d = DIAS.find((x) => t.startsWith(x)); if (d) ds = d; }
+    return await treinoDeHoje(env, u, ds);
+  }
+  if (nome === 'treino_plano') {
+    const p = await planoAtivo(env, u);
+    if (!p) return { sem_plano: true, aviso: 'o dono ainda não montou o plano: é na página Treinos (/treinos), 4 perguntas' };
+    const perfil = await lerPerfil(env, u);
+    return { divisao: p.divisao, nivel: perfil && perfil.nivel, minutos_por_treino: perfil && perfil.minutos, semana: DIAS.map((d) => ({ dia: NOME_DIA[d], treino: treinoEmTexto(p.dias[d], d) })) };
+  }
+  if (nome === 'exercicio_explicar') {
+    const perfil = await lerPerfil(env, u);
+    if (args.grupo && !args.exercicio) {
+      const g = semAcentoT(args.grupo).replace(/s$/, '');
+      const chave = Object.keys(GRUPOS).find((k) => k.replace(/s$/, '') === g || semAcentoT(GRUPOS[k]).includes(g));
+      if (!chave) return { erro: 'músculo não reconhecido', grupos: Object.values(GRUPOS) };
+      const local = /casa|calistenia/.test(semAcentoT(args.local)) ? 'casa' : /academia/.test(semAcentoT(args.local)) ? 'academia' : null;
+      return { musculo: GRUPOS[chave], exercicios: EXERCICIOS.filter((e) => e.grupo === chave && (!local || e.local === local)).map((e) => ({ nome: e.nome, onde: e.local === 'casa' ? 'casa' : 'academia', nivel: ['', 'iniciante', 'intermediário', 'avançado'][e.nivel], trabalha: e.musculos.join(', ') })) };
+    }
+    return explicarExercicio(args.exercicio || '', perfil);
+  }
+  if (nome === 'treino_progresso') return await progressoParaJean(env, u);
   if (nome === 'habitos_ver') {
     const l = await estadoHabitos(env, u);
     return { hoje: hojeBR(), habitos: l.map((h) => ({ nome: h.nome, meta_por_semana: h.meta_semana, nesta_semana: h.nesta_semana, falta: h.falta_na_semana, semanas_seguidas_batidas: h.semanas_seguidas_batidas, dias_seguidos: h.dias_seguidos, feito_hoje: h.hoje, ultimos_7_dias: h.ultimos_7_dias.map((d) => `${d.semana} ${d.feito ? '✓' : '·'}`).join(' ') })), vazio: !l.length };
@@ -880,3 +932,5 @@ function resumoDe(nome, args) {
   if (nome === 'apagar_lista') return `Apagar a lista de ${args.lista}`;
   return resumoDeProjeto(nome, args) || nome;
 }
+
+function semAcentoT(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }

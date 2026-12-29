@@ -77,6 +77,7 @@ import { avisosDoCortex } from './comandos.js';
 import { visitanteAtivo, renovarVisitante, rotaLiberadaParaVisitante, FERRAMENTAS_DO_VISITANTE, INSTRUCAO_VISITANTE } from './visitante.js';
 import { rotaDespertador } from './despertador.js';
 import { rotasFinanceiro, entenderLancamento } from './financeiro.js';
+import { rotasTreinos, treinoDireto } from './treinos.js';
 import { rotaCopia } from './copia.js';
 import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, entenderPedidoDeCasa, acharAparelhos, ErroCasa, listarControles, comandarQualquer, entenderPedidoDeControle } from './casa.js';
 import { listarCenas, salvarCena, apagarCena, rodarCena, acharCena, entenderPedidoDeCena, situacaoPresenca, ajustarPresenca } from './cenas.js';
@@ -251,6 +252,7 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
   if (rota === 'dia-a-dia') return await rotasDiaADia({ request, env, data, u, partes, metodo, json });
   // 23/12: Financeiro do dono (financeiro.js; página /projetos/jean/financeiro/)
   if (rota === 'financeiro') return await rotasFinanceiro({ request, env, u, partes, metodo, json });
+  if (rota === 'treinos') return await rotasTreinos({ request, env, u, partes, metodo, json });
   // 28/12: copia de seguranca (Pulso > Ajustes)
   if (rota === 'copia' && metodo === 'GET') return await rotaCopia({ request, env, u, json });
   if (rota === 'lembretes') return await rotasLembretes({ request, env, data, u, id, sub, metodo, json, waitUntil });
@@ -734,7 +736,7 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
       if (visitante) await renovarVisitante(env);
       // (com o modo visitante ligado, nada de comando direto: casa e lembrete são do dono)
       // 29/12 (escudo): fala com texto de fora (foto, encaminhada) não vira comando direto
-      const direto = (visitante || falaTrazDeFora(textoDono)) ? null : (await casaDireta(env, u, textoDono)) || await tempoDireto(env, textoDono) || await diaADiaDireto(env, u, textoDono).catch(() => null) || await lembreteDireto(env, u, conversa.id, textoDono) || await timerDireto(env, u, conversa.id, textoDono) || await listaDireta(env, u, textoDono) || await cadernoDireto(env, u, textoDono) || await financeiroDireto(env, u, conversa.id, textoDono);
+      const direto = (visitante || falaTrazDeFora(textoDono)) ? null : (await casaDireta(env, u, textoDono)) || await tempoDireto(env, textoDono) || await treinoDireto(env, u, textoDono).catch(() => null) || await diaADiaDireto(env, u, textoDono).catch(() => null) || await lembreteDireto(env, u, conversa.id, textoDono) || await timerDireto(env, u, conversa.id, textoDono) || await listaDireta(env, u, textoDono) || await cadernoDireto(env, u, textoDono) || await financeiroDireto(env, u, conversa.id, textoDono);
       if (direto) {
         resposta = direto.resposta;
         fim = { motor: 'comando direto', ferramentas: [direto.ferramenta || 'criar_lembrete'] };
@@ -843,7 +845,7 @@ const PASSOS = [
   [/^fin_|^financeiro_/, 'Abrindo o Financeiro'], [/^(lista_|apagar_lista)/, 'Mexendo nas listas'], [/^caderno_|^mover_ideia$/, 'Abrindo o caderno'],
   [/lembrete|timer|cronometro|rotina|perturbe/, 'Cuidando dos lembretes'], [/^(data_|habito_|cardapio_|combinar_cobranca)/, 'Abrindo o Dia a dia'],
   [/^(lembrar|esquecer)$/, 'Mexendo nas memórias'], [/^(criar_nota|criar_tarefa|concluir_tarefa|sugerir_fase)$/, 'Preparando a proposta'],
-  [/^propor_missao$/, 'Planejando a missão'],
+  [/^propor_missao$/, 'Planejando a missão'], [/^(treino_|exercicio_|peso_)/, 'Abrindo os treinos'],
 ];
 function textoDoPasso(nome) { const p = PASSOS.find(([re]) => re.test(nome)); return (p ? p[1] : 'Trabalhando') + '...'; }
 const PULAR = Symbol('resolvido sem o Gemini');

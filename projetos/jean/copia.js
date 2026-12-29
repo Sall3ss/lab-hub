@@ -36,6 +36,13 @@ export async function rotaCopia({ request, env, u, json }) {
     rotinas_feitas: await q('SELECT * FROM jean_rotina_vezes WHERE usuario_id = ? ORDER BY dia', u.id),
     cenas: await q('SELECT id, nome, passos, criada_em FROM jean_cenas WHERE usuario_id = ? ORDER BY nome', u.id),
     cardapio: await cfg('cardapio:' + u.id),
+    // 29/12: treinos
+    treinos: {
+      perfil: await q('SELECT * FROM jean_treino_perfil WHERE usuario_id = ?', u.id),
+      planos: await q('SELECT * FROM jean_treino_plano WHERE usuario_id = ? ORDER BY id', u.id),
+      sessoes: await q('SELECT * FROM jean_treino_sessoes WHERE usuario_id = ? ORDER BY dia, id', u.id),
+      peso: await q('SELECT * FROM jean_treino_peso WHERE usuario_id = ? ORDER BY dia', u.id),
+    },
     financeiro: {
       itens: await q('SELECT * FROM jean_fin_itens WHERE usuario_id = ? ORDER BY ordem, id', u.id),
       valores: await q('SELECT v.* FROM jean_fin_valores v JOIN jean_fin_itens i ON i.id = v.item_id WHERE i.usuario_id = ? ORDER BY v.item_id, v.mes', u.id),
@@ -51,7 +58,7 @@ export async function rotaCopia({ request, env, u, json }) {
       },
     },
   };
-  const linhas = Object.values(dados).concat(Object.values(dados.financeiro)).filter(Array.isArray).reduce((s, l) => s + l.length, 0);
+  const linhas = Object.values(dados).concat(Object.values(dados.financeiro), Object.values(dados.treinos)).filter(Array.isArray).reduce((s, l) => s + l.length, 0);
   await auditar(env, { quem: u.email, acao: 'jean-copia', entidade: 'jean', entidade_id: null, depois: { linhas }, ip: request.headers.get('cf-connecting-ip') || null });
   return new Response(JSON.stringify(dados, null, 1), {
     headers: {

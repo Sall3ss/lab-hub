@@ -181,6 +181,7 @@ export function falaTrazDeFora(texto) {
 
 // Como a acao direta aparece no cartao do escudo.
 const ROTULO_DIRETA = {
+  treino_registrar: 'Registrar o treino', peso_registrar: 'Anotar o peso',
   casa_comando: 'Comandar a casa', casa_cena: 'Rodar a cena', cena_salvar: 'Salvar a cena', data_marcar: 'Marcar a data',
   data_resolvida: 'Marcar a data como resolvida', habito_criar: 'Criar o hábito', habito_marcar: 'Marcar o hábito',
   caderno_anotar: 'Anotar no caderno', nao_perturbe: 'Não perturbe', lista_adicionar: 'Pôr na lista',

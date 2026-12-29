@@ -1224,6 +1224,49 @@ Telegram → palavra de chamada "Jean" no tablet.
     ontem: ok. Corrigido no teste: o aviso do escudo não entrava no Monitor (a tabela só aceita
     tipo erro/info) e mostrava o JSON cru.
 
+### 29/12 - Treinos: academia e calistenia em casa (migration 0062)
+
+Pedido do dono: "uma página para ela me auxiliar em relação aos treinos, tanto calistenia (sem
+aparelhos, em casa) quanto academia, para melhorar condicionamento e perder peso; separar
+corretamente os treinos e me ajudar a montar o planejamento, para saber quais exercícios fazer
+para quais músculos".
+
+- Página **Treinos** dentro da Jean (`/treinos`, atalho na lateral abaixo do Financeiro), abas
+  Hoje, Plano, Exercícios e Progresso. Na primeira vez, 4 perguntas: nível; o que é cada dia
+  (Academia / Casa / Descanso, padrão seg-qua-sex academia, ter-qui casa); tempo por treino;
+  o que tem em casa (barra, elásticos, halteres, banco); dores (joelho, ombro, lombar, punho).
+- **O plano é montado por regras fixas no servidor (`treinos.js`), sem IA**: igual toda vez,
+  sem gastar cota. Academia 1-3 dias = corpo inteiro A/B/C; 4 ou mais = superior/inferior
+  alternados; sempre com cardio no fim (15-25 min, 10 se o treino é de 30-45 min). Casa =
+  circuito de calistenia A (força) e B (condicionamento), com voltas e tempo pelo nível
+  (iniciante 3 voltas 30 s/30 s; intermediário 4 voltas 40/20; avançado 5 voltas 45/15).
+  Dor marcada tira os exercícios de risco; equipamento que não tem tira os que precisam dele.
+  Vaga sem opção boa fica de fora em vez de repetir exercício (achado no teste: dor no joelho
+  deixava 3x leg press no dia de pernas).
+- **Biblioteca com 79 exercícios** (`treinos-catalogo.js`, 41 de academia e 38 de casa), cada
+  um com músculos, passo a passo, erros comuns, nível e cuidado. Filtro por lugar e músculo.
+- Hoje: academia com séries para preencher (repetições e carga já vêm da última vez) e
+  sugestão de progressão ("última vez 3x12 com 20 kg → suba para 22 kg"); casa com **relógio do
+  circuito** (prepare 10 s, fazendo/parado, descanso entre voltas, vibra no celular). Dá para
+  fazer o treino de outro dia e registrar "Outra atividade" (bola, caminhada). Salvar marca o
+  hábito do Dia a dia se existir um chamado academia/treino/calistenia/exercício.
+- Plano: semana inteira, contagem de exercícios por músculo e "Trocar" (só por outro do
+  mesmo músculo e lugar que caiba nas dores; o servidor confere). "Meu perfil" refaz o plano
+  (o anterior fica guardado, inativo).
+- Progresso: treinos por semana (8 semanas, academia/casa/outra, linha da meta), peso com
+  gráfico e cintura, maiores cargas e últimos treinos; tudo apagável com confirmação.
+- Jean: `treino_hoje`, `treino_plano`, `exercicio_explicar` (exercício ou músculo),
+  `treino_progresso` (consultas); `treino_registrar` e `peso_registrar` (na hora; viram
+  cartão pelo escudo se vierem depois de conteúdo de fora). Sem Gemini: "qual o treino de
+  hoje", "fiz o treino", "pesei 82,5". Personalidade: não é médica nem nutricionista; dor forte
+  = parar; perder peso depende da alimentação; celebrar constância, não só o peso. Visitante
+  não vê. Cópia de segurança e "Para onde vão os seus dados" incluem os treinos. Tudo audita.
+- Testes locais: gerador em todas as combinações (3 níveis × 0-6 dias de academia ×
+  equipamento × dores × 30/60/90 min, 34.494 conferências), 48 pela API/conversa/ferramentas e
+  67 de tela em 320, 390, 962 e 1280 (sem rolagem lateral nem erro). Regressão: escudo 42 +
+  12, Dia a dia 24 + 50, ok. Corrigidos nos prints: prancha vinha com "10" em vez de 30 s e a
+  lista de dias com letra pequena.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer
@@ -1236,6 +1279,8 @@ Telegram → palavra de chamada "Jean" no tablet.
   (controle IR; autorizar "IR Control Hub Open Service" na Tuya) e chegar/sair de casa
   (localização em tempo real no Telegram) prontos, esperando os aparelhos.
 - Agenda Google: falta o dono conectar (Pulso › Agenda) e o primeiro lembrete real.
+- Treinos (29/12): o dono responder as 4 perguntas em /treinos e usar uma semana; ajustar o
+  plano pelo que ele achar (exercícios que a academia dele não tem = Trocar).
 - Segurança (29/12): escudo, filtro, Sempre pode e passos ao vivo no ar; ver no uso real se o
   escudo segura demais (cartão onde não precisava) ou se o filtro esconde algo que não devia.
 - Futuro: segundo fator (TOTP) no login do hub (dono, 18/12).
