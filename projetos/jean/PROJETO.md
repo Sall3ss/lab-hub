@@ -1267,6 +1267,40 @@ para quais músculos".
   12, Dia a dia 24 + 50, ok. Corrigidos nos prints: prancha vinha com "10" em vez de 30 s e a
   lista de dias com letra pequena.
 
+### 29/12 - Treinos em sequência (pedido do dono, migration 0063)
+
+Pedido: "hoje o treino é costas e bíceps... eu sigo um dia peito e tríceps, outro costas e
+bíceps, outro pernas e ombros, e tento encaixar antebraços... não é planejado por semana, tem
+segunda que é costas e tem segunda que é perna, varia dos treinos realizados... para manter
+sempre um plano mesmo que eu falte um dia".
+
+- O plano deixou de ser por dia da semana: é uma **sequência** que anda pelos treinos feitos.
+  O próximo é sempre o que vem depois do último registrado; faltou um dia, o próximo continua o
+  mesmo. Treino registrado com data antiga não passa na frente do mais novo.
+- Divisões (perfil): **a do dono, padrão** (Peito e tríceps → Costas e bíceps → Pernas e
+  ombros), Superior/Inferior A-B e Corpo inteiro A-B-C. O perfil pergunta "qual treino você faz
+  hoje" (dono: costas e bíceps) e quantas vezes por semana na academia e em casa (meta, não dia
+  fixo; até 6). Refazer o perfil sem escolher continua de onde parou.
+- Antebraço encaixado: rosca de punho/inversa no dia de peito (no de costas a pegada já cansa),
+  caminhada do fazendeiro no de pernas; abdômen e posterior de ombro como extras. Extras saem
+  primeiro quando o tempo não dá (30 min = 4 exercícios, 45 = 5, 60 = 6, 75 = 7, 90 = 8) e não
+  entram se o músculo já está no treino. 4 exercícios novos (grupo "Antebraço e pegada": rosca
+  de punho, rosca inversa, caminhada do fazendeiro e, em casa, pendurar na barra).
+- Calistenia em casa = sequência própria (A força, B condicionamento), para os dias sem academia;
+  não mexe na vez da academia.
+- Hoje: "Próximo: Costas e bíceps", último feito e há quantos dias (10+ dias: aviso de usar ~10%
+  menos carga), lista para fazer outro ("fora da ordem: a sequência continua a partir deste").
+  Plano: cartões 1º, 2º, 3º com o próximo destacado. Progresso: meta = academia + casa da semana.
+- Plano antigo (por dia) vira sequência sozinho na primeira abertura (auditado); sessões ganham
+  a chave do treino (`treino`) e o perfil a `divisao` (0063).
+- Jean: "qual o meu treino de hoje" / "qual o próximo treino" (próximo, último e o de casa),
+  "fiz o treino" (o próximo), "fiz costas e bíceps", "fiz perna", "treinei em casa"; "fiz o
+  almoço" e "acabei" não registram nada.
+- Testes: gerador 4.095 planos (3 divisões × níveis × tempos × dores × equipamento × começo)
+  sem falha; 28 pela API/conversa; 57 de tela em 320, 390, 962 e 1280; regressão escudo 42 + 12,
+  Dia a dia 24 + 50. Corrigidos nos testes: refazer o perfil voltava a casa para o circuito A;
+  títulos com maiúscula em toda palavra; iniciante ganhava mesa e cadeira flexora juntas.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer
@@ -1279,8 +1313,8 @@ para quais músculos".
   (controle IR; autorizar "IR Control Hub Open Service" na Tuya) e chegar/sair de casa
   (localização em tempo real no Telegram) prontos, esperando os aparelhos.
 - Agenda Google: falta o dono conectar (Pulso › Agenda) e o primeiro lembrete real.
-- Treinos (29/12): o dono responder as 4 perguntas em /treinos e usar uma semana; ajustar o
-  plano pelo que ele achar. A academia dele tem leg press, polias e máquinas (confirmado pelo
+- Treinos (29/12): plano em sequência no ar; o dono usar umas semanas e dizer se a ordem, o
+  antebraço e o tempo batem com a rotina dele. A academia dele tem leg press, polias e máquinas (confirmado pelo
   dono em 29/12): o catálogo de academia serve inteiro, sem restringir aparelho.
 - Segurança (29/12): escudo, filtro, Sempre pode e passos ao vivo no ar; ver no uso real se o
   escudo segura demais (cartão onde não precisava) ou se o filtro esconde algo que não devia.

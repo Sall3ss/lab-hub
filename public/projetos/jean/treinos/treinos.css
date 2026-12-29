@@ -118,6 +118,14 @@ dialog form { display: flex; flex-direction: column; max-height: calc(100vh - 2r
 .comeco { max-width: 44rem; margin: 1.5rem auto; }
 .comeco > h2 { font-size: 1.5rem; }
 .comeco > p { color: var(--suave); margin: .5rem 0 1rem; }
+/* 29/12: divisão em sequência - cartões de escolha com título e explicação */
+.opcoes.divisoes { display: grid; gap: .45rem; }
+.opcoes.divisoes label span { display: block; width: 100%; border-radius: var(--raio); padding: .6rem .9rem; min-height: 0; }
+.opcoes.divisoes label span b { display: block; font-weight: 600; }
+.opcoes.divisoes label span small { display: block; color: var(--suave); font-size: .85rem; margin-top: .15rem; }
+.opcoes.divisoes input:checked + span small { color: var(--texto); }
+.opcoes.numeros label span { min-width: 2.75rem; justify-content: center; padding: 0 .7rem; }
+.sub-plano { font-size: 1rem; color: var(--suave); font-weight: 600; margin: 1.1rem 0 .55rem; }
 .semana-form { display: grid; gap: .35rem; margin: .5rem 0 1rem; }
 .semana-form .dia-linha { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; gap: .5rem; }
 .semana-form .dia-linha > b { font-weight: 600; }
@@ -187,7 +195,7 @@ dialog form { display: flex; flex-direction: column; max-height: calc(100vh - 2r
 .dia { background: var(--sup); border: 1px solid var(--borda); border-radius: var(--raio-g); padding: .9rem 1rem; min-width: 0; }
 .dia.hoje { border-color: var(--ouro); }
 .dia-topo { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .35rem; }
-.dia-topo h3 { font-size: 1rem; text-transform: capitalize; }
+.dia-topo h3 { font-size: 1rem; }
 .dia-topo .selo { margin-left: auto; }
 .dia > p { margin: .1rem 0 .4rem; color: var(--suave); font-size: .9rem; }
 .dia-lista { list-style: none; margin: 0; padding: 0; }

@@ -27,7 +27,7 @@ import { estadoDoMes, mesPadrao, mesValido, validarLancamento, aplicarLancamento
 import { motivoDoNome, avisoVisitante, propostaDoVisitante, listaNoTelegram } from './telegram.js';
 import { nomeDaLista, todasAsListas, itensDaLista, adicionar, marcar, remover, limparMarcados, apagarLista, juntar } from './listas.js';
 import { ligarVisitante, FERRAMENTAS_DO_VISITANTE } from './visitante.js';
-import { treinoDeHoje, planoAtivo, lerPerfil, progressoParaJean, explicarExercicio, registrarTreinoDoPlano, validarSessao, registrarSessao, validarPeso, registrarPeso, treinoEmTexto, diaDaSemana, DIAS, NOME_DIA } from './treinos.js';
+import { treinoDeHoje, planoAtual, lerPerfil, progressoParaJean, explicarExercicio, registrarTreinoDoPlano, validarSessao, registrarSessao, validarPeso, registrarPeso, treinoEmTexto, proximos } from './treinos.js';
 import { GRUPOS, EXERCICIOS } from './treinos-catalogo.js';
 import { CONSULTAS_DE_FORA, DIRETAS_SEMPRE_LIVRES, blindar, resumoDaDireta } from './escudo.js';
 import { podeSempre, sempreLiberada, liberarSempre } from './sempre-pode.js';
@@ -181,16 +181,16 @@ export function declaracoes({ emMissao } = {}) {
       parameters: { type: 'object', properties: { habito: txt('Nome do hábito'), dia: txt('"hoje" (padrão), "ontem" ou AAAA-MM-DD'), desmarcar: { type: 'boolean', description: 'true = tira a marca' } }, required: ['habito'] } },
     { name: 'habito_apagar', description: 'PROPÕE apagar um hábito e o histórico dele (cartão).',
       parameters: { type: 'object', properties: { habito: txt('Nome do hábito') }, required: ['habito'] } },
-    { name: 'treino_hoje', description: 'Mostra o TREINO DE HOJE do plano do dono (academia, calistenia em casa ou descanso), com as séries e a sugestão de carga a partir da última vez. Use para "qual meu treino hoje?", "o que eu treino amanhã?" (passe o dia).',
-      parameters: { type: 'object', properties: { dia: txt('Dia da semana ("seg", "ter"... ou "amanhã"); vazio = hoje') } } },
-    { name: 'treino_plano', description: 'Mostra o PLANO DE TREINO da semana inteira (que dia é academia, casa ou descanso e os exercícios). O plano é montado e mudado pelo dono na página Treinos (/treinos); você não altera o plano.',
+    { name: 'treino_hoje', description: 'Mostra o PRÓXIMO TREINO do dono: o plano é uma sequência que anda pelos treinos feitos (não pelo dia da semana). Traz o próximo da academia com as séries e a sugestão de carga, o último feito e o circuito de casa para quando ele não for à academia. Use para "qual meu treino hoje?", "qual o próximo treino?".',
+      parameters: { type: 'object', properties: {} } },
+    { name: 'treino_plano', description: 'Mostra o PLANO DE TREINO inteiro: a sequência da academia (ex.: peito e tríceps → costas e bíceps → pernas e ombros) com os exercícios, os circuitos de casa e a meta de treinos por semana. O plano é montado e mudado pelo dono na página Treinos (/treinos); você não altera o plano.',
       parameters: { type: 'object', properties: {} } },
     { name: 'exercicio_explicar', description: 'Explica um EXERCÍCIO da biblioteca: músculos trabalhados, como fazer, erros comuns, cuidados e substitutos. Ou, com "grupo", lista os exercícios de um músculo ("o que trabalha glúteo em casa?").',
-      parameters: { type: 'object', properties: { exercicio: txt('Nome do exercício ("agachamento búlgaro")'), grupo: txt('Ou o músculo: peito, costas, ombros, biceps, triceps, quadriceps, posterior, gluteos, panturrilha, core, cardio'), local: txt('"academia" ou "casa" (para a lista por músculo)') } } },
+      parameters: { type: 'object', properties: { exercicio: txt('Nome do exercício ("agachamento búlgaro")'), grupo: txt('Ou o músculo: peito, costas, ombros, biceps, triceps, quadriceps, posterior, gluteos, panturrilha, antebraco, core, cardio'), local: txt('"academia" ou "casa" (para a lista por músculo)') } } },
     { name: 'treino_progresso', description: 'Mostra a EVOLUÇÃO nos treinos: treinos por semana (8 semanas), peso registrado e maiores cargas. Use para "como estou indo nos treinos?", "quanto emagreci?".',
       parameters: { type: 'object', properties: {} } },
-    { name: 'treino_registrar', description: 'Registra NA HORA que o dono treinou. "fiz o treino de hoje" = do_plano true. Outra atividade ("joguei bola 1 hora", "caminhei 40 min") = local "outra" com titulo e minutos.',
-      parameters: { type: 'object', properties: { do_plano: { type: 'boolean', description: 'true = o treino de hoje do plano' }, local: txt('"academia", "casa" ou "outra"'), titulo: txt('Nome da atividade ("Futebol", "Caminhada")'), minutos: { type: 'integer', description: 'Duração em minutos' }, esforco: { type: 'integer', description: 'Esforço de 1 a 10, se ele disse' }, nota: txt('Observação curta') } } },
+    { name: 'treino_registrar', description: 'Registra NA HORA que o dono treinou. "fiz o treino" = do_plano true (o próximo da sequência); "fiz costas e bíceps" = do_plano true + treino "costas e bíceps"; "treinei em casa" = do_plano true + local "casa". Outra atividade ("joguei bola 1 hora", "caminhei 40 min") = local "outra" com titulo e minutos.',
+      parameters: { type: 'object', properties: { do_plano: { type: 'boolean', description: 'true = um treino do plano' }, treino: txt('Qual treino do plano ele fez, se disse ("costas e bíceps", "pernas")'), local: txt('"academia", "casa" ou "outra"'), titulo: txt('Nome da atividade ("Futebol", "Caminhada")'), minutos: { type: 'integer', description: 'Duração em minutos' }, esforco: { type: 'integer', description: 'Esforço de 1 a 10, se ele disse' }, nota: txt('Observação curta') } } },
     { name: 'peso_registrar', description: 'Anota NA HORA o PESO do dono no dia ("pesei 82,5"), e a cintura se ele disser.',
       parameters: { type: 'object', properties: { kg: { type: 'number', description: 'Peso em kg' }, cintura_cm: { type: 'number', description: 'Cintura em cm (opcional)' }, dia: txt('"hoje" (padrão) ou AAAA-MM-DD') }, required: ['kg'] } },
     { name: 'cardapio_ver', description: 'Mostra o cardápio da semana salvo (almoço e jantar por dia) e os ingredientes. Use para "o que tem pra jantar hoje?".',
@@ -360,7 +360,7 @@ async function direta(env, u, conversaId, nome, a) {
     return { situacao: 'resolvida', titulo: r.titulo, proxima_data: r.proxima || null };
   }
   if (nome === 'treino_registrar') {
-    if (a.do_plano || (!a.titulo && !a.local)) return await registrarTreinoDoPlano(env, u, { minutos: a.minutos, esforco: a.esforco, nota: a.nota });
+    if (a.do_plano || a.treino || (!a.titulo && !a.local)) return await registrarTreinoDoPlano(env, u, { treino: a.treino, local: a.local, minutos: a.minutos, esforco: a.esforco, nota: a.nota });
     const v = validarSessao({ local: a.local || 'outra', titulo: a.titulo, minutos: a.minutos, esforco: a.esforco, nota: a.nota });
     if (v.erro) return { erro: v.erro };
     const r = await registrarSessao(env, u, v.sessao);
@@ -455,18 +455,18 @@ async function consultar(env, u, nome, args) {
     const l = await listarDatas(env, u);
     return { hoje: hojeBR(), datas: l.map((d) => ({ numero: d.id, tipo: d.tipo, titulo: d.titulo, data: d.data, dia_semana: d.dia_semana, quando: d.quando, ...(d.idade ? { faz_anos: d.idade } : {}), ...(d.repete_meses && d.tipo === 'prazo' ? { repete_a_cada_meses: d.repete_meses } : {}) })), vazio: !l.length };
   }
-  if (nome === 'treino_hoje') {
-    const t = semAcentoT(args.dia || '');
-    let ds = diaDaSemana();
-    if (/amanha/.test(t)) ds = diaDaSemana(new Date(Date.parse(hojeBR() + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10));
-    else { const d = DIAS.find((x) => t.startsWith(x)); if (d) ds = d; }
-    return await treinoDeHoje(env, u, ds);
-  }
+  if (nome === 'treino_hoje') return await treinoDeHoje(env, u);
   if (nome === 'treino_plano') {
-    const p = await planoAtivo(env, u);
+    const p = await planoAtual(env, u);
     if (!p) return { sem_plano: true, aviso: 'o dono ainda não montou o plano: é na página Treinos (/treinos), 4 perguntas' };
     const perfil = await lerPerfil(env, u);
-    return { divisao: p.divisao, nivel: perfil && perfil.nivel, minutos_por_treino: perfil && perfil.minutos, semana: DIAS.map((d) => ({ dia: NOME_DIA[d], treino: treinoEmTexto(p.dias[d], d) })) };
+    const px = await proximos(env, u, p);
+    return {
+      como_funciona: 'sequência que anda pelos treinos feitos, não pelo dia da semana; faltou um dia, o próximo continua o mesmo',
+      divisao: p.divisao, nivel: perfil && perfil.nivel, minutos_por_treino: perfil && perfil.minutos, meta_por_semana: perfil && perfil.semana,
+      proximo_na_academia: p.treinos[px.academia.chave].titulo, proximo_em_casa: p.treinos[px.casa.chave].titulo,
+      academia: p.ordem.map((k) => treinoEmTexto(p.treinos[k])), casa: p.casa.map((k) => treinoEmTexto(p.treinos[k])),
+    };
   }
   if (nome === 'exercicio_explicar') {
     const perfil = await lerPerfil(env, u);

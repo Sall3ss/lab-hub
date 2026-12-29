@@ -2,15 +2,20 @@
 // Tudo vem de GET /api/p/jean/treinos (projetos/jean/treinos.js no servidor). O plano é
 // montado pelo servidor a partir do perfil (regras fixas, sem IA); aqui só se mostra, troca
 // exercício, registra o treino feito e o peso. Cada mudança grava e recarrega.
+// Desde 29/12 o plano é uma SEQUÊNCIA (peito e tríceps → costas e bíceps → pernas e ombros...)
+// que anda pelos treinos feitos, não pelo dia da semana.
 (function () {
   'use strict';
   var API = '/api/p/jean/treinos';
   var $ = function (id) { return document.getElementById(id); };
   var principal = $('conteudo'), janela = $('janela'), form = $('janela-form');
-  var estado = null, aba = 'hoje', diaVer = null, voltarFoco = null, aoSalvar = null;
+  var estado = null, aba = 'hoje', ver = null, voltarFoco = null, aoSalvar = null;
   var filtro = { local: 'todos', grupo: 'todos' };
-  var DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'];
-  var NOME_DIA = { seg: 'Segunda', ter: 'Terça', qua: 'Quarta', qui: 'Quinta', sex: 'Sexta', sab: 'Sábado', dom: 'Domingo' };
+  var DIVISAO_TXT = {
+    'pt-cb-po': 'Cada músculo com bastante volume num dia só. Bom para 3 a 6 idas por semana.',
+    'sup-inf': 'Cada músculo duas vezes a cada 4 treinos. Bom para 4 idas por semana.',
+    'corpo-inteiro': 'O corpo todo em cada treino. Bom para quem vai 2 ou 3 vezes por semana.',
+  };
   var LOCAL = { academia: 'Academia', casa: 'Casa', descanso: 'Descanso', outra: 'Outra' };
   var NIVEL = { iniciante: 'Iniciante', intermediario: 'Intermediário', avancado: 'Avançado' };
   var NIVEL_EX = ['', 'iniciante', 'intermediário', 'avançado'];
@@ -72,8 +77,10 @@
     estado = j;
     estado.porId = {};
     j.catalogo.exercicios.forEach(function (e) { estado.porId[e.id] = e; });
-    if (!diaVer || !j.plano) diaVer = j.dia_semana;
+    // depois de salvar um treino, a tela já mostra o próximo da sequência
+    if (j.plano) ver = j.proximos.academia.chave;
   }
+  function treinosDoPlano() { var p = estado.plano; return p ? p.ordem.concat(p.casa) : []; }
   function carregar() {
     principal.setAttribute('aria-busy', 'true');
     return chamar('GET', '').then(function (j) { receber(j); desenhar(); }).catch(function (e) {
@@ -113,32 +120,37 @@
   // ------------------------------------------------ perfil (primeira vez e "Meu perfil")
   function comeco() {
     return '<div class="comeco"><h2>Vamos montar seus treinos</h2>' +
-      '<p>Responda 4 coisas e eu monto a semana: academia nos dias de academia e calistenia (sem aparelhos, em casa) nos outros. O foco é condicionamento e perda de peso: força para manter os músculos e cardio no fim.</p>' +
+      '<p>Responda 4 coisas e eu monto a sequência: na academia um treino depois do outro, não importa o dia da semana (faltou um dia, o próximo continua o mesmo), e calistenia (sem aparelhos, em casa) para os dias em que você não for. O foco é condicionamento e perda de peso: força para manter os músculos e cardio no fim.</p>' +
       '<form id="form-perfil" novalidate>' + camposPerfil(null) +
       '<p class="erro" id="perfil-erro" role="alert" hidden></p>' +
       '<div class="form-acoes"><button type="submit" class="botao principal">Montar meu plano</button><a class="botao leve" href="/projetos/jean/">Agora não</a></div>' +
       '<p class="aviso-saude">Não substitui orientação de médico ou educador físico. Dor forte, tontura ou falta de ar fora do normal: pare.</p>' +
       '</form></div>';
   }
+  function radios(nome, opcoes, atual, legenda, classe) {
+    return '<fieldset class="opcoes' + (classe ? ' ' + classe : '') + '"><legend>' + legenda + '</legend>' + opcoes.map(function (o) {
+      return '<label><input type="radio" name="' + nome + '" value="' + o[0] + '"' + (String(atual) === String(o[0]) ? ' checked' : '') + '><span>' + esc(o[1]) + '</span></label>';
+    }).join('') + '</fieldset>';
+  }
   function camposPerfil(p) {
-    var padrao = { seg: 'academia', ter: 'casa', qua: 'academia', qui: 'casa', sex: 'academia', sab: 'descanso', dom: 'descanso' };
-    var dias = p ? p.dias : padrao;
     var partes = String(p && p.limitacoes || '').split(';');
     var dores = p ? doresDe(partes[0]) : [];
     var outra = partes.slice(1).join(';').trim();
+    var div = p ? p.divisao : 'pt-cb-po', sem = p ? p.semana : { academia: 4, casa: 1 };
     var h = '<fieldset class="opcoes"><legend>Seu nível hoje</legend>' +
       ['iniciante', 'intermediario', 'avancado'].map(function (n) {
         return '<label><input type="radio" name="nivel" value="' + n + '"' + ((p ? p.nivel : 'iniciante') === n ? ' checked' : '') + '><span>' + NIVEL[n] + '</span></label>';
       }).join('') + '</fieldset>' +
       '<p class="resumo-semana">Iniciante: parado ou voltando agora. Intermediário: treina há uns meses. Avançado: treina há mais de um ano.</p>' +
-      '<div class="semana-form" role="group" aria-labelledby="sem-tit"><span id="sem-tit" class="rotulo">O que é cada dia</span>' +
-      DIAS.map(function (d) {
-        var v = dias[d] || 'descanso';
-        return '<div class="dia-linha"><b id="d-' + d + '">' + NOME_DIA[d] + '</b><div class="opcoes" role="radiogroup" aria-labelledby="d-' + d + '">' +
-          ['academia', 'casa', 'descanso'].map(function (o) {
-            return '<label class="op-' + o + '"><input type="radio" name="dia-' + d + '" value="' + o + '"' + (v === o ? ' checked' : '') + '><span>' + LOCAL[o] + '</span></label>';
-          }).join('') + '</div></div>';
-      }).join('') + '</div>' +
+      '<fieldset class="opcoes divisoes"><legend>Como você divide a academia</legend>' +
+      Object.keys(estado.divisoes).map(function (k) {
+        var d = estado.divisoes[k];
+        return '<label><input type="radio" name="divisao" value="' + k + '"' + (div === k ? ' checked' : '') + '><span><b>' + esc(d.ordem.map(function (o) { return o.titulo.replace(/ \(.*\)$/, ''); }).join(' → ')) + '</b>' +
+          '<small>' + (k === 'pt-cb-po' ? 'O seu jeito, com antebraço e abdômen encaixados. ' : '') + esc(DIVISAO_TXT[k] || '') + '</small></span></label>';
+      }).join('') + '</fieldset>' +
+      '<div id="comecar-box"></div>' +
+      radios('vezes-academia', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], sem.academia, 'Quantas vezes por semana você quer ir à academia', 'numeros') +
+      radios('vezes-casa', [[0, 'Nenhuma'], [1, '1'], [2, '2'], [3, '3']], sem.casa, 'E calistenia em casa, nos dias sem academia', 'numeros') +
       '<p class="resumo-semana" id="resumo-semana" aria-live="polite"></p>' +
       '<fieldset class="opcoes"><legend>Tempo por treino</legend>' +
       [30, 45, 60, 75, 90].map(function (m) {
@@ -155,23 +167,31 @@
       '<label class="campo"><span>Outra observação (opcional)</span><input name="outra" data-mask="upper" maxlength="120" value="' + esc(outra) + '" autocomplete="off"></label>';
     return h;
   }
+  // "Por qual começar": muda com a divisão escolhida. No perfil já salvo, o padrão é continuar.
+  function desenharComecar(box) {
+    var alvo = box.querySelector('#comecar-box'); if (!alvo) return;
+    var div = (box.querySelector('input[name="divisao"]:checked') || {}).value || 'pt-cb-po';
+    if (alvo.dataset.div === div) return;
+    var atual = (alvo.querySelector('input:checked') || {}).value;
+    alvo.dataset.div = div;
+    var ops = estado.divisoes[div].ordem.map(function (o) { return [o.chave, o.titulo.replace(/ \(.*\)$/, '')]; });
+    var continuar = estado.perfil && estado.perfil.divisao === div;
+    if (continuar) ops.unshift(['', 'Continuar de onde parei']);
+    alvo.innerHTML = radios('comecar', ops, atual && ops.some(function (o) { return o[0] === atual; }) ? atual : ops[0][0], continuar ? 'Próximo treino na academia' : 'Qual treino você faz hoje (ou o próximo)?');
+  }
   function lerPerfil(box) {
     var val = function (n) { var i = box.querySelector('input[name="' + n + '"]:checked'); return i ? i.value : null; };
     var marcados = function (n) { return Array.prototype.map.call(box.querySelectorAll('input[name="' + n + '"]:checked'), function (i) { return i.value; }); };
-    var dias = {};
-    DIAS.forEach(function (d) { var v = val('dia-' + d); if (v && v !== 'descanso') dias[d] = v; });
     var outra = (box.querySelector('input[name="outra"]').value || '').trim();
-    return { nivel: val('nivel'), dias: dias, minutos: Number(val('minutos')), equipamento: marcados('equip'), limitacoes: marcados('dor').join(', ') + (outra ? '; ' + outra : '') };
+    return { nivel: val('nivel'), divisao: val('divisao'), comecar: val('comecar') || null, semana: { academia: Number(val('vezes-academia')) || 0, casa: Number(val('vezes-casa')) || 0 }, minutos: Number(val('minutos')), equipamento: marcados('equip'), limitacoes: marcados('dor').join(', ') + (outra ? '; ' + outra : '') };
   }
   function resumoSemana(box) {
-    var p = lerPerfil(box), a = 0, c = 0;
-    Object.keys(p.dias).forEach(function (d) { if (p.dias[d] === 'academia') a++; else c++; });
-    var desc = 7 - a - c, t = [];
-    if (a) t.push(a + (a === 1 ? ' dia' : ' dias') + ' de academia' + (a <= 3 ? ' (corpo inteiro)' : ' (superior e inferior alternados)'));
-    if (c) t.push(c + (c === 1 ? ' dia' : ' dias') + ' de calistenia em casa');
-    t.push(desc + (desc === 1 ? ' de descanso' : ' de descanso'));
-    var el = box.querySelector('#resumo-semana');
-    if (el) el.textContent = (a + c ? t.join(' · ') : 'Marque pelo menos um dia de treino.') + (desc < 1 ? ' Deixe pelo menos 1 dia de descanso.' : '');
+    desenharComecar(box);
+    var p = lerPerfil(box), a = p.semana.academia, c = p.semana.casa, n = estado.divisoes[p.divisao || 'pt-cb-po'].ordem.length;
+    var el = box.querySelector('#resumo-semana'); if (!el) return;
+    var t = a + ' na academia' + (c ? ' + ' + c + ' em casa' : '') + ' = ' + (a + c) + (a + c === 1 ? ' treino' : ' treinos') + ' e ' + (7 - a - c) + (7 - a - c === 1 ? ' dia' : ' dias') + ' de descanso. ';
+    t += a >= n ? 'A sequência de ' + n + ' treinos dá uma volta a cada ' + num(Math.round(n / a * 7 * 10) / 10) + ' dias.' : 'Com ' + a + ' por semana a sequência de ' + n + ' demora mais de uma semana para fechar: considere outra divisão.';
+    el.textContent = a + c > 6 ? 'No máximo 6 treinos na semana: deixe pelo menos um dia de descanso.' : t;
   }
   function ligarPerfil(box, naJanela) {
     if (window.Campos) Campos.aplicar(box);
@@ -182,12 +202,12 @@
       ev.preventDefault();
       var erro = $('perfil-erro'); erro.hidden = true;
       var b = this.querySelector('[type="submit"]'); b.disabled = true;
-      gravar('PUT', '/perfil', lerPerfil(this)).then(function () { aviso('Plano montado. Este é o treino de hoje.'); principal.focus(); })
+      gravar('PUT', '/perfil', lerPerfil(this)).then(function () { aviso('Plano montado. Este é o seu próximo treino.'); principal.focus(); })
         .catch(function (e) { erro.textContent = e.message; erro.hidden = false; b.disabled = false; });
     });
   }
   function abrirPerfil(opener) {
-    abrir('Meu perfil', '<p class="confirmar-texto">Ao salvar, eu refaço o plano da semana. Trocas de exercício feitas à mão voltam ao padrão; os treinos registrados e o peso ficam.</p>' + camposPerfil(estado.perfil),
+    abrir('Meu perfil', '<p class="confirmar-texto">Ao salvar, eu refaço o plano. Trocas de exercício feitas à mão voltam ao padrão; os treinos registrados e o peso ficam.</p>' + camposPerfil(estado.perfil),
       '<button type="button" class="botao leve" data-acao="cancelar">Cancelar</button><button type="submit" class="botao principal" data-acao="salvar">Salvar e refazer o plano</button>',
       { salvar: function () { return gravar('PUT', '/perfil', lerPerfil($('janela-corpo'))).then(function () { fechar(); aviso('Plano refeito.'); }); } }, opener);
     ligarPerfil($('janela-corpo'), true);
@@ -198,24 +218,26 @@
     if (d.local === 'casa') return d.circuito.trabalho + ' s fazendo · ' + d.circuito.pausa + ' s parado';
     return p.series + ' × ' + p.reps + ' · descanso ' + p.descanso;
   }
+  function quando(u) { return u.dias_atras === 0 ? 'hoje' : u.dias_atras === 1 ? 'ontem' : 'há ' + u.dias_atras + ' dias'; }
   function telaHoje() {
     var plano = estado.plano;
-    if (!plano) return '<div class="comeco"><h2>Sem plano ainda</h2><p>Abra "Meu perfil" e salve para eu montar a semana.</p></div>';
-    var d = plano.dias[diaVer], ehHoje = diaVer === estado.dia_semana;
+    if (!plano) return '<div class="comeco"><h2>Sem plano ainda</h2><p>Abra "Meu perfil" e salve para eu montar a sequência.</p></div>';
+    var px = estado.proximos, d = plano.treinos[ver], casa = d.local === 'casa';
+    var proximo = ver === (casa ? px.casa.chave : px.academia.chave);
+    var ult = px.academia.ultima;
+    var opcao = function (k) { var t = plano.treinos[k]; return '<option value="' + k + '"' + (k === ver ? ' selected' : '') + '>' + esc(t.titulo) + (k === px.academia.chave || k === px.casa.chave ? ' (próximo)' : '') + '</option>'; };
     var h = '<div class="hoje-topo"><div><span class="selo ' + d.local + '">' + LOCAL[d.local] + '</span>' +
-      '<h2>' + (ehHoje ? 'Hoje · ' : '') + NOME_DIA[diaVer] + ': ' + esc(d.titulo) + '</h2>' +
-      (ehHoje ? '' : '<p>Treino de outro dia do plano. Ao salvar, fica registrado com a data de hoje.</p>') + '</div>' +
-      '<div class="lado"><label class="sr" for="outro-dia">Fazer o treino de outro dia</label><select id="outro-dia" class="botao">' +
-      DIAS.map(function (x) { return '<option value="' + x + '"' + (x === diaVer ? ' selected' : '') + '>' + (x === estado.dia_semana ? 'Hoje (' + NOME_DIA[x] + ')' : NOME_DIA[x] + ' · ' + LOCAL[plano.dias[x].local]) + '</option>'; }).join('') +
+      '<h2>' + (proximo ? 'Próximo: ' : '') + esc(d.titulo) + '</h2>' +
+      (proximo ? '<p>' + (casa ? 'Circuito para os dias sem academia.' : ult ? 'Último na academia: ' + esc(ult.titulo) + ', ' + quando(ult) + '.' : 'Primeiro treino da sequência.') + '</p>'
+        : '<p>Fora da ordem. Ao salvar, a sequência continua a partir deste treino.</p>') + '</div>' +
+      '<div class="lado"><label class="sr" for="outro-treino">Fazer outro treino</label><select id="outro-treino" class="botao">' +
+      '<optgroup label="Academia">' + plano.ordem.map(opcao).join('') + '</optgroup><optgroup label="Em casa">' + plano.casa.map(opcao).join('') + '</optgroup>' +
       '</select><button type="button" class="botao" id="outra-atividade">Outra atividade</button></div></div>';
-    if (d.local === 'descanso') {
-      h += '<div class="bloco"><p>' + esc(d.dica) + '</p><p class="texto-suave">Fez alguma coisa mesmo assim (bola, bike, caminhada)? Toque em "Outra atividade".</p></div>';
-    } else {
-      h += '<p class="passo-a"><b>Aquecimento:</b> ' + esc(d.aquecimento) + '</p>';
-      if (d.local === 'casa') h += '<div class="circuito"><ol class="exercicios" id="lista-ex">' + d.exercicios.map(function (p, i) { return cartaoCasa(p, i, d); }).join('') + '</ol>' + relogio(d) + '</div>';
-      else h += '<ol class="exercicios" id="lista-ex">' + d.exercicios.map(function (p, i) { return cartaoAcademia(p, i, d); }).join('') + (d.cardio ? cartaoCardio(d) : '') + '</ol>';
-      h += '<p class="passo-a" style="margin-top:.9rem">' + esc(d.dica) + '</p>' + salvarTreino(d);
-    }
+    if (!casa && proximo && ult && ult.dias_atras >= 10) h += '<p class="passo-a"><b>Faz ' + ult.dias_atras + ' dias sem academia.</b> Hoje use uns 10% menos carga e volte ao normal no próximo.</p>';
+    h += '<p class="passo-a"><b>Aquecimento:</b> ' + esc(d.aquecimento) + '</p>';
+    if (casa) h += '<div class="circuito"><ol class="exercicios" id="lista-ex">' + d.exercicios.map(function (p, i) { return cartaoCasa(p, i, d); }).join('') + '</ol>' + relogio(d) + '</div>';
+    else h += '<ol class="exercicios" id="lista-ex">' + d.exercicios.map(function (p, i) { return cartaoAcademia(p, i, d); }).join('') + (d.cardio ? cartaoCardio(d) : '') + '</ol>';
+    h += '<p class="passo-a" style="margin-top:.9rem">' + esc(d.dica) + '</p>' + salvarTreino(d);
     h += feitosHoje();
     return h;
   }
@@ -287,8 +309,8 @@
     return t.join(' · ');
   }
   function ligarHoje() {
-    var sel = $('outro-dia');
-    if (sel) sel.onchange = function () { pararRelogio(); diaVer = this.value; desenhar(); $('outro-dia').focus(); };
+    var sel = $('outro-treino');
+    if (sel) sel.onchange = function () { pararRelogio(); ver = this.value; desenhar(); $('outro-treino').focus(); };
     var oa = $('outra-atividade'); if (oa) oa.onclick = function () { abrirOutra(this); };
     var lista = $('lista-ex');
     if (lista) lista.addEventListener('click', function (ev) {
@@ -306,9 +328,9 @@
     if ($('rel-ir')) ligarRelogio();
   }
   function salvarHoje() {
-    var d = estado.plano.dias[diaVer], erro = $('salvar-erro'); erro.hidden = true;
+    var d = estado.plano.treinos[ver], erro = $('salvar-erro'); erro.hidden = true;
     var esf = principal.querySelector('input[name="esforco"]:checked');
-    var corpo = { local: d.local, titulo: d.titulo, esforco: esf ? Number(esf.value) : null, exercicios: [] };
+    var corpo = { local: d.local, titulo: d.titulo, treino: ver, esforco: esf ? Number(esf.value) : null, exercicios: [] };
     if (d.local === 'casa') {
       var voltas = Number($('voltas').value) || 0;
       corpo.exercicios = d.exercicios.map(function (p) { return { id: p.id, series: [], voltas: voltas }; });
@@ -326,7 +348,8 @@
     }
     var b = $('salvar-treino'); b.disabled = true;
     gravar('POST', '/sessoes', corpo).then(function (j) {
-      aviso('Treino salvo' + (j.registrado && j.registrado.habito ? ' e hábito "' + j.registrado.habito + '" marcado' : '') + '. Boa!');
+      aviso('Treino salvo' + (j.registrado && j.registrado.habito ? ' e hábito "' + j.registrado.habito + '" marcado' : '') + '. Próximo: ' + estado.plano.treinos[estado.proximos.academia.chave].titulo + '.');
+      window.scrollTo(0, 0);
     }).catch(function (e) { erro.textContent = e.message; erro.hidden = false; b.disabled = false; });
   }
   function abrirOutra(opener) {
@@ -360,7 +383,7 @@
   }
   function ligarRelogio() {
     $('rel-ir').onclick = function () {
-      if (!rel) { rel = { seq: montarSequencia(estado.plano.dias[diaVer]), passo: 0, fim: 0, pausado: false, resto: 0 }; iniciarPasso(); this.textContent = 'Pausar'; $('rel-pular').hidden = $('rel-parar').hidden = false; return; }
+      if (!rel) { rel = { seq: montarSequencia(estado.plano.treinos[ver]), passo: 0, fim: 0, pausado: false, resto: 0 }; iniciarPasso(); this.textContent = 'Pausar'; $('rel-pular').hidden = $('rel-parar').hidden = false; return; }
       if (rel.pausado) { rel.pausado = false; rel.fim = Date.now() + rel.resto; this.textContent = 'Pausar'; }
       else { rel.pausado = true; rel.resto = rel.fim - Date.now(); this.textContent = 'Continuar'; }
     };
@@ -368,7 +391,7 @@
     $('rel-parar').onclick = function () { pararRelogio(); desenhar(); };
   }
   function iniciarPasso() {
-    var d = estado.plano.dias[diaVer], atual = rel.seq[rel.passo];
+    var d = estado.plano.treinos[ver], atual = rel.seq[rel.passo];
     if (!atual) {
       var voltas = d.circuito.voltas;
       pararRelogio();
@@ -402,34 +425,37 @@
 
   // ------------------------------------------------ Plano
   function telaPlano() {
-    var plano = estado.plano, contagem = {};
-    DIAS.forEach(function (d) {
-      (plano.dias[d].exercicios || []).forEach(function (p) { var g = ex(p.id).grupo; contagem[g] = (contagem[g] || 0) + 1; });
-      if (plano.dias[d].cardio) contagem.cardio = (contagem.cardio || 0) + 1;
+    var plano = estado.plano, contagem = {}, px = estado.proximos, sem = estado.perfil.semana;
+    plano.ordem.forEach(function (k) {
+      (plano.treinos[k].exercicios || []).forEach(function (p) { var g = ex(p.id).grupo; contagem[g] = (contagem[g] || 0) + 1; });
+      if (plano.treinos[k].cardio) contagem.cardio = (contagem.cardio || 0) + 1;
     });
     var grupos = Object.keys(estado.catalogo.grupos).filter(function (g) { return contagem[g]; });
-    return '<div class="hoje-topo"><div><h2>Sua semana</h2><p>' + esc(plano.divisao) + ' · ' + NIVEL[estado.perfil.nivel].toLowerCase() + ' · ' + estado.perfil.minutos + ' min</p></div>' +
+    return '<div class="hoje-topo"><div><h2>Sua sequência</h2><p>' + esc(plano.divisao) + ' · ' + NIVEL[estado.perfil.nivel].toLowerCase() + ' · ' + estado.perfil.minutos + ' min · meta: ' + sem.academia + 'x academia' + (sem.casa ? ' + ' + sem.casa + 'x casa' : '') + ' por semana</p></div>' +
       '<div class="lado"><button type="button" class="botao" id="refazer">Refazer o plano</button></div></div>' +
-      '<h3 class="sr">Exercícios por músculo na semana</h3><ul class="musculos-semana" aria-label="Exercícios por músculo na semana">' +
+      '<p class="passo-a">Não tem dia fixo: depois do último treino feito vem o seguinte. Faltou um dia? O próximo continua o mesmo. Dia sem academia, faça o circuito de casa.</p>' +
+      '<h3 class="sr">Exercícios por músculo em uma volta da sequência</h3><ul class="musculos-semana" aria-label="Exercícios por músculo em uma volta da sequência">' +
       grupos.map(function (g) { return '<li>' + esc(grupoNome(g)) + ' <b>' + contagem[g] + '</b></li>'; }).join('') + '</ul>' +
-      '<div class="dias">' + DIAS.map(function (d) { return cartaoDia(d, plano.dias[d]); }).join('') + '</div>' +
+      '<h3 class="sub-plano">Academia, em sequência</h3>' +
+      '<div class="dias">' + plano.ordem.map(function (k, i) { return cartaoDia(k, plano.treinos[k], (i + 1) + 'º', k === px.academia.chave); }).join('') + '</div>' +
+      '<h3 class="sub-plano">Em casa (dias sem academia), alternando</h3>' +
+      '<div class="dias">' + plano.casa.map(function (k) { return cartaoDia(k, plano.treinos[k], '', k === px.casa.chave); }).join('') + '</div>' +
       '<p class="aviso-saude">Toque no exercício para ver como fazer e quais músculos ele trabalha. "Trocar" mostra outros do mesmo músculo que cabem para você.</p>';
   }
-  function cartaoDia(d, dia) {
-    var h = '<section class="dia' + (d === estado.dia_semana ? ' hoje' : '') + '" aria-labelledby="t-' + d + '"><div class="dia-topo"><h3 id="t-' + d + '">' + NOME_DIA[d] + (d === estado.dia_semana ? ' · hoje' : '') + '</h3><span class="selo ' + dia.local + '">' + LOCAL[dia.local] + '</span></div>';
-    if (dia.local === 'descanso') return h + '<p>' + esc(dia.dica) + '</p></section>';
-    h += '<p>' + esc(dia.titulo) + (dia.circuito ? ' · ' + dia.circuito.voltas + ' voltas' : '') + '</p><ul class="dia-lista">';
+  function cartaoDia(k, dia, ordem, proximo) {
+    var h = '<section class="dia' + (proximo ? ' hoje' : '') + '" aria-labelledby="t-' + k + '"><div class="dia-topo"><h3 id="t-' + k + '">' + (ordem ? ordem + ' · ' : '') + esc(dia.titulo) + '</h3><span class="selo ' + dia.local + '">' + (proximo ? 'Próximo' : LOCAL[dia.local]) + '</span></div>';
+    h += '<p>' + (dia.circuito ? dia.circuito.voltas + ' voltas · ' + dia.circuito.trabalho + ' s fazendo' : dia.exercicios.length + ' exercícios' + (dia.cardio ? ' + ' + dia.cardio.minutos + ' min de cardio' : '')) + '</p><ul class="dia-lista">';
     dia.exercicios.forEach(function (p, i) {
       var e = ex(p.id);
       h += '<li><button type="button" class="item-botao" data-ficha="' + esc(p.id) + '"><b>' + esc(e.nome) + '</b><small>' + esc(grupoNome(e.grupo)) + (p.series ? ' · ' + p.series + ' × ' + esc(p.reps) : '') + '</small></button>' +
-        (alternativas(p.id, dia.local).length ? '<button type="button" class="botao leve trocar" data-trocar="' + d + ':' + i + '" aria-label="Trocar ' + esc(e.nome) + ' (' + NOME_DIA[d] + ')">Trocar</button>' : '<span></span>') + '</li>';
+        (alternativas(p.id, dia.local).length ? '<button type="button" class="botao leve trocar" data-trocar="' + k + ':' + i + '" aria-label="Trocar ' + esc(e.nome) + ' (' + esc(dia.titulo) + ')">Trocar</button>' : '<span></span>') + '</li>';
     });
     if (dia.cardio) h += '<li><button type="button" class="item-botao" data-ficha="' + esc(dia.cardio.id) + '"><b>' + esc(ex(dia.cardio.id).nome) + '</b><small>Cardio · ' + dia.cardio.minutos + ' min</small></button><span></span></li>';
     return h + '</ul></section>';
   }
   function abrirTroca(chave, opener) {
     var partes = chave.split(':'), d = partes[0], i = Number(partes[1]);
-    var dia = estado.plano.dias[d], atual = ex(dia.exercicios[i].id);
+    var dia = estado.plano.treinos[d], atual = ex(dia.exercicios[i].id);
     var alts = alternativas(atual.id, dia.local);
     abrir('Trocar ' + atual.nome,
       '<p class="confirmar-texto">Mesmo músculo (' + esc(grupoNome(atual.grupo)) + '), ' + (dia.local === 'casa' ? 'em casa' : 'na academia') + ', sem os que pioram as dores marcadas no perfil.</p>' +
@@ -440,7 +466,7 @@
     $('janela-corpo').querySelector('.trocas').addEventListener('click', function (ev) {
       var b = ev.target.closest('[data-novo]'); if (!b) return;
       b.disabled = true;
-      gravar('POST', '/troca', { dia: d, indice: i, novo: b.dataset.novo }).then(function () {
+      gravar('POST', '/troca', { treino: d, indice: i, novo: b.dataset.novo }).then(function () {
         voltarFoco = principal.querySelector('[data-trocar="' + chave + '"]');
         fechar(); aviso('Trocado por ' + ex(b.dataset.novo).nome + '.');
       }).catch(function (e) { mostrarErro(e.message); b.disabled = false; });
@@ -450,7 +476,7 @@
   // ------------------------------------------------ Exercícios (biblioteca)
   function telaExercicios() {
     var noPlano = {};
-    if (estado.plano) DIAS.forEach(function (d) { (estado.plano.dias[d].exercicios || []).forEach(function (p) { noPlano[p.id] = 1; }); if (estado.plano.dias[d].cardio) noPlano[estado.plano.dias[d].cardio.id] = 1; });
+    treinosDoPlano().forEach(function (k) { var t = estado.plano.treinos[k]; (t.exercicios || []).forEach(function (p) { noPlano[p.id] = 1; }); if (t.cardio) noPlano[t.cardio.id] = 1; });
     var lista = estado.catalogo.exercicios.filter(function (e) {
       return (filtro.local === 'todos' || e.local === filtro.local) && (filtro.grupo === 'todos' || e.grupo === filtro.grupo);
     });
@@ -493,7 +519,7 @@
   // ------------------------------------------------ Progresso
   function telaProgresso() {
     var sem = estado.semanas, atual = sem[sem.length - 1];
-    var meta = estado.plano ? DIAS.filter(function (d) { return estado.plano.dias[d].local !== 'descanso'; }).length : 0;
+    var meta = estado.perfil ? estado.perfil.semana.academia + estado.perfil.semana.casa : 0;
     var total = function (s) { return s.academia + s.casa + s.outra; };
     var ult4 = sem.slice(-5, -1), media = ult4.reduce(function (a, s) { return a + total(s); }, 0) / (ult4.length || 1);
     var peso = estado.peso, pIni = peso[0], pFim = peso[peso.length - 1];

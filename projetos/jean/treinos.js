@@ -2,11 +2,15 @@
 // ela me auxiliar com treinos, calistenia em casa e academia, para melhorar o condicionamento
 // e perder peso; separar corretamente os treinos e me ajudar a montar o planejamento".
 //
-// - Perfil (nível, que dia é academia/casa/descanso, tempo, equipamento de casa, dores).
-// - Gerador do PLANO DA SEMANA por regras fixas (nada de IA: igual toda vez, sem cota):
-//     academia 1-3 dias = corpo inteiro A/B/C; 4+ = superior/inferior; sempre com cardio no fim
-//     (perder peso = treino de força + cardio + alimentação). Casa = circuito de calistenia
-//     (A força, B condicionamento). Dor no joelho/ombro/lombar/punho tira os exercícios de risco.
+// - Perfil (nível, divisão, meta de treinos por semana, tempo, equipamento de casa, dores).
+// - Gerador do PLANO por regras fixas (nada de IA: igual toda vez, sem cota). Desde 29/12 (pedido
+//   do dono) o plano é uma SEQUÊNCIA que anda pelos treinos feitos, não pelo dia da semana:
+//   "tem segunda que é costas e tem segunda que é perna"; faltou um dia, o próximo continua o
+//   mesmo. Divisão padrão = a dele: peito e tríceps → costas e bíceps → pernas e ombros, com
+//   antebraço e abdômen encaixados; também superior/inferior e corpo inteiro. Sempre com cardio
+//   no fim (perder peso = força + cardio + alimentação). Dia em casa = circuito de calistenia
+//   (A força, B condicionamento), em sequência própria. Dor no joelho/ombro/lombar/punho tira os
+//   exercícios de risco.
 // - Registro do treino feito (séries, repetições, carga), sugestão de progressão, peso.
 // - Ferramentas da Jean (consulta e registro) e comandos diretos sem Gemini.
 // Página: public/projetos/jean/treinos/ (/treinos). Tabelas: migration 0062.
@@ -28,22 +32,40 @@ export function diaDaSemana(dia = hojeBR()) { return ['dom', 'seg', 'ter', 'qua'
 // ------------------------------------------------------------------ perfil
 function lerJSON(t, padrao) { try { const v = JSON.parse(t); return v == null ? padrao : v; } catch { return padrao; } }
 
+// Divisões da academia. A ordem é a sequência: depois do último treino feito vem o seguinte.
+export const DIVISOES_CICLO = {
+  'pt-cb-po': { nome: 'Peito e tríceps → Costas e bíceps → Pernas e ombros', ordem: ['PT', 'CB', 'PO'] },
+  'sup-inf': { nome: 'Superior A → Inferior A → Superior B → Inferior B', ordem: ['SUP_A', 'INF_A', 'SUP_B', 'INF_B'] },
+  'corpo-inteiro': { nome: 'Corpo inteiro A → B → C', ordem: ['FB_A', 'FB_B', 'FB_C'] },
+};
+const CASA = ['CASA_A', 'CASA_B'];
+const ate = (v, max) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
+
+// Meta da semana. Antes de 29/12 o perfil guardava o dia de cada coisa ({"seg":"academia"...}):
+// vira a contagem.
+function metaDe(d) {
+  d = d || {};
+  if (DIAS.some((x) => d[x])) { const v = Object.values(d); return { academia: v.filter((x) => x === 'academia').length, casa: v.filter((x) => x === 'casa').length }; }
+  return { academia: ate(d.academia, 6), casa: ate(d.casa, 6) };
+}
+
 export async function lerPerfil(env, u) {
   const p = await db(env).first('SELECT * FROM jean_treino_perfil WHERE usuario_id = ?', u.id);
   if (!p) return null;
-  return { nivel: p.nivel, dias: lerJSON(p.dias, {}), minutos: p.minutos, equipamento: lerJSON(p.equipamento, []), limitacoes: p.limitacoes || '', atualizado_em: p.atualizado_em };
+  return { nivel: p.nivel, divisao: DIVISOES_CICLO[p.divisao] ? p.divisao : 'pt-cb-po', semana: metaDe(lerJSON(p.dias, {})), minutos: p.minutos, equipamento: lerJSON(p.equipamento, []), limitacoes: p.limitacoes || '', atualizado_em: p.atualizado_em };
 }
 
 export function validarPerfil(c) {
   const nivel = NIVEIS.includes(c.nivel) ? c.nivel : null;
   if (!nivel) return { erro: 'Escolha o nível.' };
-  const dias = {};
-  for (const d of DIAS) if (['academia', 'casa'].includes((c.dias || {})[d])) dias[d] = c.dias[d];
-  if (!Object.keys(dias).length) return { erro: 'Marque pelo menos um dia de treino.' };
-  if (Object.keys(dias).length > 6) return { erro: 'Deixe pelo menos um dia de descanso na semana.' };
+  const divisao = DIVISOES_CICLO[c.divisao] ? c.divisao : 'pt-cb-po';
+  const semana = { academia: ate((c.semana || {}).academia, 6), casa: ate((c.semana || {}).casa, 6) };
+  if (semana.academia + semana.casa < 1) return { erro: 'Diga quantas vezes por semana você quer treinar.' };
+  if (semana.academia + semana.casa > 6) return { erro: 'No máximo 6 treinos na semana: deixe pelo menos um dia de descanso.' };
   const minutos = [30, 45, 60, 75, 90].includes(Number(c.minutos)) ? Number(c.minutos) : 60;
   const equipamento = (Array.isArray(c.equipamento) ? c.equipamento : []).filter((e) => EQUIPAMENTOS[e]);
-  return { perfil: { nivel, dias, minutos, equipamento: [...new Set(equipamento)], limitacoes: limpo(c.limitacoes, 300) } };
+  const comecar = DIVISOES_CICLO[divisao].ordem.includes(c.comecar) ? c.comecar : null;
+  return { perfil: { nivel, divisao, semana, minutos, equipamento: [...new Set(equipamento)], limitacoes: limpo(c.limitacoes, 300) }, comecar };
 }
 
 /** Dores citadas no texto livre viram filtros. */
@@ -72,7 +94,11 @@ const VAGAS = {
   ombro: ['desenvolvimento-maquina', 'desenvolvimento-halteres', 'elevacao-lateral'],
   ombro_lat: ['elevacao-lateral', 'face-pull'],
   ombro_tras: ['face-pull', 'crucifixo-inverso'],
+  peito_iso: ['peck-deck', 'crossover', 'chest-press'],
   biceps: ['rosca-alternada', 'rosca-martelo', 'rosca-direta'],
+  biceps2: ['rosca-martelo', 'rosca-direta', 'rosca-alternada'],
+  antebraco: ['rosca-punho', 'rosca-inversa', 'caminhada-fazendeiro'],
+  pegada: ['caminhada-fazendeiro', 'rosca-punho'],
   triceps: ['triceps-corda', 'triceps-frances'],
   extensora: ['cadeira-extensora', 'leg-press'],
   flexora: ['mesa-flexora', 'cadeira-flexora'],
@@ -92,7 +118,13 @@ const VAGAS = {
   cardio_c: ['polichinelo-sem-salto', 'boxe-sombra', 'polichinelo', 'escalador', 'skipping', 'burpee'],
 };
 
+// Vaga = [lista, k, extra]. "extra" sai primeiro quando o tempo não dá (ver LIMITE).
 const MODELOS = {
+  // Divisão do dono (29/12). Antebraço no dia de peito (no de costas a pegada já cansa) e no de
+  // pernas a caminhada do fazendeiro, que também puxa o fôlego.
+  PT: { titulo: 'Peito e tríceps', vagas: [['peito', 0], ['peito_inc', 0], ['peito_iso', 0], ['triceps', 0], ['triceps', 1], ['antebraco', 0, 1], ['core', 0, 1]] },
+  CB: { titulo: 'Costas e bíceps', vagas: [['puxar_v', 0], ['puxar_h', 0], ['puxar_h', 1], ['biceps', 0], ['biceps2', 0], ['ombro_tras', 0, 1], ['core', 1, 1]] },
+  PO: { titulo: 'Pernas e ombros', vagas: [['agachar', 0], ['quadril', 0], ['extensora', 0], ['flexora', 0, 1], ['ombro', 0], ['ombro_lat', 0], ['panturrilha', 0, 1], ['pegada', 0, 1]] },
   FB_A: { titulo: 'Corpo inteiro A', vagas: [['agachar', 0], ['peito', 0], ['puxar_h', 0], ['quadril', 0], ['ombro_lat', 0], ['core', 0]] },
   FB_B: { titulo: 'Corpo inteiro B', vagas: [['quadril2', 0], ['peito_inc', 0], ['puxar_v', 0], ['unilateral', 0], ['biceps', 0], ['triceps', 0], ['core', 1]] },
   FB_C: { titulo: 'Corpo inteiro C', vagas: [['agachar', 1], ['ombro', 0], ['puxar_h', 1], ['flexora', 0], ['peito', 1], ['panturrilha', 0], ['core', 2]] },
@@ -104,10 +136,8 @@ const MODELOS = {
   CASA_B: { titulo: 'Calistenia B (condicionamento)', vagas: [['perna_c', 0], ['cardio_c', 1], ['empurrar_c', 1], ['gluteo_c', 1], ['core_c', 1], ['puxar_c', 1], ['cardio_c', 2], ['core_c', 2]] },
 };
 
-const DIVISOES = {
-  1: ['FB_A'], 2: ['FB_A', 'FB_B'], 3: ['FB_A', 'FB_B', 'FB_C'],
-  4: ['SUP_A', 'INF_A', 'SUP_B', 'INF_B'], 5: ['SUP_A', 'INF_A', 'FB_C', 'SUP_B', 'INF_B'], 6: ['SUP_A', 'INF_A', 'SUP_B', 'INF_B', 'SUP_A', 'INF_A'],
-};
+// Quantos exercícios cabem no tempo (fora o cardio): os "extra" saem antes.
+const LIMITE = { 30: 4, 45: 5, 60: 6, 75: 7, 90: 8 };
 
 /** O exercício cabe para esta pessoa? (dor e equipamento de casa) */
 export function permitido(e, perfil) {
@@ -136,24 +166,29 @@ function prescricao(e, perfil, local) {
   if (e.tempo || (e.tipo === 'core' && ['prancha', 'prancha-lateral', 'hollow'].includes(e.id))) {
     return { id: e.id, series: n === 'avancado' ? 4 : 3, reps: n === 'iniciante' ? '30 s' : n === 'intermediario' ? '40 s' : '45 s', descanso: '45 s' };
   }
-  if (e.tipo === 'core') return { id: e.id, series: 3, reps: '12-15', descanso: '45 s' };
+  if (e.tipo === 'core' || e.grupo === 'antebraco') return { id: e.id, series: 3, reps: '12-15', descanso: '45 s' };
   return { id: e.id, series: n === 'avancado' ? 4 : 3, reps: n === 'iniciante' ? '10-12' : '8-12', descanso: n === 'iniciante' ? '60 a 90 s' : '60 a 90 s' };
 }
 
 function montarDia(modelo, perfil, local) {
   const usados = new Set();
-  let exercicios = [];
-  for (const [vaga, k] of MODELOS[modelo].vagas) {
+  const lista = [];
+  for (const [vaga, k, extra] of MODELOS[modelo].vagas) {
     const e = escolher(vaga, k, perfil, usados);
     if (!e) continue;
+    // extra de um músculo que já está no treino não entra (iniciante ganhava mesa e cadeira flexora)
+    if (extra && lista.some((x) => POR_ID[x.p.id].grupo === e.grupo)) continue;
     usados.add(e.id);
-    exercicios.push(prescricao(e, perfil, local));
+    lista.push({ p: prescricao(e, perfil, local), extra: !!extra });
   }
+  let exercicios = lista.map((x) => x.p);
   const curto = perfil.minutos <= 45;
   if (local === 'academia') {
-    if (curto) exercicios = exercicios.slice(0, 5);
+    const lim = LIMITE[perfil.minutos] || 6;
+    let sobra = lim - lista.filter((x) => !x.extra).length;
+    exercicios = lista.filter((x) => !x.extra || sobra-- > 0).slice(0, lim).map((x) => x.p);
     const cardio = escolher('cardio', 0, perfil, new Set());
-    const minutos = curto ? 10 : perfil.nivel === 'iniciante' ? 15 : perfil.minutos >= 75 ? 25 : 20;
+    const minutos = curto ? 10 : perfil.minutos >= 75 && perfil.nivel !== 'iniciante' ? 20 : 15;
     return {
       local, modelo, titulo: MODELOS[modelo].titulo, exercicios,
       cardio: cardio ? { id: cardio.id, minutos } : null, circuito: null,
@@ -171,30 +206,69 @@ function montarDia(modelo, perfil, local) {
   };
 }
 
-/** Plano da semana a partir do perfil. */
-export function gerarPlano(perfil) {
-  const academia = DIAS.filter((d) => perfil.dias[d] === 'academia');
-  const casa = DIAS.filter((d) => perfil.dias[d] === 'casa');
-  const divAcad = DIVISOES[Math.min(academia.length, 6)] || [];
-  const dias = {};
-  academia.forEach((d, i) => { dias[d] = montarDia(divAcad[i], perfil, 'academia'); });
-  casa.forEach((d, i) => { dias[d] = montarDia(i % 2 ? 'CASA_B' : 'CASA_A', perfil, 'casa'); });
-  for (const d of DIAS) if (!dias[d]) dias[d] = { local: 'descanso', titulo: 'Descanso', exercicios: [], dica: 'Descanso faz parte do treino. Se quiser, caminhada leve de 20 a 30 min.' };
-  const partes = [];
-  if (academia.length) partes.push(academia.length <= 3 ? `academia ${academia.length}x (corpo inteiro)` : `academia ${academia.length}x (superior/inferior)`);
-  if (casa.length) partes.push(`calistenia ${casa.length}x em casa`);
-  return { divisao: partes.join(' + '), dias };
+/** Plano a partir do perfil: a sequência da academia (começando por "comecar") e a de casa. */
+export function gerarPlano(perfil, comecar = null) {
+  const div = DIVISOES_CICLO[perfil.divisao] || DIVISOES_CICLO['pt-cb-po'];
+  let ordem = div.ordem.slice();
+  const i = comecar ? ordem.indexOf(comecar) : -1;
+  if (i > 0) ordem = ordem.slice(i).concat(ordem.slice(0, i));
+  const treinos = {};
+  for (const k of div.ordem) treinos[k] = montarDia(k, perfil, 'academia');
+  for (const k of CASA) treinos[k] = montarDia(k, perfil, 'casa');
+  return { divisao: div.nome, dias: { ciclo: 1, ordem, casa: CASA.slice(), treinos } };
 }
 
 export async function planoAtivo(env, u) {
   const p = await db(env).first('SELECT id, divisao, dias, criado_em FROM jean_treino_plano WHERE usuario_id = ? AND ativo = 1 ORDER BY id DESC LIMIT 1', u.id);
-  return p ? { id: p.id, divisao: p.divisao, dias: lerJSON(p.dias, {}), criado_em: p.criado_em } : null;
+  if (!p) return null;
+  const d = lerJSON(p.dias, {});
+  if (!d.ciclo) return { id: p.id, legado: true };
+  return { id: p.id, divisao: p.divisao, criado_em: p.criado_em, ordem: d.ordem, casa: d.casa, treinos: d.treinos };
 }
 
 async function gravarPlano(env, u, plano) {
   await db(env).run('UPDATE jean_treino_plano SET ativo = 0 WHERE usuario_id = ? AND ativo = 1', u.id);
   const r = await db(env).run('INSERT INTO jean_treino_plano (usuario_id, ativo, divisao, dias, criado_em) VALUES (?, 1, ?, ?, ?)', u.id, plano.divisao, JSON.stringify(plano.dias), new Date().toISOString());
   return r.meta.last_row_id;
+}
+
+/** O plano em uso. O plano por dia da semana (antes de 29/12) vira sequência na primeira leitura. */
+export async function planoAtual(env, u) {
+  const plano = await planoAtivo(env, u);
+  if (plano && !plano.legado) return plano;
+  const perfil = await lerPerfil(env, u);
+  if (!perfil) return null;
+  const id = await gravarPlano(env, u, gerarPlano(perfil));
+  await auditar(env, { quem: u.email, acao: 'jean-treino-plano-sequencia', entidade: 'jean_treino_plano', entidade_id: id, depois: { divisao: perfil.divisao, de: plano ? 'semana' : 'nenhum' } });
+  return planoAtivo(env, u);
+}
+
+/** Próximo treino de cada sequência: o que vem depois do último feito. Na academia, o plano
+ *  recém-feito começa pelo primeiro da ordem ("começar por"); a casa segue sempre o histórico. */
+export async function proximos(env, u, plano) {
+  const l = await db(env).all('SELECT treino, titulo, local, dia, criada_em FROM jean_treino_sessoes WHERE usuario_id = ? AND treino IS NOT NULL ORDER BY dia DESC, id DESC LIMIT 40', u.id);
+  const ultimaAcad = await db(env).first("SELECT titulo, dia FROM jean_treino_sessoes WHERE usuario_id = ? AND local = 'academia' ORDER BY dia DESC, id DESC LIMIT 1", u.id);
+  const prox = (seq) => {
+    const ult = l.find((s) => seq.includes(s.treino) && (seq === plano.casa || s.criada_em >= plano.criado_em));
+    return { chave: ult ? seq[(seq.indexOf(ult.treino) + 1) % seq.length] : seq[0], depois_de: ult ? { titulo: ult.titulo, dia: ult.dia } : null };
+  };
+  const hoje = hojeBR();
+  const dias = ultimaAcad ? Math.round((Date.parse(hoje + 'T12:00:00Z') - Date.parse(ultimaAcad.dia + 'T12:00:00Z')) / 864e5) : null;
+  return { academia: { ...prox(plano.ordem), ultima: ultimaAcad ? { ...ultimaAcad, dias_atras: dias } : null }, casa: prox(plano.casa) };
+}
+
+/** Treino do plano pelo nome dito ("costas e bíceps", "perna", "calistenia"). */
+export function acharTreino(plano, nome, px) {
+  const n = semAcento(nome).replace(/^(o |a |de |do |treino |treino de )+/, '').trim();
+  if (!n) return null;
+  const chaves = plano.ordem.concat(plano.casa);
+  if (chaves.includes(String(nome).toUpperCase())) return String(nome).toUpperCase();
+  if (/^(calistenia|casa|em casa|circuito)$/.test(n)) return px ? px.casa.chave : plano.casa[0];
+  const palavras = n.split(' ').filter((w) => w.length >= 4).map((w) => w.replace(/s$/, ''));
+  const achados = chaves.filter((k) => { const t = semAcento(plano.treinos[k].titulo); return t.startsWith(n) || palavras.some((w) => t.split(' ').some((x) => x.replace(/s$/, '') === w)); });
+  if (!achados.length) return null;
+  const preferido = px && achados.find((k) => k === px.academia.chave || k === px.casa.chave);
+  return preferido || achados[0];
 }
 
 /** Alternativas para trocar um exercício do plano: mesmo músculo, mesmo lugar, que cabem. */
@@ -244,14 +318,16 @@ export function validarSessao(c) {
   const minutos = c.minutos ? Math.max(1, Math.min(600, Math.round(Number(c.minutos) || 0))) : null;
   if (local === 'outra' && !minutos) return { erro: 'Quantos minutos durou?' };
   const esforco = c.esforco ? Math.max(1, Math.min(10, Math.round(Number(c.esforco) || 0))) : null;
-  return { sessao: { local, titulo, dia, exercicios, minutos, esforco, nota: limpo(c.nota, 300) || null } };
+  // chave do treino do plano: é ela que faz a sequência andar
+  const treino = local !== 'outra' && MODELOS[c.treino] && (local === 'casa') === CASA.includes(c.treino) ? c.treino : null;
+  return { sessao: { local, titulo, dia, exercicios, minutos, esforco, nota: limpo(c.nota, 300) || null, treino } };
 }
 
 export async function registrarSessao(env, u, s, ip = null) {
   const r = await db(env).run(
-    'INSERT INTO jean_treino_sessoes (usuario_id, dia, local, titulo, exercicios, minutos, esforco, nota, criada_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    u.id, s.dia, s.local, s.titulo, JSON.stringify(s.exercicios), s.minutos, s.esforco, s.nota, new Date().toISOString());
-  await auditar(env, { quem: u.email, acao: 'jean-treino-registrar', entidade: 'jean_treino_sessoes', entidade_id: r.meta.last_row_id, depois: { dia: s.dia, local: s.local, titulo: s.titulo }, ip });
+    'INSERT INTO jean_treino_sessoes (usuario_id, dia, local, titulo, exercicios, minutos, esforco, nota, treino, criada_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    u.id, s.dia, s.local, s.titulo, JSON.stringify(s.exercicios), s.minutos, s.esforco, s.nota, s.treino || null, new Date().toISOString());
+  await auditar(env, { quem: u.email, acao: 'jean-treino-registrar', entidade: 'jean_treino_sessoes', entidade_id: r.meta.last_row_id, depois: { dia: s.dia, local: s.local, titulo: s.titulo, treino: s.treino || null }, ip });
   // Hábito ligado ao treino (Dia a dia): "academia", "treino", "calistenia"... marca o dia.
   let habito = null;
   for (const nome of s.local === 'casa' ? ['calistenia', 'treino', 'treinar', 'exercicio'] : s.local === 'academia' ? ['academia', 'treino', 'treinar', 'exercicio'] : ['exercicio', 'treino', 'atividade']) {
@@ -282,9 +358,9 @@ function inicioSemana(dia) { const n = (new Date(dia + 'T12:00:00Z').getUTCDay()
 
 export async function estadoDosTreinos(env, u) {
   const perfil = await lerPerfil(env, u);
-  const plano = await planoAtivo(env, u);
+  const plano = await planoAtual(env, u);
   const hoje = hojeBR();
-  const sessoes = await db(env).all('SELECT id, dia, local, titulo, exercicios, minutos, esforco, nota FROM jean_treino_sessoes WHERE usuario_id = ? AND dia >= ? ORDER BY dia DESC, id DESC', u.id, somaDias(hoje, -84));
+  const sessoes = await db(env).all('SELECT id, dia, local, titulo, exercicios, minutos, esforco, nota, treino FROM jean_treino_sessoes WHERE usuario_id = ? AND dia >= ? ORDER BY dia DESC, id DESC', u.id, somaDias(hoje, -84));
   const lista = sessoes.map((s) => ({ ...s, exercicios: lerJSON(s.exercicios, []) }));
   // Semanas (seg a dom), as últimas 8
   const semanas = [];
@@ -294,10 +370,8 @@ export async function estadoDosTreinos(env, u) {
     semanas.push({ inicio: ini, academia: da.filter((s) => s.local === 'academia').length, casa: da.filter((s) => s.local === 'casa').length, outra: da.filter((s) => s.local === 'outra').length });
   }
   const ultimas = await ultimasPorExercicio(env, u);
-  const ds = diaDaSemana(hoje);
-  const doDia = plano ? plano.dias[ds] : null;
   const sugestoes = {};
-  if (doDia) for (const p of doDia.exercicios || []) { const s = sugestao(p, ultimas[p.id]); if (s) sugestoes[p.id] = s; }
+  if (plano) for (const d of Object.values(plano.treinos)) for (const p of d.exercicios || []) { const s = sugestao(p, ultimas[p.id]); if (s && !sugestoes[p.id]) sugestoes[p.id] = s; }
   // Recordes: maior carga por exercício
   const recordes = {};
   for (const s of lista) for (const ex of s.exercicios) for (const se of ex.series || []) {
@@ -305,9 +379,11 @@ export async function estadoDosTreinos(env, u) {
   }
   const peso = await db(env).all('SELECT dia, kg, cintura_cm FROM jean_treino_peso WHERE usuario_id = ? ORDER BY dia DESC LIMIT 120', u.id);
   return {
-    hoje, dia_semana: ds,
+    hoje,
     catalogo: { grupos: GRUPOS, equipamentos: EQUIPAMENTOS, exercicios: EXERCICIOS },
+    divisoes: Object.fromEntries(Object.entries(DIVISOES_CICLO).map(([k, d]) => [k, { nome: d.nome, ordem: d.ordem.map((c) => ({ chave: c, titulo: MODELOS[c].titulo })) }])),
     perfil, plano, sugestoes,
+    proximos: plano ? await proximos(env, u, plano) : null,
     feito_hoje: lista.filter((s) => s.dia === hoje),
     sessoes: lista.slice(0, 40), semanas, recordes,
     peso: peso.reverse(),
@@ -328,28 +404,34 @@ export async function rotasTreinos({ request, env, u, partes, metodo, json }) {
     const v = validarPerfil(corpo);
     if (v.erro) return json({ erro: v.erro }, 400);
     const p = v.perfil;
+    // Sem "começar por", a sequência continua de onde estava (mudar o tempo não zera a vez).
+    let comecar = v.comecar;
+    if (!comecar) {
+      const antigo = await planoAtivo(env, u);
+      if (antigo && !antigo.legado) { const px = await proximos(env, u, antigo); if (DIVISOES_CICLO[p.divisao].ordem.includes(px.academia.chave)) comecar = px.academia.chave; }
+    }
     await db(env).run(
-      `INSERT INTO jean_treino_perfil (usuario_id, nivel, dias, minutos, equipamento, limitacoes, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(usuario_id) DO UPDATE SET nivel = excluded.nivel, dias = excluded.dias, minutos = excluded.minutos, equipamento = excluded.equipamento, limitacoes = excluded.limitacoes, atualizado_em = excluded.atualizado_em`,
-      u.id, p.nivel, JSON.stringify(p.dias), p.minutos, JSON.stringify(p.equipamento), p.limitacoes || null, new Date().toISOString());
-    const id = await gravarPlano(env, u, gerarPlano(p));
-    await auditar(env, { quem: u.email, acao: 'jean-treino-plano', entidade: 'jean_treino_plano', entidade_id: id, depois: { nivel: p.nivel, dias: p.dias, minutos: p.minutos }, ip });
+      `INSERT INTO jean_treino_perfil (usuario_id, nivel, divisao, dias, minutos, equipamento, limitacoes, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(usuario_id) DO UPDATE SET nivel = excluded.nivel, divisao = excluded.divisao, dias = excluded.dias, minutos = excluded.minutos, equipamento = excluded.equipamento, limitacoes = excluded.limitacoes, atualizado_em = excluded.atualizado_em`,
+      u.id, p.nivel, p.divisao, JSON.stringify(p.semana), p.minutos, JSON.stringify(p.equipamento), p.limitacoes || null, new Date().toISOString());
+    const id = await gravarPlano(env, u, gerarPlano(p, comecar));
+    await auditar(env, { quem: u.email, acao: 'jean-treino-plano', entidade: 'jean_treino_plano', entidade_id: id, depois: { nivel: p.nivel, divisao: p.divisao, semana: p.semana, minutos: p.minutos, comecar }, ip });
     return json(await estadoDosTreinos(env, u));
   }
 
-  // Trocar um exercício do plano: { dia: 'seg', indice, novo }
+  // Trocar um exercício do plano: { treino: 'CB', indice, novo }
   if (recurso === 'troca' && metodo === 'POST') {
-    const plano = await planoAtivo(env, u), perfil = await lerPerfil(env, u);
+    const plano = await planoAtual(env, u), perfil = await lerPerfil(env, u);
     if (!plano || !perfil) return json({ erro: 'Monte o plano primeiro.' }, 409);
-    const d = plano.dias[corpo.dia];
+    const d = plano.treinos[corpo.treino];
     const i = Number(corpo.indice);
     if (!d || !d.exercicios || !d.exercicios[i]) return json({ erro: 'Exercício não encontrado no plano.' }, 404);
     const antigo = d.exercicios[i];
     const novo = POR_ID[corpo.novo];
     if (!novo || !alternativas(antigo.id, d.local, perfil).some((a) => a.id === novo.id)) return json({ erro: 'Esse exercício não substitui o outro (músculo ou lugar diferente).' }, 400);
     d.exercicios[i] = { ...prescricao(novo, perfil, d.local) };
-    await db(env).run('UPDATE jean_treino_plano SET dias = ? WHERE id = ?', JSON.stringify(plano.dias), plano.id);
-    await auditar(env, { quem: u.email, acao: 'jean-treino-troca', entidade: 'jean_treino_plano', entidade_id: plano.id, depois: { dia: corpo.dia, de: antigo.id, para: novo.id }, ip });
+    await db(env).run('UPDATE jean_treino_plano SET dias = ? WHERE id = ?', JSON.stringify({ ciclo: 1, ordem: plano.ordem, casa: plano.casa, treinos: plano.treinos }), plano.id);
+    await auditar(env, { quem: u.email, acao: 'jean-treino-troca', entidade: 'jean_treino_plano', entidade_id: plano.id, depois: { treino: corpo.treino, de: antigo.id, para: novo.id }, ip });
     return json(await estadoDosTreinos(env, u));
   }
 
@@ -389,10 +471,9 @@ function textoDoExercicio(p) {
   return e.nome + (p.series ? ` - ${p.series}x ${p.reps}` : '');
 }
 
-/** O treino de um dia, em texto curto (Jean, Telegram e comando direto). */
-export function treinoEmTexto(d, ds) {
+/** Um treino do plano, em texto curto (Jean, Telegram e comando direto). */
+export function treinoEmTexto(d) {
   if (!d) return null;
-  if (d.local === 'descanso') return `${NOME_DIA[ds] ? 'Na ' + NOME_DIA[ds] : 'Hoje'} é descanso. ${d.dica}`;
   const linhas = d.exercicios.map((p) => '• ' + textoDoExercicio(p));
   if (d.cardio) linhas.push(`• Cardio: ${POR_ID[d.cardio.id] ? POR_ID[d.cardio.id].nome : d.cardio.id} - ${d.cardio.minutos} min`);
   const cab = d.local === 'casa'
@@ -401,14 +482,26 @@ export function treinoEmTexto(d, ds) {
   return `${cab}\n${linhas.join('\n')}`;
 }
 
-export async function treinoDeHoje(env, u, ds = diaDaSemana()) {
-  const plano = await planoAtivo(env, u);
+const dataBR = (d) => d.slice(8, 10) + '/' + d.slice(5, 7);
+function quandoFoi(u) {
+  if (!u) return '';
+  return u.dias_atras === 0 ? 'hoje' : u.dias_atras === 1 ? 'ontem' : `há ${u.dias_atras} dias (${dataBR(u.dia)})`;
+}
+
+/** O próximo treino da sequência (academia) e o de casa, para quando não der para ir. */
+export async function treinoDeHoje(env, u) {
+  const plano = await planoAtual(env, u);
   if (!plano) return { sem_plano: true, aviso: 'Ainda não há plano: o dono monta em /treinos (Jean › Treinos).' };
-  const d = plano.dias[ds];
+  const px = await proximos(env, u, plano);
+  const d = plano.treinos[px.academia.chave], c = plano.treinos[px.casa.chave];
   const feito = await db(env).all('SELECT titulo, local FROM jean_treino_sessoes WHERE usuario_id = ? AND dia = ?', u.id, hojeBR());
   const ultimas = await ultimasPorExercicio(env, u);
   return {
-    dia: NOME_DIA[ds], local: d.local, titulo: d.titulo, texto: treinoEmTexto(d, ds),
+    como_funciona: 'O plano é uma sequência que anda pelos treinos feitos, não pelo dia da semana: faltou um dia, o próximo continua o mesmo.',
+    sequencia_da_academia: plano.ordem.map((k) => plano.treinos[k].titulo).join(' → '),
+    proximo_na_academia: d.titulo, texto: treinoEmTexto(d),
+    ultimo_na_academia: px.academia.ultima ? `${px.academia.ultima.titulo}, ${quandoFoi(px.academia.ultima)}` : 'nenhum registrado ainda',
+    se_treinar_em_casa: c.titulo,
     aquecimento: d.aquecimento || null,
     sugestoes: (d.exercicios || []).map((p) => ({ exercicio: POR_ID[p.id] ? POR_ID[p.id].nome : p.id, ...sugestao(p, ultimas[p.id]) })).filter((x) => x.ultima),
     ja_registrado_hoje: feito.map((f) => f.titulo),
@@ -420,7 +513,7 @@ export async function progressoParaJean(env, u) {
   const pesos = e.peso;
   return {
     semanas: e.semanas.map((s) => ({ semana_de: s.inicio, academia: s.academia, casa: s.casa, outras: s.outra })),
-    dias_planejados_por_semana: e.plano ? Object.values(e.plano.dias).filter((d) => d.local !== 'descanso').length : 0,
+    meta_por_semana: e.perfil ? e.perfil.semana : null,
     peso: pesos.length ? { primeiro: pesos[0], ultimo: pesos[pesos.length - 1], registros: pesos.length } : null,
     recordes: Object.entries(e.recordes).slice(0, 12).map(([id, r]) => ({ exercicio: POR_ID[id] ? POR_ID[id].nome : id, ...r })),
   };
@@ -436,17 +529,23 @@ export function explicarExercicio(nome, perfil) {
   };
 }
 
-/** "fiz o treino de hoje": registra o plano do dia como feito. */
+/** "fiz o treino": registra o próximo da sequência (ou o treino dito, ou o de casa) como feito. */
 export async function registrarTreinoDoPlano(env, u, extra = {}) {
-  const plano = await planoAtivo(env, u);
-  const ds = diaDaSemana();
-  const d = plano && plano.dias[ds];
-  if (!d || d.local === 'descanso') return { erro: 'hoje não tem treino no plano; registre como outra atividade' };
+  const plano = await planoAtual(env, u);
+  if (!plano) return { erro: 'ainda não há plano; o dono monta em /treinos' };
+  const px = await proximos(env, u, plano);
+  let chave = null;
+  if (extra.treino) {
+    chave = acharTreino(plano, extra.treino, px);
+    if (!chave) return { erro: `não achei o treino "${limpo(extra.treino, 40)}" no plano`, treinos_do_plano: plano.ordem.concat(plano.casa).map((k) => plano.treinos[k].titulo) };
+  } else chave = extra.local === 'casa' ? px.casa.chave : px.academia.chave;
+  const d = plano.treinos[chave];
   const exercicios = d.exercicios.map((p) => ({ id: p.id, series: p.series ? Array.from({ length: p.series }, () => ({ reps: Number((String(p.reps).match(/\d+/g) || [1]).pop()), kg: 0 })) : [], ...(d.circuito ? { voltas: d.circuito.voltas } : {}) }));
-  const v = validarSessao({ local: d.local, titulo: d.titulo, exercicios, minutos: extra.minutos, esforco: extra.esforco, nota: extra.nota });
+  const v = validarSessao({ local: d.local, titulo: d.titulo, treino: chave, exercicios, minutos: extra.minutos, esforco: extra.esforco, nota: extra.nota });
   if (v.erro) return { erro: v.erro };
   const r = await registrarSessao(env, u, v.sessao);
-  return { situacao: 'registrado', treino: d.titulo, habito_marcado: r.habito, aviso: 'Séries anotadas como planejadas; cargas e ajustes o dono corrige na página Treinos.' };
+  const depois = await proximos(env, u, plano);
+  return { situacao: 'registrado', treino: d.titulo, habito_marcado: r.habito, proximo: plano.treinos[d.local === 'casa' ? depois.casa.chave : depois.academia.chave].titulo, aviso: 'Séries anotadas como planejadas; cargas e ajustes o dono corrige na página Treinos.' };
 }
 
 // Comandos diretos (sem Gemini).
@@ -454,10 +553,10 @@ export async function treinoDireto(env, u, texto) {
   // normalização própria: a do catálogo tira a vírgula e "84,7" virava "847"
   const t = String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
     .replace(/^(jean|djin)\s*,?\s*/, '').replace(/[?!.]+$/, '').trim();
-  if (/^(qual (e )?o |o que e o |me (diz|fala) o )?treino (de|pra|para) hoje$|^o que (eu )?treino hoje$/.test(t)) {
+  if (/^(qual (e )?o |o que e o |me (diz|fala) o )?(treino (de|pra|para) hoje|proximo treino)$|^o que (eu )?treino hoje$|^qual (e )?(o )?meu treino( de hoje)?$/.test(t)) {
     const h = await treinoDeHoje(env, u);
-    if (h.sem_plano) return { resposta: 'Você ainda não montou o plano. É rapidinho: Jean › **Treinos** (ou /treinos), responda 4 perguntas e eu monto a semana.', ferramenta: 'treino_hoje' };
-    return { resposta: h.texto + (h.ja_registrado_hoje.length ? `\n\n✅ Já registrado hoje: ${h.ja_registrado_hoje.join(', ')}.` : '\n\nQuando terminar, diga "fiz o treino" ou registre as cargas em **Treinos**.'), ferramenta: 'treino_hoje' };
+    if (h.sem_plano) return { resposta: 'Você ainda não montou o plano. É rapidinho: Jean › **Treinos** (ou /treinos), responda 4 perguntas e eu monto a sequência.', ferramenta: 'treino_hoje' };
+    return { resposta: `Próximo na academia: ${h.texto}\n\nÚltimo: ${h.ultimo_na_academia}. Se for treinar em casa: ${h.se_treinar_em_casa}.` + (h.ja_registrado_hoje.length ? `\n\n✅ Já registrado hoje: ${h.ja_registrado_hoje.join(', ')}.` : '\n\nQuando terminar, diga "fiz o treino" ou registre as cargas em **Treinos**.'), ferramenta: 'treino_hoje' };
   }
   const peso = t.match(/^(?:(?:meu )?peso(?: de)? hoje(?: e| foi)?|pesei|estou com|to com|estou pesando|to pesando)\s+(\d{2,3}(?:[.,]\d{1,2})?)\s*(?:kg|quilos?|kilos?)?$/);
   if (peso) {
@@ -466,10 +565,19 @@ export async function treinoDireto(env, u, texto) {
     await registrarPeso(env, u, v.peso);
     return { resposta: `Anotei ${String(v.peso.kg).replace('.', ',')} kg hoje. A evolução fica em **Treinos › Progresso**.`, ferramenta: 'peso_registrar' };
   }
-  if (/^(fiz|terminei|acabei|concluí|conclui) o treino( de hoje)?$|^treino (de hoje )?(feito|concluido)$/.test(t)) {
-    const r = await registrarTreinoDoPlano(env, u);
-    if (r.erro) return { resposta: 'Hoje é descanso no seu plano. Se treinou mesmo assim, registre em **Treinos** como outra atividade.', ferramenta: 'treino_registrar' };
-    return { resposta: `Boa! Registrei o ${r.treino}${r.habito_marcado ? ` e marquei o hábito "${r.habito_marcado}"` : ''}. Se quiser anotar as cargas, é em **Treinos**.`, ferramenta: 'treino_registrar' };
+  const fiz = t.match(/^(?:fiz|terminei|acabei|conclui|treinei)(?: o treino| treino)?(?: de| do| da)?(?: hoje)?(?: (.+?))?(?: hoje)?$/);
+  if (fiz || /^treino (de hoje )?(feito|concluido)$/.test(t)) {
+    const resto = fiz && fiz[1] ? fiz[1].trim() : '';
+    let extra = {};
+    if (/^(em casa|calistenia|a calistenia|o circuito)$/.test(resto)) extra = { local: 'casa' };
+    else if (resto) {
+      const plano = await planoAtual(env, u);
+      if (!plano || !acharTreino(plano, resto)) return null; // "fiz o almoço": não é treino
+      extra = { treino: resto };
+    } else if (fiz && !/^(fiz|terminei|acabei|conclui|treinei) (o )?treino/.test(t) && !/^treinei$/.test(t)) return null; // "acabei": sem treino, não é comando
+    const r = await registrarTreinoDoPlano(env, u, extra);
+    if (r.erro) return { resposta: 'Ainda não há plano montado. Monte em **Treinos** (/treinos) e depois me diga "fiz o treino".', ferramenta: 'treino_registrar' };
+    return { resposta: `Boa! Registrei ${r.treino}${r.habito_marcado ? ` e marquei o hábito "${r.habito_marcado}"` : ''}. O próximo é ${r.proximo}. Se quiser anotar as cargas, é em **Treinos**.`, ferramenta: 'treino_registrar' };
   }
   return null;
 }

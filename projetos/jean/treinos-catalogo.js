@@ -11,7 +11,7 @@
 export const GRUPOS = {
   peito: 'Peito', costas: 'Costas', ombros: 'Ombros', biceps: 'Bíceps', triceps: 'Tríceps',
   quadriceps: 'Quadríceps (frente da coxa)', posterior: 'Posterior de coxa', gluteos: 'Glúteos',
-  panturrilha: 'Panturrilha', core: 'Abdômen e core', cardio: 'Cardio (corpo todo)',
+  panturrilha: 'Panturrilha', antebraco: 'Antebraço e pegada', core: 'Abdômen e core', cardio: 'Cardio (corpo todo)',
 };
 
 export const EQUIPAMENTOS = { barra: 'Barra fixa', elastico: 'Elásticos', halteres: 'Halteres', banco: 'Banco ou cadeira firme' };
@@ -131,6 +131,16 @@ export const EXERCICIOS = [
   x('pallof', 'Pallof press na polia', 'academia', 'core', ['core (anti-rotação)', 'oblíquos'], 1, 'core',
     ['De lado para a polia, segure o puxador junto ao peito.', 'Estique os braços à frente sem deixar o corpo girar.', 'Segure 2 segundos e volte.'],
     ['Girar o tronco junto.']),
+  // 29/12: antebraço (pedido do dono: encaixar antebraço nos dias de treino)
+  x('rosca-punho', 'Rosca de punho com barra', 'academia', 'antebraco', ['antebraço (parte de dentro)', 'pegada'], 1, 'forca',
+    ['Sente com os antebraços apoiados nas coxas ou no banco, palmas para cima, punhos para fora do joelho.', 'Deixe a barra descer até a ponta dos dedos.', 'Feche a mão e suba só o punho, sem mexer o cotovelo.'],
+    ['Usar o braço todo para subir.', 'Carga alta demais, com tranco no punho.'], { evitar: ['punho'] }),
+  x('rosca-inversa', 'Rosca inversa com barra', 'academia', 'antebraco', ['antebraço (parte de cima)', 'bíceps', 'braquial'], 2, 'forca',
+    ['Segure a barra com as palmas para baixo, na largura dos ombros.', 'Cotovelos colados no corpo, suba a barra até a altura do peito.', 'Desça devagar, sem balançar o tronco.'],
+    ['Punho dobrando para baixo durante a subida.', 'Jogar o corpo para trás.'], { evitar: ['punho'] }),
+  x('caminhada-fazendeiro', 'Caminhada do fazendeiro', 'academia', 'antebraco', ['pegada', 'antebraço', 'trapézio', 'core'], 1, 'forca',
+    ['Pegue um halter pesado em cada mão, braços esticados ao lado do corpo.', 'Peito aberto, ombros para trás e para baixo, abdômen firme.', 'Ande em passos curtos pelo tempo marcado, sem deixar os halteres balançarem.'],
+    ['Encolher os ombros ou curvar as costas.', 'Inclinar o corpo para um lado.'], { tempo: true }),
   x('esteira-inclinada', 'Caminhada inclinada na esteira', 'academia', 'cardio', ['coração e pulmão', 'pernas'], 1, 'cardio',
     ['Inclinação de 5% a 10%, velocidade em que dá para conversar com algum esforço.', 'Não segure no apoio.', 'Mantenha o ritmo constante.'],
     ['Segurar no painel (tira o trabalho das pernas).'], { tempo: true }),
@@ -181,6 +191,9 @@ export const EXERCICIOS = [
   x('barra-fixa', 'Barra fixa', 'casa', 'costas', ['costas (dorsais)', 'bíceps', 'core'], 3, 'forca',
     ['Pegada um pouco mais aberta que os ombros, braços esticados.', 'Puxe até o queixo passar da barra, sem balançar.', 'Desça até esticar os braços.'],
     ['Balançar as pernas (kipping).', 'Meia repetição.'], { equip: 'barra', evitar: ['ombro'] }),
+  x('pendurar-barra', 'Pendurar na barra', 'casa', 'antebraco', ['pegada', 'antebraço', 'ombros', 'costas'], 1, 'forca',
+    ['Segure a barra com as palmas para a frente, mãos na largura dos ombros.', 'Tire os pés do chão e fique pendurado, ombros "encaixados" (não deixe afundar até a orelha).', 'Mais fácil: pés apoiados num banco, tirando parte do peso.'],
+    ['Ficar com os ombros soltos, afundando a cabeça.', 'Balançar o corpo.'], { tempo: true, equip: 'barra', evitar: ['ombro'] }),
   x('pike', 'Flexão pike (ombros)', 'casa', 'ombros', ['ombros', 'tríceps'], 2, 'forca',
     ['Posição de "V" invertido: quadril alto, mãos e pés no chão.', 'Dobre os cotovelos levando a cabeça em direção ao chão, entre as mãos.', 'Empurre de volta.'],
     ['Transformar em flexão comum (quadril baixo).'], { evitar: ['ombro', 'punho'] }),
