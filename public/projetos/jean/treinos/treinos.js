@@ -7,6 +7,7 @@
 (function () {
   'use strict';
   var API = '/api/p/jean/treinos';
+  var DESENHOS = '/projetos/jean/treinos/desenhos/';
   var $ = function (id) { return document.getElementById(id); };
   var principal = $('conteudo'), janela = $('janela'), form = $('janela-form');
   var estado = null, aba = 'hoje', ver = null, voltarFoco = null, aoSalvar = null;
@@ -245,7 +246,9 @@
     var e = ex(p.id);
     return '<div class="ex-topo"><span class="numero">' + (i + 1) + '</span><div class="ex-nome"><h3>' + esc(e.nome) + '</h3>' +
       '<small>' + esc(e.musculos.join(', ')) + '</small>' + extra + '</div>' +
-      '<button type="button" class="icone" data-ficha="' + esc(p.id) + '" aria-label="Como fazer: ' + esc(e.nome) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.01" /></svg></button></div>';
+      (e.desenho
+        ? '<button type="button" class="icone mini-desenho" data-ficha="' + esc(p.id) + '" aria-label="Ver o desenho e como fazer: ' + esc(e.nome) + '"><img src="' + DESENHOS + e.desenho + '-1.webp" alt="" width="44" height="44" loading="lazy"></button></div>'
+        : '<button type="button" class="icone" data-ficha="' + esc(p.id) + '" aria-label="Como fazer: ' + esc(e.nome) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.01" /></svg></button></div>');
   }
   function cartaoAcademia(p, i, d) {
     var sug = estado.sugestoes[p.id], ult = estado.ultimas[p.id];
@@ -504,11 +507,22 @@
       var de = principal.querySelector('input[name="' + nome + '"][value="' + valor + '"]'); if (de) de.focus();
     });
   }
+  // Desenho do exercício (início e fim do movimento), com o crédito pedido pela licença
+  function desenhoDe(e) {
+    if (!e.desenho) return '';
+    var c = estado.catalogo.credito_desenhos;
+    var quadro = function (n, rotulo) {
+      return '<div class="quadro"><img src="' + DESENHOS + e.desenho + '-' + n + '.webp" alt="' + esc(e.nome) + ': ' + rotulo.toLowerCase() + ' do movimento" width="220" height="220" loading="lazy"><span>' + rotulo + '</span></div>';
+    };
+    return '<figure class="desenho"><div class="quadros">' + quadro(1, 'Início') + quadro(2, 'Fim') + '</div>' +
+      '<figcaption><a href="' + esc(c.licenca) + '" target="_blank" rel="noopener noreferrer">' + esc(c.texto) + '</a></figcaption></figure>';
+  }
   function abrirFicha(id, opener) {
     var e = ex(id);
     var eq = e.equip ? estado.catalogo.equipamentos[e.equip] : null;
     abrir(e.nome,
       '<div class="ficha"><p class="linha-selos" style="display:flex;gap:.4rem;flex-wrap:wrap;margin:0"><span class="selo ' + e.local + '">' + LOCAL[e.local] + '</span><span class="nivel">' + NIVEL_EX[e.nivel] + (eq ? ' · precisa de: ' + esc(eq.toLowerCase()) : '') + '</span></p>' +
+      desenhoDe(e) +
       '<h3>Músculos</h3><ul class="musculos">' + e.musculos.map(function (m, k) { return '<li' + (k === 0 ? ' style="color:var(--ouro)"' : '') + '>' + esc(m) + '</li>'; }).join('') + '</ul>' +
       '<h3>Como fazer</h3><ol>' + e.como.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ol>' +
       (e.erros.length ? '<h3>Erros comuns</h3><ul>' + e.erros.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>' : '') +

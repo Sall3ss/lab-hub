@@ -1307,6 +1307,32 @@ sempre um plano mesmo que eu falte um dia".
   Dia a dia 24 + 50. Corrigidos nos testes: refazer o perfil voltava a casa para o circuito A;
   títulos com maiúscula em toda palavra; iniciante ganhava mesa e cadeira flexora juntas.
 
+### 30/12 - Desenhos dos exercícios (pedido do dono)
+
+Pedido: "adicionar uma imagem de exemplo do exercício para que eu saiba exatamente qual é e o
+aparelho". Opções apresentadas: vídeo pelo YouTube, foto do aparelho tirada por ele, desenhos
+livres do wger ou desenhos por IA. **Escolha do dono: desenhos livres do wger.**
+
+- Ficaram só os desenhos da **Everkinetic** (e 1 do próprio wger.de), traço preto, licença
+  **CC BY-SA 3.0**: 18 pares (início e fim do movimento) para **20 dos 83 exercícios** (supinos,
+  voador, crossover, remadas baixa e curvada, desenvolvimentos, elevação lateral, roscas,
+  afundo, flexoras, mergulho, elevação de pernas). Mapa em `DESENHOS` (`treinos-catalogo.js`),
+  arquivos em `public/projetos/jean/treinos/desenhos/w<id wger>-1|2.webp` (36 arquivos, 524 KB,
+  recortados, em cinza e reduzidos: "adaptados" no crédito).
+- **Fora, de propósito:** as outras imagens do wger são enviadas por usuários e muitas foram
+  copiadas de sites comerciais (uma "prancha" era uma tabela de estatística); as fotos do
+  free-exercise-db (o próprio autor avisa que o direito autoral é incerto); e o acervo
+  "everkinetic-data" do GitHub (traço diferente e licença GPL posta por quem não é o autor).
+  Por isso a cobertura ficou menor que os ~50% estimados ao dono.
+- Cada par foi conferido a olho; mergulho e supino com halteres tiveram início e fim invertidos
+  para bater com o "Como fazer".
+- Tela: ficha do exercício mostra Início e Fim lado a lado (quadro claro também no tema escuro)
+  com o crédito e o link da licença; no Hoje, o botão "i" vira a miniatura do desenho. Sem
+  desenho, a ficha fica como antes. Teste: 40 ok em 320, 390, 962 e 1280, sem erro.
+- Leg press, puxada na frente, extensora, cadeira abdutora, tríceps na corda e a calistenia não
+  têm desenho livre conferido: se o dono quiser, completar com outra das opções (vídeo do
+  YouTube ou foto dele).
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

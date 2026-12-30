@@ -178,6 +178,7 @@
    29/12: avaliação do OpenJarvis e do Kokoro (Kokoro fora, decisão do dono); voz que não troca no meio; escudo contra instruções escondidas, filtro de CPF/cartão/senha antes do Gemini, "Para onde vão os seus dados", "Sempre pode" e passos ao vivo.
    29/12: Treinos (/treinos) - academia e calistenia em casa separadas, plano da semana montado por regras (sem IA) a partir do perfil, biblioteca de 79 exercícios com músculos e passo a passo, relógio do circuito, registro de séries com sugestão de carga, peso e progresso; a Jean consulta e registra (migration 0062).
    29/12: Treinos em sequência - o plano anda pelos treinos feitos, não pelo dia da semana (peito e tríceps → costas e bíceps → pernas e ombros, a divisão do dono, com antebraço encaixado); faltou um dia, o próximo continua (migration 0063).
+   30/12: Treinos - desenhos livres dos exercícios (Everkinetic/wger, CC BY-SA 3.0, início e fim) em 20 dos 83, na ficha e no cartão do Hoje.
    Estado e decisões em `projetos/jean/PROJETO.md`.
 
 10. 🟡 **Cortex (14/11): central de cortes, em `/cortex`.** Sucessor da ideia do ClipStudio, refeito:

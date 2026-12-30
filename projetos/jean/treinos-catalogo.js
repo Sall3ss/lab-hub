@@ -274,6 +274,22 @@ export const EXERCICIOS = [
     ['Lombar caindo na hora de jogar os pés.'], { tempo: true, evitar: ['joelho', 'punho', 'lombar'] }),
 ];
 
+// 30/12 (pedido do dono: "imagem de exemplo para eu saber exatamente qual exercício e aparelho").
+// Desenhos da Everkinetic (traço preto, início e fim do movimento), baixados do wger.de, licença
+// CC BY-SA 3.0: uso livre com crédito ao autor; adaptados (recorte, cinza, webp) e guardados em
+// public/projetos/jean/treinos/desenhos/w<id do wger>-1|2.webp. Só os de licença conferida:
+// imagens de outros autores no wger (muitas copiadas de sites comerciais) ficaram de fora.
+export const DESENHOS = {
+  'supino-reto-barra': 'w73', 'supino-halteres': 'w75', 'supino-inclinado-halteres': 'w537', 'peck-deck': 'w135',
+  crossover: 'w323', 'remada-baixa': 'w394', 'remada-curvada': 'w83', 'desenvolvimento-halteres': 'w567',
+  'desenvolvimento-maquina': 'w543', 'elevacao-lateral': 'w348', 'elevacao-lateral-elastico': 'w348',
+  'rosca-direta': 'w91', 'rosca-alternada': 'w92', 'rosca-elastico': 'w92', 'rosca-martelo': 'w272',
+  'afundo-halteres': 'w206', 'mesa-flexora': 'w365', 'cadeira-flexora': 'w366', 'mergulho-cadeira': 'w197',
+  'elevacao-pernas': 'w377',
+};
+export const CREDITO_DESENHOS = { texto: 'Desenhos: Everkinetic e wger.de · CC BY-SA 3.0 (adaptados)', licenca: 'https://creativecommons.org/licenses/by-sa/3.0/deed.pt_BR', origem: 'https://wger.de/' };
+for (const e of EXERCICIOS) e.desenho = DESENHOS[e.id] || null;
+
 export const POR_ID = Object.fromEntries(EXERCICIOS.map((e) => [e.id, e]));
 
 /** Exercício pelo nome falado ("supino", "flexão diamante"). */

@@ -218,6 +218,18 @@ dialog form { display: flex; flex-direction: column; max-height: calc(100vh - 2r
 .biblioteca small { color: var(--suave); font-size: .82rem; }
 .biblioteca .linha-selos { display: flex; gap: .35rem; flex-wrap: wrap; align-items: center; }
 .nivel { font-size: .75rem; color: var(--fraco); }
+/* 30/12: desenhos do exercício (traço preto: ficam num quadro claro também no tema escuro) */
+.desenho { margin: .7rem 0 0; }
+.desenho .quadros { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.desenho .quadro { background: #fff; border-radius: var(--raio); padding: .5rem .4rem .35rem; display: grid; justify-items: center; gap: .2rem; min-width: 0; }
+.desenho img { display: block; width: 100%; height: clamp(8rem, 30vh, 12rem); object-fit: contain; }
+.desenho .quadro span { color: #3a3a3a; font-size: .8rem; font-weight: 600; }
+.desenho figcaption { font-size: .78rem; margin-top: .35rem; }
+.desenho figcaption a { color: var(--fraco); }
+.desenho figcaption a:hover { color: var(--suave); }
+.icone.mini-desenho { width: 3rem; height: 3rem; border-radius: .6rem; background: #fff; padding: .15rem; flex: none; }
+.icone.mini-desenho:hover { background: #fff; outline: 2px solid var(--ouro); }
+.icone.mini-desenho img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .ficha h3 { font-size: .95rem; color: var(--ouro); margin: 1rem 0 .35rem; text-transform: uppercase; letter-spacing: .05em; }
 .ficha ol, .ficha ul { margin: 0; padding-left: 1.2rem; }
 .ficha li { margin: .2rem 0; }

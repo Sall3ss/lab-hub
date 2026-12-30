@@ -18,7 +18,7 @@
 
 import { db } from '../../lib/db.js';
 import { auditar } from '../../lib/audit.js';
-import { EXERCICIOS, POR_ID, GRUPOS, EQUIPAMENTOS, acharExercicio, semAcento } from './treinos-catalogo.js';
+import { EXERCICIOS, POR_ID, GRUPOS, EQUIPAMENTOS, CREDITO_DESENHOS, acharExercicio, semAcento } from './treinos-catalogo.js';
 import { hojeBR, acharHabito, marcarHabito } from './dia-a-dia.js';
 
 export const DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'];
@@ -380,7 +380,7 @@ export async function estadoDosTreinos(env, u) {
   const peso = await db(env).all('SELECT dia, kg, cintura_cm FROM jean_treino_peso WHERE usuario_id = ? ORDER BY dia DESC LIMIT 120', u.id);
   return {
     hoje,
-    catalogo: { grupos: GRUPOS, equipamentos: EQUIPAMENTOS, exercicios: EXERCICIOS },
+    catalogo: { grupos: GRUPOS, equipamentos: EQUIPAMENTOS, exercicios: EXERCICIOS, credito_desenhos: CREDITO_DESENHOS },
     divisoes: Object.fromEntries(Object.entries(DIVISOES_CICLO).map(([k, d]) => [k, { nome: d.nome, ordem: d.ordem.map((c) => ({ chave: c, titulo: MODELOS[c].titulo })) }])),
     perfil, plano, sugestoes,
     proximos: plano ? await proximos(env, u, plano) : null,
