@@ -65,6 +65,7 @@ export function rotaLiberadaParaVisitante(rota, id, sub, metodo) {
   if (rota === 'lembretes' && id && sub === 'avisar' && metodo === 'POST') return true;
   if (rota === 'agenda' && metodo === 'GET') return true;
   if (rota === 'quadro' && metodo === 'GET') return true; // a própria rota corta para hora e clima
+  if (rota === 'visao' && id === 'clima' && metodo === 'GET') return true; // 30/12: o painel do clima não mostra nada do dono
   return false;
 }
 

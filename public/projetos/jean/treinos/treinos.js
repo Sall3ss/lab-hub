@@ -542,7 +542,7 @@
       '<div class="cifra"><span>Nesta semana</span><strong>' + total(atual) + ' / ' + meta + '</strong><small>treinos feitos / planejados</small></div>' +
       '<div class="cifra"><span>Média (4 semanas)</span><strong>' + num(Math.round(media * 10) / 10) + '</strong><small>treinos por semana</small></div>' +
       '<div class="cifra"><span>Peso</span><strong>' + (pFim ? num(pFim.kg) + ' kg' : '-') + '</strong><small' + (dif !== null && dif < 0 ? ' class="positivo"' : '') + '>' + (dif !== null ? (dif > 0 ? '+' : '') + num(dif) + ' kg desde ' + dataCurta(pIni.dia) : 'anote abaixo') + '</small></div>' +
-      '</div><div class="grade-2">' + blocoSemanas(sem, meta) + blocoPeso() + blocoRecordes() + blocoHistorico() + '</div>' +
+      '</div><section class="bloco bloco-corpo"><h3>Seu corpo nos últimos 7 dias</h3><div class="corpo-holo" id="corpo"></div></section><div class="grade-2">' + blocoSemanas(sem, meta) + blocoPeso() + blocoRecordes() + blocoHistorico() + '</div>' +
       '<p class="aviso-saude">O peso varia de um dia para o outro (água, sal, intestino). Pese no mesmo horário, de preferência de manhã, e olhe a tendência das semanas.</p>';
     return h;
   }
@@ -594,6 +594,7 @@
     }).join('') + '</ul>' : '<p class="vazio-bloco">Nenhum treino salvo ainda. Comece pela aba Hoje.</p>') + '</section>';
   }
   function ligarPeso() {
+    CorpoJean.montar($('corpo'), estado.musculos); // 30/12 (../corpo.js)
     $('peso-form').addEventListener('submit', function (ev) {
       ev.preventDefault();
       var erro = $('peso-erro'); erro.hidden = true;

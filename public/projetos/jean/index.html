@@ -7,6 +7,7 @@
   <!-- Projeto "jean" do Lab Hub. Tudo que e deste projeto fica nesta pasta: para
        migrar, ela sai inteira, sem depender de nada do hub. -->
   <meta name="theme-color" content="#0b0a0e" />
+  <script src="./tema.js"></script>
   <!-- Logo da Jean (escudo com a esfera de fogo e a fenix), enviada pelo dono em 14/11/2026. -->
   <link rel="icon" type="image/png" sizes="32x32" href="./icone-32.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icone-192.png" />
@@ -15,8 +16,12 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Saira:wght@500;600;700&display=swap" />
+  <!-- 30/12: tema (cores e letras) das telas da Jean -->
+  <link rel="stylesheet" href="./tema.css" />
   <link rel="stylesheet" href="./estilo.css" />
+  <link rel="stylesheet" href="./corpo.css" />
+  <link rel="stylesheet" href="./paineis.css" />
 </head>
 <body>
   <div class="app" id="app" hidden>
@@ -45,6 +50,11 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>
         <span>Treinos</span>
       </a>
+      <!-- 30/12: mapa dos projetos (mapa.js) -->
+      <button type="button" class="atalho" id="abrir-mapa" title="Mapa dos projetos" aria-label="Mapa dos projetos">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><ellipse cx="12" cy="12" rx="10" ry="4.6" transform="rotate(-24 12 12)"/><circle cx="19.6" cy="7.2" r="1.3"/></svg>
+        <span>Mapa</span>
+      </button>
       <input class="busca" id="busca" type="search" placeholder="Buscar conversas" aria-label="Buscar conversas" autocomplete="off" />
       <nav class="conversas" id="conversas" aria-live="polite"></nav>
       <div class="lateral-pe">
@@ -133,7 +143,7 @@
         </div>
       </div>
       <div class="aviso-beta" id="aviso-beta">
-        <span>MODO BETA <i>|</i> GEMINI GRÁTIS <i>|</i> NÃO MANDE SENHAS OU DADOS SENSÍVEIS</span>
+        <span>Fase beta, com o Gemini grátis. Não mande senhas nem dados sensíveis.</span>
         <button type="button" class="icone pequeno" id="fechar-aviso" aria-label="Esconder este aviso">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
@@ -286,7 +296,12 @@
   <script src="/navegador.js"></script>
   <script src="./texto.js"></script>
   <script src="./voz.js"></script>
+  <script src="./sons.js"></script>
   <script src="./esfera.js"></script>
+  <script src="./corpo.js"></script>
+  <script src="./visoes.js"></script>
+  <script src="./cinema.js"></script>
+  <script src="./mapa.js"></script>
   <script src="./lembretes.js"></script>
   <script src="./escuta.js"></script>
   <script src="./quadro.js"></script>

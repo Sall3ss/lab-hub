@@ -417,7 +417,7 @@
     modoGerando(true);
     var el = bolha('jean', '');
     el.classList.add('pensando');
-    var md = el.querySelector('.md'), bruto = '', terminou = false, falha = null, tempos = null;
+    var md = el.querySelector('.md'), bruto = '', terminou = false, falha = null, tempos = null, visoes = {};
     descer();
     // Vigia (14/11 no ar: a conversa por voz ficou "pensando" para sempre). O servidor
     // manda sinal de vida a cada 15 s; 75 s sem nada, ou 4 min no total, e desiste.
@@ -477,6 +477,9 @@
             etapaVoz('Pensando');
             if (audio && audio.bolha) { audio.bolha.querySelector('.balao').textContent = ev.texto; audio.bolha.classList.remove('transcrevendo'); }
           } else if (ev.tipo === 'passo') {
+            // 30/12: o painel com os mesmos dados surge enquanto ela responde (visoes.js)
+            if (ev.ferramenta === 'resumo_do_dia') pedirDia(el);
+            else if (VisoesJean.tipoDe(ev.ferramenta)) { visoes[ev.ferramenta] = 1; VisoesJean.mostrar(md, VisoesJean.tipoDe(ev.ferramenta)).then(function (c) { if (c && noFim()) descer(); }); }
             // 29/12 (ideia 5): o que a Jean está fazendo agora ("Olhando a agenda...")
             mostrarPasso(el, ev.texto);
             if (conversaVoz.ativa) { etapaVoz(String(ev.texto || '').replace(/\.+$/, '')); estadoVoz(ev.texto, 'pensando'); }
@@ -497,6 +500,12 @@
           } else if (ev.tipo === 'fim') {
             terminou = true;
             tempos = ev.tempos || null;
+            // comando direto (sem o Gemini) não manda "passo": o painel sai aqui
+            ((tempos && tempos.ferramentas) || []).forEach(function (n) {
+              if (/^(criar_lembrete|criar_timer)$/.test(n)) Esfera.forma('sino', 4000);
+              if (visoes[n] || !VisoesJean.tipoDe(n) || falha) return;
+              visoes[n] = 1; VisoesJean.mostrar(md, VisoesJean.tipoDe(n), /^mostrar_/.test(n)).then(function () { descer(); });
+            });
             if (tempos && (tempos.ferramentas || []).some(function (n) { return /lembrete|timer|perturbe/.test(n); })) LembretesJean.atualizarMeus();
             if (tempos && (tempos.ferramentas || []).some(function (n) { return /lista/.test(n); })) { listas.dados = null; if (!painel.hidden && ehAgenda()) carregarListas(); }
             if (ev.rapida === true || ev.rapida === false) carregarLista(); // rapida: sai (ou volta) da lista lateral
@@ -518,6 +527,7 @@
       el.dataset.bruto = bruto;
       el.classList.remove('pensando');
       if (!bruto && !el.querySelector('.proposta')) el.remove();
+      if (!falha && bruto && !corpo.voz && Date.now() - inicioPedido > 4000) SonsJean.tocar('concluir');
       if (falha) mostrarFalha(falha);
       clearInterval(vigia);
       mostrarPasso(el, '');
@@ -529,6 +539,20 @@
     // Voz automatica: le a resposta assim que chega (na conversa por voz quem le e o laco dela).
     if (!falha && !parou && bruto && vozAutomatica && !conversaVoz.ativa) falarMensagem(el);
     return { bruto: bruto, falha: falha, parou: !!parou, el: el, tempos: tempos };
+  }
+
+  // 30/12 (ideia 2): resposta do "bom dia". Falada, abre em tela cheia (cinema.js); escrita, ganha
+  // o botão "Apresentar". No painel por cima de outra página não cabe: fica só o texto.
+  function pedirDia(el) {
+    if (embutido || el.__dia) return;
+    el.__dia = api('/visao/dia').then(function (r) { return r.dados; }).catch(function () { return null; });
+    el.__dia.then(function (d) {
+      if (!d || !el.isConnected) return;
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'acao'; b.dataset.apresentar = '1'; b.textContent = 'Apresentar';
+      el.querySelector('.acoes').appendChild(b);
+      b.addEventListener('click', function () { VozJean.destravar(); falarMensagem(el); });
+    });
   }
 
   // 29/12 (ideia 5): linha de passo dentro da bolha enquanto a Jean usa as ferramentas.
@@ -557,9 +581,13 @@
         $('voz-motor').textContent = motor ? 'Voz: ' + motor : '';
         if (el.__resposta) { el.__resposta.vozComecou = Date.now() - el.__resposta.t0 - el.__resposta.esperou; mostrarTempos(el.__resposta); }
         if (conversaVoz.ativa) estadoVoz('Falando...', 'falando'); else Esfera.modo('falando');
+        if (el.__dia) el.__dia.then(function (d) {
+          if (d && el.classList.contains('falando')) CinemaJean.abrir(d, VozJean.paraVoz(el.dataset.bruto), { aoFechar: pararDeFalar });
+        });
       },
       aoTerminar: function (info) {
         el.classList.remove('falando');
+        if (info && info.interrompida) CinemaJean.fechar(false); else CinemaJean.terminar(conversaVoz.ativa ? 1500 : info && info.erro ? 12000 : 6000);
         if (!conversaVoz.ativa) Esfera.modo(estado.gerando ? 'pensando' : 'repouso');
         rotulo.textContent = 'Ouvir';
         if (aoTerminar) aoTerminar(info || {});
@@ -1659,7 +1687,7 @@
       if (!tg.dados && !tg.carregando && !tg.erro) carregarTelegram();
       if (!casa.dados && !casa.carregando && !casa.erro) carregarCasa();
       if (!seg.dados && !seg.carregando && !seg.erro) carregarSeguranca();
-      corpoPainel.innerHTML = secaoPainel() + secaoEscuta() + secaoTelegram() + secaoCasa() + secaoSeguranca() + secaoCopia();
+      corpoPainel.innerHTML = secaoAparencia() + secaoPainel() + secaoEscuta() + secaoTelegram() + secaoCasa() + secaoSeguranca() + secaoCopia();
       return;
     }
     var topo = secaoLembretes() + secaoListas() + secaoRotinas();
@@ -2152,6 +2180,20 @@
       '<p class="ag-detalhe">Baixa um arquivo com memórias, notas, tarefas, caderno, listas, lembretes, rotinas e o Financeiro inteiro, para guardar fora da nuvem. Não leva senhas, tokens, chaves Pix nem as conversas.</p>' +
       '<a class="mini botao-link" href="' + API + '/copia" download>Baixar cópia</a></section>';
   }
+  // 30/12: tema e sons deste aparelho (tema.js, sons.js)
+  function secaoAparencia() {
+    return '<section class="projeto" id="sec-aparencia"><div class="projeto-topo"><h3>Aparência e sons</h3></div>' +
+      '<fieldset class="temas"><legend>Tema</legend>' + TemaJean.lista.map(function (t) {
+        var c = TemaJean.coresDe(t.id);
+        return '<label><input type="radio" name="tema" value="' + t.id + '"' + (TemaJean.atual() === t.id ? ' checked' : '') + '><i aria-hidden="true" style="background:radial-gradient(circle at 40% 35%,rgb(' + c.particulas[0] + '),rgb(' + c.particulas[2] + ') 40%,rgb(' + c.particulas[5] + ') 78%)"></i><span>' + esc(t.nome) + '<small>' + esc(t.desc) + '</small></span></label>';
+      }).join('') + '</fieldset>' +
+      '<label class="chave"><input type="checkbox" id="sons-ligados"' + (SonsJean.ligado() ? ' checked' : '') + '> <span>Sons curtos da interface</span></label>' +
+      '<p class="ag-detalhe">Vale só neste aparelho, também no Financeiro e nos Treinos. Os sons calam com o "não perturbe" e na conversa por voz.</p></section>';
+  }
+  corpoPainel.addEventListener('change', function (ev) {
+    if (ev.target.name === 'tema') TemaJean.mudar(ev.target.value);
+    if (ev.target.id === 'sons-ligados') SonsJean.ligar(ev.target.checked);
+  });
   function secaoPainel() {
     if (embutido) return '';
     var q = QuadroJean.situacao();
@@ -2730,6 +2772,8 @@
     var meus = (window.LembretesJean && LembretesJean.meus ? LembretesJean.meus() : []).filter(function (l) { return l.estado === 'ativo' && new Date(l.quando).getTime() > agora - 1000; });
     var c = d.clima;
     if (c && c.agora) h += '<div class="ag-clima"><span aria-hidden="true">' + esc(c.agora.icone || '') + '</span><b>' + esc(String(c.agora.temperatura)) + '°</b><span>' + esc(c.agora.tempo || '') + (c.cidade ? ' · ' + esc(c.cidade) : '') + '</span></div>';
+    var timers = d.visitante ? [] : meus.filter(function (l) { return l.tipo === 'timer'; });
+    Esfera.timer(timers.length ? Math.min.apply(null, timers.map(function (l) { return new Date(l.quando).getTime(); })) : 0); // a esfera vira a contagem
     if (d.visitante) { el.innerHTML = h; return; }
     meus.filter(function (l) { return l.tipo === 'timer'; }).forEach(function (l) {
       h += '<section class="ag-bloco"><h3>Timer</h3><div class="ag-timer"><b data-timer="' + esc(l.quando) + '">' + mmss(new Date(l.quando).getTime() - agora) + '</b><span>' + esc(l.texto) + '</span></div></section>';
@@ -2888,6 +2932,11 @@
 
   // Esfera da Jean e aviso da fase beta (escondido, fica lembrado no aparelho).
   Esfera.iniciar($('esfera'));
+  // 30/12: painéis, mapa e sons
+  MapaJean.iniciar({ api: api });
+  VisoesJean.iniciar({ api: api, mapa: function () { lateral(false); MapaJean.abrir(); } });
+  $('abrir-mapa').addEventListener('click', function () { lateral(false); MapaJean.abrir(); });
+  SonsJean.calarQuando(function () { return conversaVoz.ativa || !!gravacao || !!ditado || VozJean.falando() || !!document.querySelector('.nao-perturbe-chip:not([hidden])') || document.body.classList.contains('quadro-noturno'); });
   try { if (localStorage.getItem('jean.avisoBeta') === 'oculto') $('aviso-beta').hidden = true; } catch (e) { /* nada */ }
   $('fechar-aviso').addEventListener('click', function () {
     $('aviso-beta').hidden = true;

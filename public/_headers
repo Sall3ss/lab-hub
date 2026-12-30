@@ -10,3 +10,12 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000
   Permissions-Policy: camera=(), geolocation=(), payment=(), usb=(), microphone=(self)
+
+# 30/12/2026 (Claude, Opus 5.6): a Jean abre por cima das outras telas DESTE endereço (jean-painel.js,
+# botão "J" e Ctrl+K) num quadro interno; o 'none' acima deixava esse quadro vazio desde 24/11.
+# Só ela, e só dentro do próprio site: outro site continua sem conseguir abrir.
+/projetos/jean/*
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'self'

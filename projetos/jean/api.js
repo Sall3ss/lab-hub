@@ -79,6 +79,7 @@ import { rotaDespertador } from './despertador.js';
 import { rotasFinanceiro, entenderLancamento } from './financeiro.js';
 import { rotasTreinos, treinoDireto } from './treinos.js';
 import { rotaCopia } from './copia.js';
+import { rotaVisao, pedidoDeVisao } from './visao.js';
 import { casaConfigurada, listarAparelhos, comandar, fraseDoComando, entenderPedidoDeCasa, acharAparelhos, ErroCasa, listarControles, comandarQualquer, entenderPedidoDeControle } from './casa.js';
 import { listarCenas, salvarCena, apagarCena, rodarCena, acharCena, entenderPedidoDeCena, situacaoPresenca, ajustarPresenca } from './cenas.js';
 import { dadosDoDiaADia, marcarData, resolverData, reabrirData, apagarData, criarHabito, marcarHabito, apagarHabito, apagarCardapio, confirmarVez, historicoDasVezes, diaADiaDireto } from './dia-a-dia.js';
@@ -203,6 +204,8 @@ export async function rotas({ request, env, data, u, partes, metodo, json, waitU
 
   // 20/12: o quadro do tablet parado (quadro.js); com o modo visitante, só hora e clima
   if (rota === 'quadro' && metodo === 'GET') return json(await dadosDoQuadro(env, u, { visitante: !!(await visitanteAtivo(env)) }));
+  // 30/12: dados dos painéis que surgem enquanto ela fala (visao.js)
+  if (rota === 'visao' && id && metodo === 'GET') return await rotaVisao({ env, u, tipo: String(id), json });
   if (rota === 'painel' && metodo === 'GET') return json(await dadosDoPainel(env, u.id));
 
   if (rota === 'monitor' && !id && metodo === 'GET') return json(await dadosDoMonitor(env, u));
@@ -736,7 +739,7 @@ function responderEmStreaming({ env, u, conversa, waitUntil, de, pagina, voz, ou
       if (visitante) await renovarVisitante(env);
       // (com o modo visitante ligado, nada de comando direto: casa e lembrete são do dono)
       // 29/12 (escudo): fala com texto de fora (foto, encaminhada) não vira comando direto
-      const direto = (visitante || falaTrazDeFora(textoDono)) ? null : (await casaDireta(env, u, textoDono)) || await tempoDireto(env, textoDono) || await treinoDireto(env, u, textoDono).catch(() => null) || await diaADiaDireto(env, u, textoDono).catch(() => null) || await lembreteDireto(env, u, conversa.id, textoDono) || await timerDireto(env, u, conversa.id, textoDono) || await listaDireta(env, u, textoDono) || await cadernoDireto(env, u, textoDono) || await financeiroDireto(env, u, conversa.id, textoDono);
+      const direto = (visitante || falaTrazDeFora(textoDono)) ? null : (pelaTela && pedidoDeVisao(textoDono)) || (await casaDireta(env, u, textoDono)) || await tempoDireto(env, textoDono) || await treinoDireto(env, u, textoDono).catch(() => null) || await diaADiaDireto(env, u, textoDono).catch(() => null) || await lembreteDireto(env, u, conversa.id, textoDono) || await timerDireto(env, u, conversa.id, textoDono) || await listaDireta(env, u, textoDono) || await cadernoDireto(env, u, textoDono) || await financeiroDireto(env, u, conversa.id, textoDono);
       if (direto) {
         resposta = direto.resposta;
         fim = { motor: 'comando direto', ferramentas: [direto.ferramenta || 'criar_lembrete'] };

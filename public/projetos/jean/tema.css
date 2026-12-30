@@ -1,0 +1,36 @@
+/* Tema da Jean (30/12/2026): cores e letras das TRÊS telas (Jean, Financeiro e Treinos) num
+   lugar só. Carregar antes do CSS de cada tela. Trocar em Pulso › Ajustes › Aparência.
+   Papel de cada cor (o nome é da família original; nos outros temas a cor muda, o papel não):
+     --fogo / --ouro = a Jean e as ações dela;  --carmim = só brilho e acabamento;
+     --ciano = o sistema ouvindo e o anel de foco;  --perigo = só o que apaga.
+   As versões -rgb servem para transparência: rgb(var(--ouro-rgb) / .4). Chrome 95: sem color-mix.
+   Autoria: Claude (Opus 5.6), Lab Hub. */
+:root {
+  color-scheme: dark;
+  /* Fênix (padrão): brasa e ouro sobre carvão quente */
+  --fundo-rgb: 12 9 11; --borda-rgb: 52 42 48; --fogo-rgb: 255 122 69; --ouro-rgb: 255 200 118; --carmim-rgb: 214 58 110; --ciano-rgb: 79 216 232;
+  --fundo: #0c090b; --fundo2: #060405; --sup: #151013; --sup2: #1e171b; --sup3: #2a2025; --borda: #342a30; --borda-forte: #4a3c43;
+  --texto: #f6eeea; --suave: #b5a6a8; --fraco: #8c7d80;
+  --fogo: #ff7a45; --fogo-claro: #ff9163; --ouro: #ffc876; --carmim: #d63a6e; --ciano: #4fd8e8; --perigo: #ff6464; --ok: #4cc38a;
+  --tinta-fogo: #1d0b04; --tinta-ciano: #04181b;
+  --fonte-titulo: 'Saira', system-ui, sans-serif;
+  --fonte-texto: 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fonte-mono: 'Saira', system-ui, sans-serif; /* números e rótulos curtos, sempre com tabular-nums */
+  --fonte-codigo: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --raio: .7rem; --raio-g: 1rem;
+  --curva: cubic-bezier(.2, 0, 0, 1);
+}
+/* Reator: o azul do reator do Homem de Ferro. Ouvindo passa a ser dourado. */
+:root[data-tema=reator] {
+  --fundo-rgb: 5 10 15; --borda-rgb: 30 50 64; --fogo-rgb: 62 196 255; --ouro-rgb: 158 228 255; --carmim-rgb: 42 104 255; --ciano-rgb: 255 200 118;
+  --fundo: #050a0f; --fundo2: #020508; --sup: #0a131a; --sup2: #101d27; --sup3: #172a37; --borda: #1e3240; --borda-forte: #2d4a5d;
+  --texto: #eaf6fc; --suave: #9db4c1; --fraco: #748a97;
+  --fogo: #3ec4ff; --fogo-claro: #74d5ff; --ouro: #9ee4ff; --carmim: #2a68ff; --ciano: #ffc876; --tinta-fogo: #03141d; --tinta-ciano: #1d1204;
+}
+/* Ametista: violeta e rosa, com verde-água para o ouvindo. */
+:root[data-tema=ametista] {
+  --fundo-rgb: 11 8 18; --borda-rgb: 46 38 68; --fogo-rgb: 178 136 255; --ouro-rgb: 236 190 255; --carmim-rgb: 122 60 255; --ciano-rgb: 94 230 200;
+  --fundo: #0b0812; --fundo2: #050309; --sup: #130f1d; --sup2: #1b162a; --sup3: #271f3b; --borda: #2e2644; --borda-forte: #443961;
+  --texto: #f3eefb; --suave: #ada3c2; --fraco: #8b81a2;
+  --fogo: #b288ff; --fogo-claro: #c7a7ff; --ouro: #ecbeff; --carmim: #7a3cff; --ciano: #5ee6c8; --tinta-fogo: #14082b; --tinta-ciano: #04201a;
+}

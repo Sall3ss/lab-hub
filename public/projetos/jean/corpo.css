@@ -1,0 +1,20 @@
+/* Corpo holográfico (corpo.js). 30/12/2026, Claude (Opus 5.6). */
+.corpo-holo { display: grid; grid-template-columns: minmax(9rem, 15rem) minmax(0, 1fr); gap: 1rem; align-items: center; }
+.corpo-palco { position: relative; }
+.corpo-palco canvas { display: block; width: 100%; height: clamp(16rem, 46vh, 24rem); touch-action: pan-y; cursor: grab; }
+.corpo-palco canvas:active { cursor: grabbing; }
+.corpo-giro { display: flex; justify-content: center; gap: .35rem; margin-top: .25rem; }
+.corpo-giro button { font: 600 .82rem var(--fonte-texto); min-height: 2.5rem; padding: 0 .85rem; border-radius: 999px; border: 1px solid var(--borda-forte); background: none; color: var(--suave); cursor: pointer; }
+.corpo-lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .1rem .5rem; }
+.corpo-lista button { display: flex; align-items: baseline; gap: .55rem; width: 100%; min-height: 2.75rem; padding: .3rem .5rem; border: 0; border-radius: .55rem; background: none; color: var(--texto); font: 600 .92rem/1.3 var(--fonte-texto); text-align: left; cursor: pointer; }
+.corpo-lista button[aria-pressed=true] { background: var(--sup3); }
+.corpo-lista small { display: block; font-weight: 400; font-size: .8rem; color: var(--suave); }
+.corpo-holo i { flex-shrink: 0; width: .6rem; height: .6rem; border-radius: 50%; border: 1px solid var(--fraco); }
+.corpo-holo i.aceso { background: var(--fogo); border-color: var(--fogo); }
+.corpo-holo i.vem { box-shadow: 0 0 0 3px rgb(var(--ciano-rgb) / .35); border-color: var(--ciano); }
+.corpo-parados { margin: .6rem .5rem 0; font-size: .9rem; color: var(--suave); }
+.corpo-parados b { color: var(--texto); }
+.corpo-legenda { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; margin: .7rem .5rem 0; font-size: .8rem; color: var(--suave); }
+.corpo-legenda span { display: inline-flex; align-items: center; gap: .5rem; }
+@media (hover: hover) { .corpo-lista button:hover { background: var(--sup2); } .corpo-giro button:hover { color: var(--texto); border-color: var(--ouro); } }
+@media (max-width: 560px) { .corpo-holo { grid-template-columns: minmax(0, 1fr); } .corpo-palco canvas { height: 17rem; } .corpo-lista { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -68,6 +68,22 @@ var VozJean = (function () {
     return Math.min(1, Math.sqrt(soma / amostrasNivel.length) * 3.5);
   }
 
+  // 30/12: quanto da fala já saiu, de 0 a 1 (-1 = o som ainda não começou). Enquanto a voz do
+  // Gemini chega em pedaços o total é estimado (uns 15 caracteres por segundo); depois é exato.
+  var progressoAntes = 0;
+  function progresso() {
+    var a = atual, p;
+    if (!a) return 1;
+    if (a.frases) p = (a.ditas + Math.min(a.agora * .95, (Date.now() - a.fraseEm) / 1000 * 15)) / a.total;
+    else {
+      if (!a.fontes.length || !ctx) return -1;
+      var tocado = Math.max(0, ctx.currentTime - a.inicio);
+      p = tocado / Math.max(.1, a.acabouRede ? a.fim - a.inicio : Math.max(a.letras / 15, a.fim - a.inicio + 1));
+    }
+    progressoAntes = Math.max(progressoAntes, Math.min(1, p));
+    return progressoAntes;
+  }
+
   var atual = null; // fala em andamento
   var ultimoMotor = null;
 
@@ -88,8 +104,8 @@ var VozJean = (function () {
     var texto = paraVoz(md);
     if (!texto) { if (opcoes.aoTerminar) opcoes.aoTerminar({}); return; }
     destravar();
-    var a = { fontes: [], parado: false, aoTerminar: opcoes.aoTerminar, controle: new AbortController(), fim: 0, pendentes: 0, acabouRede: false };
-    atual = a;
+    var a = { fontes: [], parado: false, aoTerminar: opcoes.aoTerminar, controle: new AbortController(), fim: 0, pendentes: 0, acabouRede: false, letras: texto.length, inicio: 0 };
+    atual = a; progressoAntes = 0;
     pelaVozDoGemini(a, texto, opcoes).catch(function () {
       if (a.parado || atual !== a) return;
       if (a.fontes.length) return terminouSeAcabou(a); // ja tocou parte: nao recomeca do zero
@@ -191,6 +207,7 @@ var VozJean = (function () {
     fonte.buffer = buffer;
     fonte.connect(saida());
     var inicio = Math.max(ctx.currentTime + 0.03, a.fim);
+    if (!a.fontes.length) a.inicio = inicio;
     fonte.start(inicio);
     a.fim = inicio + buffer.duration;
     a.fontes.push(fonte);
@@ -300,10 +317,12 @@ var VozJean = (function () {
     var frases = pronuncia(texto).match(/[^.!?]+[.!?]*/g) || [texto];
     var voz = vozDoNavegadorPtBR();
     var k = 0;
+    a.frases = frases; a.ditas = 0; a.agora = 0; a.fraseEm = Date.now(); a.total = frases.join('').length || 1;
     if (opcoes.aoComecar) opcoes.aoComecar(ultimoMotor);
     (function proxima() {
       if (a.parado || atual !== a) return;
       if (k >= frases.length) { atual = null; if (a.aoTerminar) a.aoTerminar({ motor: ultimoMotor }); return; }
+      a.ditas += a.agora; a.agora = frases[k].length; a.fraseEm = Date.now();
       var u = new SpeechSynthesisUtterance(frases[k++].trim());
       u.lang = 'pt-BR'; if (voz) u.voice = voz; u.rate = 1.05;
       u.onend = proxima; u.onerror = proxima;
@@ -560,7 +579,7 @@ var VozJean = (function () {
     paraVoz: paraVoz, falar: falar, parar: parar, destravar: destravar,
     falarCurto: falarCurto, prepararFalas: prepararFalas, falasGuardadas: falasGuardadas,
     falando: function () { return !!atual; },
-    nivel: nivel,
+    nivel: nivel, progresso: progresso,
     motor: function () { return ultimoMotor; },
     temDitado: !!Reconhecedor, ouvir: ouvir,
     temGravador: !!(navigator.mediaDevices && window.MediaRecorder), gravar: gravar,

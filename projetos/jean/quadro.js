@@ -13,6 +13,7 @@ import { db } from '../../lib/db.js';
 import { agendaConfigurada, eventosDaAgenda } from './agenda.js';
 import { listarLembretes } from './lembretes.js';
 import { consultarProjeto } from './comandos.js';
+import { treinoDeHoje } from './treinos.js';
 
 const CIDADE = { nome: 'Caraguatatuba', lat: -23.6203, lon: -45.4131 };
 const CLIMA_MS = 30 * 60 * 1000;
@@ -205,15 +206,18 @@ async function lembretesProximos(env, u, quantos = 10) {
 /** "Bom dia": tudo que a Jean usa para o resumo falado. */
 export async function resumoDoDia(env, u) {
   const tarefas = await db(env).all("SELECT projeto_slug, titulo FROM jean_tarefas WHERE usuario_id = ? AND estado = 'aberta' ORDER BY id DESC LIMIT 5", u.id);
-  const [c, ag, lem, cx] = await Promise.all([
+  const [c, ag, tr, lem, cx] = await Promise.all([
     clima(env).catch((e) => ({ erro: e.message })),
     eventosDeHoje(env, u),
+    treinoDeHoje(env, u).catch(() => null), // 30/12: o "bom dia" também conta o treino
     lembretesProximos(env, u),
     cortexResumido(env, u).catch((e) => ({ erro: e.message })),
   ]);
   return {
-    clima: c, agenda_hoje: ag, lembretes_proximas_24h: lem, cortex: cx, tarefas_abertas_recentes: tarefas,
-    como_contar: 'Fale como num bom dia de verdade, curto (umas 5 frases): o tempo em Caraguatatuba, os compromissos e lembretes do dia, como o Cortex passou a noite e, se fizer sentido, UMA pendência que vale atacar. Não leia listas inteiras nem números de cota.',
+    clima: c, agenda_hoje: ag,
+    treino: tr && !tr.sem_plano ? { proximo_na_academia: tr.proximo_na_academia, ultimo: tr.ultimo_na_academia, ja_feito_hoje: tr.ja_registrado_hoje } : undefined,
+    lembretes_proximas_24h: lem, cortex: cx, tarefas_abertas_recentes: tarefas,
+    como_contar: 'Fale como num bom dia de verdade, curto (umas 5 frases): o tempo em Caraguatatuba, os compromissos e lembretes do dia, qual é o próximo treino, como o Cortex passou a noite e, se fizer sentido, UMA pendência que vale atacar. Não leia listas inteiras nem números de cota.',
   };
 }
 

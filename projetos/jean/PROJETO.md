@@ -1333,6 +1333,39 @@ livres do wger ou desenhos por IA. **Escolha do dono: desenhos livres do wger.**
   têm desenho livre conferido: se o dono quiser, completar com outra das opções (vídeo do
   YouTube ou foto dele).
 
+## Visual estilo Jarvis e identidade nova (30/12/2026)
+
+Pedido do dono: ideias visuais inspiradas no Jarvis e uma cara nova para a página. De 8 ideias,
+6 feitas e 2 guardadas (abaixo). Nada disto chama o Gemini nem grava no banco.
+
+- **Temas** (`tema.css`, `tema.js`): cores e letras da Jean, do Financeiro e dos Treinos num lugar só.
+  Fênix (padrão, brasa e ouro), Reator (azul) e Ametista (violeta), em Pulso › Ajustes › Aparência;
+  a escolha vale por aparelho (`localStorage jean.tema`). O papel de cada cor está no topo do CSS.
+  Letras: Saira (títulos e números) e Hanken Grotesk (texto).
+- **Esfera de partículas** (`esfera.js`): vira o assunto (nuvem, sol, chuva, halter, dinheiro, agenda,
+  vídeo, sino) e mostra a contagem do timer. Diminui as partículas sozinha se o aparelho engasgar.
+- **Painéis** (`visoes.js`, `paineis.css`; servidor `visao.js`, `GET /visao/<tipo>`): mês, treino, agenda,
+  clima, Cortex e dia aparecem junto da resposta. "Mostra meu mês / a agenda / o clima / meus treinos /
+  o Cortex / o mapa" funciona sem Gemini. No modo visitante só o clima abre (o resto responde 423).
+- **"Bom dia" em tela cheia** (`cinema.js`): só quando ele pede; os cartões acendem conforme a fala.
+- **Corpo holográfico** (`corpo.js`): aceso = treinado em 7 dias; piscando = próximo treino. No painel
+  de treino e em Treinos › Progresso. Os números vêm de `musculos()` em `treinos.js`.
+- **Mapa dos projetos** (`mapa.js`): cada projeto é um planeta. Projeto com `"jean": false` não aparece.
+- **Sons** (`sons.js`): feitos no navegador, com botão de desligar em Aparência. Calados no não perturbe,
+  na conversa por voz, enquanto ela fala e no quadro noturno.
+- **Defeito antigo achado no teste:** o botão "J" e o Ctrl+K das outras telas abriam uma janela vazia
+  desde 24/11 (o cabeçalho `frame-ancestors 'none'` barrava o próprio hub). `public/_headers` agora
+  libera só `/projetos/jean/*` e só dentro do próprio endereço; outros sites seguem bloqueados.
+
+### Ideias guardadas pelo dono (não fazer sem ele pedir)
+
+- **Controle com a mão pela webcam:** girar o mapa, passar painéis e fechar com gestos. Só no PC, com
+  MediaPipe rodando no navegador (a imagem não sai do PC). A câmera está bloqueada em `public/_headers`
+  (`camera=()`): liberar só para a página da Jean, com botão de ligar e aviso visível. O dono: "mesmo que
+  seja uma brincadeira de poucos dias poderia ser bem legal".
+- **Holograma de verdade:** acrílico inclinado a 45° sobre um tablet ou celular sobrando (Pepper's ghost).
+  Falta uma tela só com a esfera, fundo preto e imagem espelhada; o dono compra o acrílico.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

@@ -356,6 +356,28 @@ export async function registrarPeso(env, u, p, ip = null) {
 // ------------------------------------------------------------------ dados para a tela
 function inicioSemana(dia) { const n = (new Date(dia + 'T12:00:00Z').getUTCDay() + 6) % 7; return somaDias(dia, -n); }
 
+/** 30/12 (corpo holográfico): séries por grupo muscular nos últimos 7 dias e os músculos do próximo treino. */
+export function musculos(estado) {
+  const limite = Date.parse(estado.hoje + 'T12:00:00Z') - 6 * 864e5;
+  const m = {};
+  for (const g of Object.keys(GRUPOS)) if (g !== 'cardio') m[g] = { nome: GRUPOS[g].replace(/ \(.*/, ''), series: 0, dias_atras: null, proximo: false };
+  for (const s of estado.sessoes) {
+    const quando = Date.parse(s.dia + 'T12:00:00Z');
+    const atras = Math.round((Date.parse(estado.hoje + 'T12:00:00Z') - quando) / 864e5);
+    for (const ex of s.exercicios) {
+      const e = POR_ID[ex.id];
+      if (!e || !m[e.grupo]) continue;
+      if (m[e.grupo].dias_atras === null || atras < m[e.grupo].dias_atras) m[e.grupo].dias_atras = atras;
+      if (quando >= limite) m[e.grupo].series += (ex.series || []).length || Number(ex.voltas) || 1;
+    }
+  }
+  if (estado.plano && estado.proximos) {
+    const d = estado.plano.treinos[estado.proximos.academia.chave];
+    for (const p of (d && d.exercicios) || []) { const e = POR_ID[p.id]; if (e && m[e.grupo]) m[e.grupo].proximo = true; }
+  }
+  return m;
+}
+
 export async function estadoDosTreinos(env, u) {
   const perfil = await lerPerfil(env, u);
   const plano = await planoAtual(env, u);
@@ -378,7 +400,7 @@ export async function estadoDosTreinos(env, u) {
     if (se.kg > 0 && (!recordes[ex.id] || se.kg > recordes[ex.id].kg)) recordes[ex.id] = { kg: se.kg, reps: se.reps, dia: s.dia };
   }
   const peso = await db(env).all('SELECT dia, kg, cintura_cm FROM jean_treino_peso WHERE usuario_id = ? ORDER BY dia DESC LIMIT 120', u.id);
-  return {
+  const estado = {
     hoje,
     catalogo: { grupos: GRUPOS, equipamentos: EQUIPAMENTOS, exercicios: EXERCICIOS, credito_desenhos: CREDITO_DESENHOS },
     divisoes: Object.fromEntries(Object.entries(DIVISOES_CICLO).map(([k, d]) => [k, { nome: d.nome, ordem: d.ordem.map((c) => ({ chave: c, titulo: MODELOS[c].titulo })) }])),
@@ -389,6 +411,8 @@ export async function estadoDosTreinos(env, u) {
     peso: peso.reverse(),
     ultimas,
   };
+  estado.musculos = musculos(estado);
+  return estado;
 }
 
 // ------------------------------------------------------------------ rotas

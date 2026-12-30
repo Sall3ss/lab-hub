@@ -282,6 +282,7 @@ var LembretesJean = (function () {
     var caixa = document.getElementById('lembretes');
     if (!caixa || caixa.querySelector('[data-aviso="' + av.id + '"]')) return;
     var el = document.createElement('div');
+    if (av.tipo !== 'timer' && window.SonsJean) SonsJean.tocar('aviso'); // o timer já tem o alarme dele
     el.className = 'lembrete lembrete-' + (av.tipo || 'agenda');
     el.dataset.aviso = av.id;
     el.setAttribute('role', 'alert');
