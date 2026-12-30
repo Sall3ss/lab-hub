@@ -2,7 +2,8 @@
 #
 # O que faz: grava DOIS ARQUIVOS LOCAIS para o agente do Playhub (playhub-agente.mjs) ler.
 #   %APPDATA%\Playhub\biblioteca.json  os jogos: id, nome, plataforma, instalado, favorito,
-#                                      tempo jogado, ultima vez e o caminho da capa no disco
+#                                      tempo jogado, ultima vez e o caminho da capa e da arte
+#                                      larga (fundo) no disco
 #   %APPDATA%\Playhub\jogando.json     o jogo aberto agora (ou nenhum)
 #
 # O que NAO faz: nao acessa a internet, nao le login/token de plataforma nenhuma e nao muda
@@ -36,6 +37,11 @@ function ExportarBiblioteca() {
                 if ($g.CoverImage -and -not ($g.CoverImage -match '^https?://')) {
                     $capa = $PlayniteApi.Database.GetFullFilePath($g.CoverImage)
                 }
+                # 1.2 (30/12): a arte larga, para o topo da pagina no visual de streaming.
+                $fundo = $null
+                if ($g.BackgroundImage -and -not ($g.BackgroundImage -match '^https?://')) {
+                    $fundo = $PlayniteApi.Database.GetFullFilePath($g.BackgroundImage)
+                }
                 $plataforma = $null
                 if ($g.Source) { $plataforma = $g.Source.Name }
                 $ultima = $null
@@ -49,6 +55,7 @@ function ExportarBiblioteca() {
                     tempo_s    = [int64]$g.Playtime
                     ultima_vez = $ultima
                     capa       = $capa
+                    fundo      = $fundo
                 }
             } catch {
                 $script:Falhas++

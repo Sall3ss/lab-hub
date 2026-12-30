@@ -5,8 +5,10 @@
 //
 //   POST /oi                 { versao, playnite: { achado, extensao, lista_em, aviso }, jogando } -> config
 //   POST /lista              { jogos: [{ id, nome, plataforma, instalado, favorito, tempo_s, ultima_vez, capa_marca }] }
-//                            -> { capas_faltando: [id do Playnite] }
+//                            -> { capas_faltando: [id do Playnite], fundos_faltando: [...] }
 //   POST /capa?id=<guid>     corpo = JPEG cru da capa reduzida (o PC reduz; até 300 KB)
+//   POST /fundo?id=<guid>    corpo = JPEG cru da arte larga reduzida (1280 px; até 450 KB), só dos
+//                            jogos de destaque que /lista pediu em fundos_faltando (30/12)
 //   POST /proxima            { jogando } -> { pedido: { id, tipo, playnite_id } | null }
 //   POST /pedidos/:id/feito
 //   POST /pedidos/:id/falhou { erro }
@@ -19,7 +21,7 @@
 import { db } from '../../lib/db.js';
 import { arquivos, chaveDe, temDeposito } from '../../lib/arquivos.js';
 
-export const AGENTE_VERSAO = '1.2.0';            // muda junto com public/projetos/playhub/agente/playhub-agente.mjs
+export const AGENTE_VERSAO = '1.3.0';            // muda junto com public/projetos/playhub/agente/playhub-agente.mjs
 export const PC_ONLINE_MS = 90 * 1000;           // o agente pergunta a cada 8 s e grava "visto" a cada 30 s
 export const PEDIDO_VALE_MS = 2 * 60 * 1000;     // pedido mais velho que isso não roda (PC ligado depois)
 const VISTO_A_CADA_MS = 30 * 1000;               // poupa escrita no D1
@@ -27,6 +29,12 @@ const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_JOGOS = 5000;
 const MAX_CAPA = 300 * 1024;
 const CAPAS_POR_VEZ = 40;
+const MAX_FUNDO = 450 * 1024;
+const FUNDOS_POR_VEZ = 6;
+// Destaque = os 12 jogados por último e os favoritos (até 30 no total). Só eles levam fundo.
+const DESTAQUE_SQL = `SELECT id FROM (
+    SELECT id FROM (SELECT id FROM playhub_jogos WHERE pc_id = ?1 AND ultima_vez IS NOT NULL ORDER BY ultima_vez DESC LIMIT 12)
+    UNION SELECT id FROM (SELECT id FROM playhub_jogos WHERE pc_id = ?1 AND favorito = 1 ORDER BY ultima_vez DESC LIMIT 18))`;
 
 export async function hashChave(chave) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(chave));
@@ -80,14 +88,15 @@ export async function maquina({ request, env, partes, metodo, json }) {
       const nome = texto(g.nome, 200);
       if (!nome) continue;
       jogos.push({ id: pid, nome, plataforma: texto(g.plataforma, 60), instalado: g.instalado ? 1 : 0, favorito: g.favorito ? 1 : 0,
-        tempo_s: Math.max(0, Math.min(Number(g.tempo_s) || 0, 2e9)) | 0, ultima_vez: dataOk(g.ultima_vez), capa_marca: texto(g.capa_marca, 80) });
+        tempo_s: Math.max(0, Math.min(Number(g.tempo_s) || 0, 2e9)) | 0, ultima_vez: dataOk(g.ultima_vez), capa_marca: texto(g.capa_marca, 80),
+        fundo_marca: texto(g.fundo_marca, 80) });
     }
     const lista = JSON.stringify(jogos);
-    // Jogo que saiu do Playnite sai daqui, e a capa dele sai do R2 junto.
+    // Jogo que saiu do Playnite sai daqui, e a capa e o fundo dele saem do R2 junto.
     const sairam = await db(env).all(
-      `SELECT id, capa_chave FROM playhub_jogos WHERE pc_id = ?
+      `SELECT id, capa_chave, fundo_chave FROM playhub_jogos WHERE pc_id = ?
          AND playnite_id NOT IN (SELECT json_extract(value, '$.id') FROM json_each(?))`, pc.id, lista);
-    const capasVelhas = sairam.map((s) => s.capa_chave).filter(Boolean);
+    const capasVelhas = sairam.flatMap((s) => [s.capa_chave, s.fundo_chave]).filter(Boolean);
     if (capasVelhas.length && temDeposito(env)) {
       for (let i = 0; i < capasVelhas.length; i += 1000) await env.ARQUIVOS.delete(capasVelhas.slice(i, i + 1000));
     }
@@ -99,42 +108,51 @@ export async function maquina({ request, env, partes, metodo, json }) {
     }
     // Um comando só para a lista inteira; linha igual não é regravada (poupa escrita no D1).
     // Capa com marca nova perde a chave antiga: o PC reenvia e o objeto do R2 é sobrescrito.
-    stmts.push([`INSERT INTO playhub_jogos (usuario_id, pc_id, playnite_id, nome, plataforma, instalado, favorito, tempo_s, ultima_vez, capa_marca, atualizado_em)
+    stmts.push([`INSERT INTO playhub_jogos (usuario_id, pc_id, playnite_id, nome, plataforma, instalado, favorito, tempo_s, ultima_vez, capa_marca, fundo_marca, atualizado_em)
        SELECT ?, ?, json_extract(value, '$.id'), json_extract(value, '$.nome'), json_extract(value, '$.plataforma'),
               json_extract(value, '$.instalado'), json_extract(value, '$.favorito'), json_extract(value, '$.tempo_s'),
-              json_extract(value, '$.ultima_vez'), json_extract(value, '$.capa_marca'), ?
+              json_extract(value, '$.ultima_vez'), json_extract(value, '$.capa_marca'), json_extract(value, '$.fundo_marca'), ?
          FROM json_each(?) WHERE true
        ON CONFLICT (pc_id, playnite_id) DO UPDATE SET
          nome = excluded.nome, plataforma = excluded.plataforma, instalado = excluded.instalado, favorito = excluded.favorito,
          tempo_s = excluded.tempo_s, ultima_vez = excluded.ultima_vez,
          capa_chave = CASE WHEN playhub_jogos.capa_marca IS excluded.capa_marca THEN playhub_jogos.capa_chave ELSE NULL END,
-         capa_marca = excluded.capa_marca, atualizado_em = excluded.atualizado_em
+         capa_marca = excluded.capa_marca,
+         fundo_chave = CASE WHEN playhub_jogos.fundo_marca IS excluded.fundo_marca THEN playhub_jogos.fundo_chave ELSE NULL END,
+         fundo_marca = excluded.fundo_marca, atualizado_em = excluded.atualizado_em
        WHERE playhub_jogos.nome IS NOT excluded.nome OR playhub_jogos.plataforma IS NOT excluded.plataforma
           OR playhub_jogos.instalado IS NOT excluded.instalado OR playhub_jogos.favorito IS NOT excluded.favorito
           OR playhub_jogos.tempo_s IS NOT excluded.tempo_s OR playhub_jogos.ultima_vez IS NOT excluded.ultima_vez
-          OR playhub_jogos.capa_marca IS NOT excluded.capa_marca`, [pc.usuario_id, pc.id, iso, lista]]);
+          OR playhub_jogos.capa_marca IS NOT excluded.capa_marca OR playhub_jogos.fundo_marca IS NOT excluded.fundo_marca`, [pc.usuario_id, pc.id, iso, lista]]);
     stmts.push(['UPDATE playhub_pcs SET visto_em = ? WHERE id = ?', [iso, pc.id]]);
     await db(env).batch(stmts);
     const faltando = temDeposito(env) ? await db(env).all(
       `SELECT playnite_id FROM playhub_jogos WHERE pc_id = ? AND capa_marca IS NOT NULL AND capa_chave IS NULL
         ORDER BY ultima_vez DESC LIMIT ${CAPAS_POR_VEZ}`, pc.id) : [];
-    return json({ ok: true, jogos: jogos.length, sairam: sairam.length, capas_faltando: faltando.map((f) => f.playnite_id) });
+    const fundos = temDeposito(env) ? await db(env).all(
+      `SELECT playnite_id FROM playhub_jogos WHERE pc_id = ?1 AND fundo_marca IS NOT NULL AND fundo_chave IS NULL
+          AND id IN (${DESTAQUE_SQL}) ORDER BY ultima_vez DESC LIMIT ${FUNDOS_POR_VEZ}`, pc.id) : [];
+    return json({ ok: true, jogos: jogos.length, sairam: sairam.length, capas_faltando: faltando.map((f) => f.playnite_id),
+      fundos_faltando: fundos.map((f) => f.playnite_id) });
   }
 
-  if (rota === 'capa') {
+  if (rota === 'capa' || rota === 'fundo') {
+    // Capa (240 px) e fundo (arte larga, 1280 px): mesmo caminho, limite e chave próprios.
+    const fundo = rota === 'fundo';
+    const max = fundo ? MAX_FUNDO : MAX_CAPA;
     const pid = String(new URL(request.url).searchParams.get('id') || '').toLowerCase();
     if (!GUID.test(pid)) return json({ erro: 'id inválido' }, 400);
     if (!temDeposito(env)) return json({ erro: 'depósito de arquivos não ligado' }, 503);
     const tam = Number(request.headers.get('content-length') || 0);
-    if (tam > MAX_CAPA) return json({ erro: 'capa grande demais' }, 413);
+    if (tam > max) return json({ erro: 'imagem grande demais' }, 413);
     const jogo = await db(env).first('SELECT id FROM playhub_jogos WHERE pc_id = ? AND playnite_id = ?', pc.id, pid);
     if (!jogo) return json({ erro: 'jogo não está na lista deste PC' }, 404);
     const bytes = new Uint8Array(await request.arrayBuffer());
-    if (bytes.length > MAX_CAPA) return json({ erro: 'capa grande demais' }, 413);
-    if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return json({ erro: 'a capa precisa ser JPEG' }, 415);
-    const chaveCapa = chaveDe(pc.usuario_id, 'playhub', pid + '.jpg');
-    await arquivos(env).guardar(chaveCapa, bytes, { tipo: 'image/jpeg' });
-    await db(env).run('UPDATE playhub_jogos SET capa_chave = ? WHERE id = ?', chaveCapa, jogo.id);
+    if (bytes.length > max) return json({ erro: 'imagem grande demais' }, 413);
+    if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return json({ erro: 'a imagem precisa ser JPEG' }, 415);
+    const chave = chaveDe(pc.usuario_id, 'playhub', pid + (fundo ? '-fundo.jpg' : '.jpg'));
+    await arquivos(env).guardar(chave, bytes, { tipo: 'image/jpeg' });
+    await db(env).run(`UPDATE playhub_jogos SET ${fundo ? 'fundo_chave' : 'capa_chave'} = ? WHERE id = ?`, chave, jogo.id);
     return json({ ok: true });
   }
 

@@ -3,67 +3,63 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0e0f12" />
+  <meta name="theme-color" content="#0a0b0f" />
   <title>Playhub</title>
   <!-- Projeto "playhub" do Lab Hub. Tudo que e deste projeto fica nesta pasta: para
        migrar, ela sai inteira, sem depender de nada do hub. Biblioteca unica dos jogos do
-       Playnite do PC de casa (etapa 1 da ponte, 29/12/2026). Autoria: Claude (Opus 5.5). -->
+       Playnite do PC de casa. Visual de app de streaming (30/12/2026, pedido do dono): destaque
+       no topo com a arte larga do jogo, fileiras que correm para o lado e a Biblioteca completa.
+       Sem fonte de fora e sem biblioteca: so este HTML, o CSS e o JS. Autoria: Claude (Opus 5.5). -->
   <link rel="stylesheet" href="./estilo.css" />
 </head>
-<body>
-  <header class="barra">
-    <a class="voltar" href="/" aria-label="Voltar ao Lab Hub">‹ Hub</a>
-    <h1>Playhub</h1>
-    <span class="fase">Beta</span>
-    <button class="pc" id="pc" type="button" aria-haspopup="dialog">
-      <span class="pc-luz" aria-hidden="true"></span><span class="pc-txt">PC</span>
-    </button>
+<body class="no-inicio">
+  <a class="pular" href="#conteudo">Pular para os jogos</a>
+
+  <header class="barra" id="barra">
+    <div class="barra-linha">
+      <a class="voltar" href="/" aria-label="Voltar ao Lab Hub">‹ Hub</a>
+      <h1 class="marca">Play<span>hub</span></h1>
+      <nav class="abas" aria-label="Seções do Playhub">
+        <a href="#" data-aba="inicio" aria-current="page">Início</a>
+        <a href="#biblioteca" data-aba="biblioteca">Biblioteca</a>
+      </nav>
+      <div class="barra-dir">
+        <button type="button" class="icone-btn" id="ir-buscar" aria-label="Buscar jogo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        </button>
+        <button type="button" class="icone-btn com-texto" id="modo-tv" title="Abre o Playnite em tela cheia no PC, para jogar com controle pela TV">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20h8"/></svg>
+          <span>Modo TV</span>
+        </button>
+        <button class="pc" id="pc" type="button" aria-haspopup="dialog">
+          <span class="pc-luz" aria-hidden="true"></span><span class="pc-txt">PC</span>
+        </button>
+      </div>
+    </div>
   </header>
 
-  <main class="area">
-    <p class="jogando" id="jogando" hidden></p>
-
-    <section class="ferramentas" id="ferramentas" hidden aria-label="Buscar e filtrar">
-      <label class="busca">
-        <span class="sr">Buscar jogo</span>
-        <input id="busca" type="search" placeholder="Buscar jogo" autocomplete="off" spellcheck="false" enterkeyhint="search" />
-      </label>
-      <div class="filtros" role="group" aria-label="Mostrar">
-        <button type="button" data-filtro="todos" aria-pressed="true">Todos <span></span></button>
-        <button type="button" data-filtro="instalados" aria-pressed="false">Instalados <span></span></button>
-        <button type="button" data-filtro="favoritos" aria-pressed="false">Favoritos <span></span></button>
-      </div>
-      <div class="selecoes">
-        <label class="sel" id="sel-plataforma" hidden><span class="sr">Plataforma</span>
-          <select id="plataforma"><option value="">Todas as lojas</option></select>
-        </label>
-        <label class="sel"><span class="sr">Ordem</span>
-          <select id="ordem">
-            <option value="recentes">Recentes</option>
-            <option value="nome">A a Z</option>
-            <option value="tempo">Mais jogados</option>
-          </select>
-        </label>
-        <button type="button" class="btn" id="modo-tv" title="Abre o Playnite em tela cheia no PC, para jogar com controle pela TV">Modo TV</button>
-      </div>
-    </section>
-
-    <p class="aviso-linha" id="aviso" role="status" aria-live="polite"></p>
-    <div id="conteudo" aria-busy="true"><p class="carregando">Carregando a biblioteca…</p></div>
+  <main id="conteudo" tabindex="-1" aria-busy="true">
+    <p class="carregando">Carregando a biblioteca…</p>
   </main>
 
-  <dialog class="janela" id="janela-jogo" aria-labelledby="jogo-nome">
-    <div class="jogo">
-      <div class="jogo-capa" id="jogo-capa"></div>
-      <div class="jogo-info">
-        <h2 id="jogo-nome"></h2>
-        <p class="jogo-meta" id="jogo-meta"></p>
-        <p class="jogo-estado" id="jogo-estado" role="status" aria-live="polite"></p>
-        <div class="acoes">
-          <button type="button" class="btn btn-cor" id="jogar">Jogar no PC</button>
-          <button type="button" class="btn" data-fechar>Fechar</button>
-        </div>
+  <p class="aviso" id="aviso" role="status" aria-live="polite"></p>
+
+  <dialog class="janela janela-jogo" id="janela-jogo" aria-labelledby="jogo-nome">
+    <div class="jogo-arte" id="jogo-arte"></div>
+    <button type="button" class="fechar-x" data-fechar aria-label="Fechar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <div class="jogo-info">
+      <h2 id="jogo-nome"></h2>
+      <p class="jogo-meta" id="jogo-meta"></p>
+      <div class="acoes">
+        <button type="button" class="btn btn-cor btn-grande" id="jogar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>Jogar no PC
+        </button>
+        <button type="button" class="btn btn-grande" data-fechar>Fechar</button>
       </div>
+      <p class="jogo-estado" id="jogo-estado" role="status" aria-live="polite"></p>
+      <p class="jogo-dica">Para jogar na TV ou no projetor: depois de abrir, entre pelo Moonlight no Fire Stick.</p>
     </div>
   </dialog>
 

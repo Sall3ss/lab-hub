@@ -5,6 +5,7 @@
 //   - Lê a lista de jogos que a extensão do Playnite grava em %APPDATA%\Playhub\biblioteca.json
 //     e manda para a nuvem só o que a tela precisa: id do Playnite, nome, plataforma, instalado,
 //     favorito, tempo jogado, última vez. Reduz as capas (240 px) e manda também.
+//     1.3.0 (30/12): também a arte larga (fundo, 1280 px) dos jogos de destaque que a nuvem pedir.
 //   - Pergunta à nuvem, a cada 8 s, se há pedido. Pedidos aceitos (lista fechada):
 //       abrir_jogo       Playnite.DesktopApp.exe --start <id>  (só id que está na lista local e instalado)
 //       tela_cheia       Playnite.FullscreenApp.exe            (o modo TV do Playnite)
@@ -36,7 +37,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
-const VERSAO = '1.2.0';
+const VERSAO = '1.3.0';
 const WIN = process.platform === 'win32';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const EU = resolve(fileURLToPath(import.meta.url));
@@ -57,6 +58,7 @@ const ARQ_ICONE = join(AQUI, 'playhub.ico');
 const NOME_ATALHO = 'Playhub - ligar e desligar.lnk';
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_CAPA = 300 * 1024;
+const MAX_FUNDO = 450 * 1024;
 
 const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
 function log(...partes) {
@@ -219,6 +221,7 @@ async function atualizarExtensao(cfg) {
 
 // ---------------------------------------------------------------- lista e capas
 const capasRuins = new Set();      // capa que o Windows não conseguiu abrir (ex.: .webp): não insiste
+const fundosRuins = new Set();
 let ultimaLista = '';
 async function mandarLista(cfg, forcar) {
   const b = biblioteca();
@@ -227,39 +230,53 @@ async function mandarLista(cfg, forcar) {
     const id = g.id.toLowerCase();
     return { id, nome: String(g.nome).slice(0, 200), plataforma: g.plataforma ? String(g.plataforma).slice(0, 60) : null,
       instalado: !!g.instalado, favorito: !!g.favorito, tempo_s: Number(g.tempo_s) || 0, ultima_vez: g.ultima_vez || null,
-      capa_marca: g.capa && !capasRuins.has(id) ? marcaDe(g.capa) : null };
+      capa_marca: g.capa && !capasRuins.has(id) ? marcaDe(g.capa) : null,
+      fundo_marca: g.fundo && !fundosRuins.has(id) ? marcaDe(g.fundo) : null };
   });
   const assinatura = createHash('sha256').update(JSON.stringify(jogos)).digest('hex');
   if (!forcar && assinatura === ultimaLista) return false;
   const r = await painel(cfg, '/lista', { corpo: { jogos } });
   ultimaLista = assinatura;
   log(`Lista enviada: ${r.jogos} jogos${r.sairam ? ` (${r.sairam} saíram)` : ''}.`);
+  const porId = new Map(b.jogos.map((g) => [String(g.id).toLowerCase(), g]));
   if (r.capas_faltando && r.capas_faltando.length) {
-    const porId = new Map(b.jogos.map((g) => [String(g.id).toLowerCase(), g]));
-    await mandarCapas(cfg, r.capas_faltando.map((id) => ({ id, de: porId.get(id) && porId.get(id).capa })).filter((x) => x.de));
+    await mandarImagens(cfg, r.capas_faltando.map((id) => ({ id, de: porId.get(id) && porId.get(id).capa })).filter((x) => x.de), CAPA);
     ultimaLista = '';                       // pergunta de novo na próxima volta: pode faltar mais capa
+  }
+  if (r.fundos_faltando && r.fundos_faltando.length) {
+    await mandarImagens(cfg, r.fundos_faltando.map((id) => ({ id, de: porId.get(id) && porId.get(id).fundo })).filter((x) => x.de), FUNDO);
+    ultimaLista = '';
   }
   return true;
 }
 
-// Reduz as capas com o próprio Windows (System.Drawing), numa chamada só para o lote.
-function reduzirCapas(itens) {
+// Capa: 240 px de largura (até 480 de altura). Fundo: 1280 px de largura (até 720 de altura).
+const CAPA = { rota: '/capa', largura: 240, altura: 480, qualidade: 82, max: MAX_CAPA, ruins: capasRuins, nome: 'capa' };
+const FUNDO = { rota: '/fundo', largura: 1280, altura: 720, qualidade: 74, max: MAX_FUNDO, ruins: fundosRuins, nome: 'fundo' };
+
+// Reduz as imagens com o próprio Windows (System.Drawing), numa chamada só para o lote.
+function reduzirImagens(itens, t) {
   if (!WIN) return itens.map((i) => ({ ...i, ok: false }));
   mkdirSync(PASTA_CAPAS, { recursive: true });
-  const lote = itens.map((i) => ({ id: i.id, de: i.de, para: join(PASTA_CAPAS, i.id + '.jpg') }));
+  const lote = itens.map((i) => ({ id: i.id, de: i.de, para: join(PASTA_CAPAS, i.id + '-' + t.nome + '.jpg') }));
   const ps = [
     '[Console]::InputEncoding = [Text.Encoding]::UTF8',
     'Add-Type -AssemblyName System.Drawing',
     '$itens = [Console]::In.ReadToEnd() | ConvertFrom-Json',
     "$enc = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }",
     '$p = New-Object Drawing.Imaging.EncoderParameters 1',
-    '$p.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), 82L',
+    `$p.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), ${t.qualidade}L`,
     'foreach ($i in $itens) { try {',
     '  $img = [Drawing.Image]::FromFile($i.de)',
-    '  $w = 240; $h = [int][Math]::Round($img.Height * $w / $img.Width); if ($h -gt 480) { $h = 480 }; if ($h -lt 1) { $h = 1 }',
+    // Imagem mais alta que o limite: corta o centro (antes achatava). Menor que a largura: não aumenta.
+    `  $w = [Math]::Min(${t.largura}, $img.Width); $h = [int][Math]::Round($img.Height * $w / $img.Width)`,
+    `  $sx = 0; $sy = 0; $sw = $img.Width; $sh = $img.Height`,
+    `  if ($h -gt ${t.altura}) { $h = ${t.altura}; $sh = [int][Math]::Round($h * $img.Width / $w); $sy = [int](($img.Height - $sh) / 2) }`,
+    '  if ($h -lt 1) { $h = 1 }',
     '  $bmp = New-Object Drawing.Bitmap $w, $h',
     "  $g = [Drawing.Graphics]::FromImage($bmp); $g.InterpolationMode = 'HighQualityBicubic'",
-    '  $g.DrawImage($img, 0, 0, $w, $h); $g.Dispose(); $img.Dispose()',
+    '  $g.DrawImage($img, (New-Object Drawing.Rectangle 0, 0, $w, $h), (New-Object Drawing.Rectangle $sx, $sy, $sw, $sh), [Drawing.GraphicsUnit]::Pixel)',
+    '  $g.Dispose(); $img.Dispose()',
     "  $bmp.Save($i.para, $enc, $p); $bmp.Dispose(); 'OK ' + $i.id",
     "} catch { 'ERRO ' + $i.id } }",
   ].join('\n');
@@ -270,22 +287,22 @@ function reduzirCapas(itens) {
   return lote.map((i) => ({ ...i, ok: ok.has(i.id) }));
 }
 
-async function mandarCapas(cfg, itens) {
+async function mandarImagens(cfg, itens, t) {
   let enviadas = 0;
-  for (const i of reduzirCapas(itens)) {
-    if (!i.ok) { capasRuins.add(i.id); continue; }
+  for (const i of reduzirImagens(itens, t)) {
+    if (!i.ok) { t.ruins.add(i.id); continue; }
     try {
       const bytes = readFileSync(i.para);
-      if (bytes.length > MAX_CAPA) { capasRuins.add(i.id); continue; }
-      await painel(cfg, '/capa?id=' + i.id, { bruto: bytes, tipo: 'image/jpeg' });
+      if (bytes.length > t.max) { t.ruins.add(i.id); continue; }
+      await painel(cfg, t.rota + '?id=' + i.id, { bruto: bytes, tipo: 'image/jpeg' });
       enviadas++;
     } catch (e) {
       if (e instanceof ErroPainel && e.status === 401) throw e;
-      log(`Capa ${i.id} não foi: ${e.message}`);
-      if (e instanceof ErroPainel && e.status < 500) capasRuins.add(i.id);
+      log(`${t.nome === 'capa' ? 'Capa' : 'Fundo'} ${i.id} não foi: ${e.message}`);
+      if (e instanceof ErroPainel && e.status < 500) t.ruins.add(i.id);
     } finally { try { unlinkSync(i.para); } catch { /* */ } }
   }
-  if (enviadas) log(`${enviadas} capa(s) enviada(s).`);
+  if (enviadas) log(`${enviadas} ${t.nome === 'capa' ? 'capa(s)' : 'fundo(s)'} enviada(s).`);
 }
 
 // ---------------------------------------------------------------- pedidos (lista fechada)

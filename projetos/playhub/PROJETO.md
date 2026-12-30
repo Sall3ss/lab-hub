@@ -52,6 +52,18 @@ Beta.
   - No PC CASA o Node está em `C:\Program Files\nodejs\node.exe`, fora do caminho do
     PowerShell: os comandos vão com o caminho completo (ou com o Path do usuário corrigido).
   - O dono colou a primeira chave do PC na conversa: orientado a desconectar e gerar outra.
+- 30/12: **visual de app de streaming** (pedido do dono: cara de Netflix/Prime/Disney+, sem
+  pesar). Início com destaque grande (jogo aberto agora, senão o último jogado, senão um
+  favorito) e fileiras que correm para o lado: Continuar jogando, Favoritos, Mais jogados (top
+  10 numerado), Prontos para jogar, uma por loja (3+ jogos) e Para instalar. "Ver tudo" abre a
+  Biblioteca (`#biblioteca`, a grade antiga com busca e filtros) já filtrada. Sem fonte de fora,
+  sem biblioteca e sem destaque girando sozinho. Arte larga: extensão 1.2 (`fundo`), agente
+  1.3.0 (1280 px, corta em vez de achatar), migration 0065, rotas `/maquina/fundo` e
+  `/fundo/:id`. **Só os 12 últimos jogados e até 18 favoritos têm fundo** (poupa R2 e banda); os
+  outros usam a capa sobre ela mesma borrada. Medido local com 60 jogos inventados: abertura de
+  290 KB (celular) a 390 KB (PC); arte de jogo real pesa mais. Passou pelas skills de base;
+  contraste medido com arte toda branca (mínimo 5,8). Não testado: a redução da arte no Windows
+  de verdade e a página num celular físico.
 - 29/12: **extensão 1.1 + agente 1.2.0** (no PC CASA a lista nunca era gravada, mesmo
   abrindo e fechando o Playnite): defeito na extensão 1.0. O PowerShell entrega a data
   "última vez" (`LastActivity`, `DateTime?`) já desembrulhada, então o `.Value` vinha vazio,
@@ -146,8 +158,8 @@ Exige Sunshine v2025.122+ e, no Windows 11, o Console Host como terminal padrão
 
 | Peça | Onde | O que faz |
 | --- | --- | --- |
-| Extensão do Playnite | `public/projetos/playhub/agente/extensao/` (`Playhub.psm1`, `extension.yaml`, versão 1.1) | PowerShell, ~100 linhas, só ASCII (o PowerShell 5.1 lê arquivo sem BOM como ANSI). Nos eventos do Playnite (abriu, biblioteca atualizou, jogo abriu/fechou/instalou) grava `%APPDATA%\Playhub\biblioteca.json` e `jogando.json`. Sem internet, sem login, não muda nada no Playnite; jogo oculto fica fora. Menu "Playhub: mandar a lista agora". |
-| Agente do PC | `public/projetos/playhub/agente/playhub-agente.mjs` (1.2.0), em `C:\Playhub` | Node sem dependências, molde do Cortex: chave em DPAPI, trava de um agente por PC, laço que religa, atualiza sozinho. `conectar`, `instalar` (copia a extensão para `%APPDATA%\Playnite\Extensions\Playhub_Ponte`, liga com o Windows e já liga), `ligar`, `desligar`, `estado`, `remover`. Pergunta a cada 8 s; manda a lista só quando muda; reduz capas a 240 px com o System.Drawing do Windows (fora do Playnite). |
+| Extensão do Playnite | `public/projetos/playhub/agente/extensao/` (`Playhub.psm1`, `extension.yaml`, versão 1.2) | PowerShell, ~100 linhas, só ASCII (o PowerShell 5.1 lê arquivo sem BOM como ANSI). Nos eventos do Playnite (abriu, biblioteca atualizou, jogo abriu/fechou/instalou) grava `%APPDATA%\Playhub\biblioteca.json` e `jogando.json`. Sem internet, sem login, não muda nada no Playnite; jogo oculto fica fora. Menu "Playhub: mandar a lista agora". |
+| Agente do PC | `public/projetos/playhub/agente/playhub-agente.mjs` (1.3.0), em `C:\Playhub` | Node sem dependências, molde do Cortex: chave em DPAPI, trava de um agente por PC, laço que religa, atualiza sozinho. `conectar`, `instalar` (copia a extensão para `%APPDATA%\Playnite\Extensions\Playhub_Ponte`, liga com o Windows e já liga), `ligar`, `desligar`, `estado`, `remover`. Pergunta a cada 8 s; manda a lista só quando muda; reduz capas a 240 px com o System.Drawing do Windows (fora do Playnite). |
 | Pedidos (lista fechada) | `maquina.js` + agente | `abrir_jogo` = `Playnite.DesktopApp.exe --start <GUID>` sem shell, só id que está na lista local e instalado; `tela_cheia` = `Playnite.FullscreenApp.exe`; `atualizar_lista`. Pedido com mais de 2 min vira "vencido" e não roda; pego e sem resposta em 2 min vira "falhou". Dois toques iguais não viram dois pedidos. |
 | Nuvem | `migrations/0064_playhub_base.sql`, `api.js` (tela), `maquina.js` (PC) | `playhub_pcs` (só o hash da chave), `playhub_jogos`, `playhub_pedidos`. A lista inteira entra num comando só (`json_each`), regravando só a linha que mudou (limite grátis do D1). Capas no R2 (`<dono>/playhub-<guid>.jpg`), só JPEG até 300 KB e só de jogo da lista; saem com o jogo e com o PC desconectado. Auditoria em conectar, desconectar e cada pedido (com a origem: tela ou jean). |
 | Página `/playhub` | `public/projetos/playhub/` | Grade de capas (espaço reservado, sem pular), busca sem acento, Todos/Instalados/Favoritos, loja, ordem (recentes, A a Z, mais jogados), "Modo TV", "Jogando agora", janela do jogo com "Jogar no PC" acompanhando o pedido, aba PC (conectar com chave uma vez só, comandos prontos, mandar a lista de novo, desconectar com confirmação). Tema escuro de sala, um destaque âmbar. Passou por better-accessibility e mobile-native. |

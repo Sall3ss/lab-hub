@@ -6,6 +6,7 @@
 //   GET    /resumo              PCs (ligado, Playnite, jogo aberto) e total de jogos
 //   GET    /jogos               a biblioteca inteira (a tela filtra e ordena)
 //   GET    /capa/:id            capa reduzida do jogo (R2)
+//   GET    /fundo/:id           arte larga do jogo de destaque (R2), para o topo e a janela do jogo
 //   POST   /pedidos             { tipo: abrir_jogo|tela_cheia|atualizar_lista, jogo_id?, pc_id?, origem? }
 //   GET    /pedidos/:id         como está o pedido (a tela acompanha até o PC responder)
 //   GET    /pcs                 PCs conectados
@@ -42,17 +43,18 @@ export async function rotas({ request, env, data, u, partes, metodo, json }) {
   if (rota === 'jogos' && metodo === 'GET' && !id) {
     const jogos = await db(env).all(
       `SELECT j.id, j.pc_id, j.nome, j.plataforma, j.instalado, j.favorito, j.tempo_s, j.ultima_vez,
-              j.capa_chave IS NOT NULL AS tem_capa
+              j.capa_chave IS NOT NULL AS tem_capa, j.fundo_chave IS NOT NULL AS tem_fundo
          FROM playhub_jogos j JOIN playhub_pcs p ON p.id = j.pc_id AND p.revogado_em IS NULL
         WHERE j.usuario_id = ? ORDER BY j.nome COLLATE NOCASE LIMIT 5000`, u.id);
     return json({ jogos });
   }
 
-  if (rota === 'capa' && metodo === 'GET') {
-    const j = await db(env).first('SELECT capa_chave FROM playhub_jogos WHERE id = ? AND usuario_id = ?', Number(id), u.id);
-    if (!j || !j.capa_chave || !temDeposito(env)) return json({ erro: 'sem capa' }, 404);
-    const obj = await arquivos(env).ler(j.capa_chave);
-    if (!obj) return json({ erro: 'sem capa' }, 404);
+  if ((rota === 'capa' || rota === 'fundo') && metodo === 'GET') {
+    const col = rota === 'fundo' ? 'fundo_chave' : 'capa_chave';
+    const j = await db(env).first(`SELECT ${col} AS chave FROM playhub_jogos WHERE id = ? AND usuario_id = ?`, Number(id), u.id);
+    if (!j || !j.chave || !temDeposito(env)) return json({ erro: 'sem imagem' }, 404);
+    const obj = await arquivos(env).ler(j.chave);
+    if (!obj) return json({ erro: 'sem imagem' }, 404);
     return new Response(obj.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=86400' } });
   }
 
@@ -145,10 +147,11 @@ async function rotasPcs({ request, env, data, u, id, metodo, json, iso }) {
   if (metodo === 'DELETE') {
     // Revoga a chave (a linha fica, para o histórico). A lista de jogos desse PC sai, com as
     // capas: o banco manda no ciclo de vida, então o objeto do R2 sai junto.
-    const capas = await db(env).all('SELECT capa_chave FROM playhub_jogos WHERE pc_id = ? AND capa_chave IS NOT NULL', pc.id);
+    const imgs = await db(env).all('SELECT capa_chave, fundo_chave FROM playhub_jogos WHERE pc_id = ? AND (capa_chave IS NOT NULL OR fundo_chave IS NOT NULL)', pc.id);
+    const capas = imgs.flatMap((c) => [c.capa_chave, c.fundo_chave]).filter(Boolean);
     if (capas.length && temDeposito(env)) {
       const dep = env.ARQUIVOS;
-      for (let i = 0; i < capas.length; i += 1000) await dep.delete(capas.slice(i, i + 1000).map((c) => c.capa_chave));
+      for (let i = 0; i < capas.length; i += 1000) await dep.delete(capas.slice(i, i + 1000));
     }
     await db(env).batch([
       ['UPDATE playhub_pcs SET revogado_em = ?, jogando = NULL WHERE id = ?', [iso, pc.id]],
