@@ -96,7 +96,7 @@ const porMes = (a) => (a.periodo === 'anual' ? Math.round(a.valor / 12) : a.valo
 export async function estadoDoMes(env, u, mes, { paraJean = false } = {}) {
   const itens = await db(env).all('SELECT id, tipo, nome, dia, pago_por, detalhe, ordem FROM jean_fin_itens WHERE usuario_id = ? AND ativo = 1 ORDER BY ordem, id', u.id);
   const valores = await db(env).all(
-    'SELECT v.item_id, v.mes, v.valor, v.pago, v.pago_em FROM jean_fin_valores v JOIN jean_fin_itens i ON i.id = v.item_id WHERE i.usuario_id = ? AND v.mes <= ? ORDER BY v.mes',
+    'SELECT v.item_id, v.mes, v.valor, v.pago, v.pago_em, v.conta_id, v.aplicado FROM jean_fin_valores v JOIN jean_fin_itens i ON i.id = v.item_id WHERE i.usuario_id = ? AND v.mes <= ? ORDER BY v.mes',
     u.id, mes);
   const porItem = new Map();
   for (const v of valores) { if (!porItem.has(v.item_id)) porItem.set(v.item_id, new Map()); porItem.get(v.item_id).set(v.mes, v); }
@@ -127,7 +127,8 @@ export async function estadoDoMes(env, u, mes, { paraJean = false } = {}) {
     const gm = gastos.filter((g) => g.mes === m && !g.cartao_id);
     const linhaDe = (i) => {
       const v = valorEm(i, m), ant = valorEm(i, somaMes(m, -1));
-      return { id: i.id, nome: i.nome, tipo: i.tipo, dia: i.dia, valor: v ? v.valor : null, pago: !!(v && v.pago), anterior: ant ? ant.valor : null };
+      return { id: i.id, nome: i.nome, tipo: i.tipo, dia: i.dia, valor: v ? v.valor : null, pago: !!(v && v.pago), anterior: ant ? ant.valor : null,
+        conta_id: v && v.pago ? v.conta_id : null, aplicado: v ? v.aplicado : 0, conta_antes: ant ? ant.conta_id : null }; // conta_antes = sugestão ao pagar
     };
     const montar = (entrada, filtro) => {
       const linhas = pagaveis.filter(filtro).map(linhaDe);
@@ -314,7 +315,7 @@ function resumoParaJean(e) {
     mes_aberto_para_lancar: nomeMes(e.padrao),
     entradas_e_contas: e.ciclos.map((c) => ({
       entrada: `${c.entrada.nome} (dia ${c.entrada.dia || '?'}): ${r(c.entrada.valor)}${c.entrada.herdado ? ' (igual ao mês passado, não confirmado)' : ''}`,
-      contas: c.linhas.map((l) => `${l.nome}${l.dia ? ' (vence dia ' + l.dia + ')' : ''}: ${r(l.valor)}${l.valor !== null ? (l.pago ? ', paga' : ', a pagar') : ''}${l.anterior !== null ? ' · mês passado ' + reais(l.anterior) : ''}`),
+      contas: c.linhas.map((l) => `${l.nome}${l.dia ? ' (vence dia ' + l.dia + ')' : ''}: ${r(l.valor)}${l.valor !== null ? (l.pago ? ', paga' + (l.conta_id ? ' pelo ' + ((e.itens.find((i) => i.id === l.conta_id) || {}).nome || '') : '') : ', a pagar') : ''}${l.anterior !== null ? ' · mês passado ' + reais(l.anterior) : ''}`),
       parcelas: c.parcelas.map((p) => `${p.descricao} ${p.parcela}/${p.de}: ${reais(p.valor)}`),
       total_das_contas_fixas: reais(c.total), gastos_avulsos_no_pix_fora_das_contas: reais(c.gastos_pix),
       sobra_depois_das_contas_e_dos_gastos: c.sobra === null ? 'sem entrada lançada' : reais(c.sobra - c.gastos_pix),
@@ -488,25 +489,38 @@ export async function gravarGasto(env, u, g, origem) {
 }
 
 /** Lança o valor de um item num mês (e, se vier, se está pago). */
-export async function gravarValor(env, u, itemId, mes, valor, pago) {
+export async function gravarValor(env, u, itemId, mes, valor, pago, contaId) {
   const i = await itemDoDono(env, u, itemId);
   if (!i) return { erro: 'Item não encontrado.' };
   if (!mesValido(mes)) return { erro: 'Mês inválido.' };
   const agora = new Date().toISOString();
-  if (valor === null) {
-    await db(env).run('DELETE FROM jean_fin_valores WHERE item_id = ? AND mes = ?', i.id, mes);
-    return { ok: true, item: i };
-  }
-  if (valor !== undefined && !centavosOk(valor)) return { erro: 'Valor inválido.' };
-  const atual = await db(env).first('SELECT valor, pago FROM jean_fin_valores WHERE item_id = ? AND mes = ?', i.id, mes);
+  if (valor !== null && valor !== undefined && !centavosOk(valor)) return { erro: 'Valor inválido.' };
+  const atual = await db(env).first('SELECT valor, pago, conta_id, aplicado FROM jean_fin_valores WHERE item_id = ? AND mes = ?', i.id, mes);
   if (!atual && valor === undefined) return { erro: 'Lance o valor antes de marcar como pago.' };
+  // 01/01/2027 (dono): pagar desconta do saldo da conta usada. contaId: id, null = não descontar,
+  // undefined = deixa como está. Mudou o valor, a conta ou desmarcou: devolve o antigo e refaz.
+  const mesSaldo = await mesPadrao(env, u);
+  const devolver = atual && atual.aplicado && atual.conta_id ? [mexerSaldo(atual.conta_id, mesSaldo, atual.aplicado, agora)] : [];
+  if (valor === null) {
+    await db(env).batch([...devolver, ['DELETE FROM jean_fin_valores WHERE item_id = ? AND mes = ?', [i.id, mes]]]);
+    return { ok: true, item: i, antes: atual, aplicado: 0 };
+  }
   const v = valor === undefined ? atual.valor : valor;
   const p = pago === undefined ? (atual ? atual.pago : 0) : (pago ? 1 : 0);
-  await db(env).run(
-    `INSERT INTO jean_fin_valores (item_id, mes, valor, pago, pago_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT(item_id, mes) DO UPDATE SET valor = excluded.valor, pago = excluded.pago, pago_em = excluded.pago_em, atualizado_em = excluded.atualizado_em`,
-    i.id, mes, v, p, p ? agora : null, agora);
-  return { ok: true, item: i, antes: atual };
+  let conta = null, aplicado = 0;
+  if (p && (i.tipo === 'conta' || i.tipo === 'cartao')) {
+    conta = contaId === undefined ? (atual && atual.pago ? atual.conta_id : null) : contaId;
+    if (contaId && !(await itemDoDono(env, u, contaId, ['saldo']))) return { erro: 'Conta não encontrada.' };
+    const mesma = atual && atual.pago && atual.conta_id === conta;
+    if (conta && mesma && !atual.aplicado) aplicado = 0; // na época a conta não tinha saldo lançado
+    else if (conta && (await saldoEm(env, conta, mesSaldo))) aplicado = v;
+  }
+  await db(env).batch([...devolver, ...(aplicado ? [mexerSaldo(conta, mesSaldo, -aplicado, agora)] : []), [
+    `INSERT INTO jean_fin_valores (item_id, mes, valor, pago, pago_em, conta_id, aplicado, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(item_id, mes) DO UPDATE SET valor = excluded.valor, pago = excluded.pago, pago_em = excluded.pago_em,
+       conta_id = excluded.conta_id, aplicado = excluded.aplicado, atualizado_em = excluded.atualizado_em`,
+    [i.id, mes, v, p, p ? agora : null, conta, aplicado, agora]]]);
+  return { ok: true, item: i, antes: atual, aplicado };
 }
 
 /** "Guardei 100 no Inter" (28/12): soma no guardado do mês aberto e conta para a meta do mês. */
@@ -562,11 +576,17 @@ async function assinaturasAtivas(env, u) {
 }
 
 /** Botão "Paguei" do aviso de vencimento no Telegram (28/12). */
-export async function pagarPeloTelegram(env, u, itemId, mes) {
-  const r = await gravarValor(env, u, itemId, mes, undefined, true);
+export async function pagarPeloTelegram(env, u, itemId, mes, contaId) {
+  // Sem a conta: devolve as opções, e o Telegram troca o botão por elas (01/01/2027).
+  if (contaId === undefined) {
+    const i = await itemDoDono(env, u, itemId, ['conta', 'cartao']), contas = (await itensAtivos(env, u)).filter((x) => x.tipo === 'saldo');
+    if (i && contas.length) return { escolher: contas.map((c) => ({ id: c.id, nome: c.nome })), nome: i.nome };
+  }
+  const r = await gravarValor(env, u, itemId, mes, undefined, true, contaId || null);
   if (r.erro) return r;
-  await auditar(env, { quem: u.email, acao: 'fin-valor', entidade: 'jean_fin_valores', entidade_id: r.item.id, depois: { mes, pago: true, pelo: 'telegram' }, ip: null });
-  return { ok: true, nome: r.item.nome };
+  await auditar(env, { quem: u.email, acao: 'fin-valor', entidade: 'jean_fin_valores', entidade_id: r.item.id, depois: { mes, pago: true, conta_id: contaId || null, aplicado: r.aplicado, pelo: 'telegram' }, ip: null });
+  const c = r.aplicado ? await itemDoDono(env, u, contaId) : null, s = c && (await saldoEm(env, c.id, await mesPadrao(env, u)));
+  return { ok: true, nome: r.item.nome, saiu: c ? `${reais(r.aplicado)} do ${c.nome} (fica com ${reais(s.valor)})` : null };
 }
 
 // ------------------------------------------------------------------ avisos do dia (Telegram)
@@ -752,10 +772,10 @@ export async function rotasFinanceiro({ request, env, u, partes, metodo, json })
 
   if (recurso === 'valores' && metodo === 'PUT') {
     const valor = corpo.valor === null ? null : corpo.valor === undefined ? undefined : Number(corpo.valor);
-    const r = await gravarValor(env, u, corpo.item_id, corpo.mes, valor, corpo.pago);
+    const r = await gravarValor(env, u, corpo.item_id, corpo.mes, valor, corpo.pago, corpo.conta_id === undefined ? undefined : Number(corpo.conta_id) || null);
     if (r.erro) return json(r, 400);
-    await audit('valor', 'jean_fin_valores', r.item.id, { mes: corpo.mes, valor, pago: corpo.pago, antes: r.antes || null });
-    return json({ ok: true });
+    await audit('valor', 'jean_fin_valores', r.item.id, { mes: corpo.mes, valor, pago: corpo.pago, conta_id: corpo.conta_id, aplicado: r.aplicado, antes: r.antes || null });
+    return json({ ok: true, aplicado: r.aplicado });
   }
 
   if (recurso === 'gastos') {
@@ -963,6 +983,16 @@ async function itensAtivos(env, u) {
   return db(env).all('SELECT id, tipo, nome, dia, pago_por FROM jean_fin_itens WHERE usuario_id = ? AND ativo = 1', u.id);
 }
 
+// De qual conta saiu um pagamento dito à Jean: { id, texto } ou { erro } para ela perguntar.
+async function contaDoPagamento(env, u, itens, dita, valor) {
+  const contas = itens.filter((x) => x.tipo === 'saldo');
+  if (!contas.length || /^(dinheiro|nenhuma)$/.test(semAcento(dita).trim())) return { id: null, texto: '' };
+  const c = acharItem(itens, dita || '', ['saldo']);
+  if (!c) return { erro: `de qual conta saiu? As do dono: ${contas.map((x) => x.nome).join(', ')} (ou "dinheiro", para não descontar)` };
+  const s = await saldoEm(env, c.id, await mesPadrao(env, u));
+  return { id: c.id, texto: ` · saiu do ${c.nome}${s ? ` (fica com ${reais(s.valor - valor)})` : ' (sem saldo lançado, não desconto)'}` };
+}
+
 /** Confere o pedido da Jean e monta o resumo do cartão. { args, resumo } ou { erro }. */
 export async function validarLancamento(env, u, nome, a) {
   const itens = await itensAtivos(env, u);
@@ -979,13 +1009,15 @@ export async function validarLancamento(env, u, nome, a) {
       const v = await db(env).first('SELECT valor FROM jean_fin_valores WHERE item_id = ? AND mes = ?', i.id, mes);
       if (!v && centavosDe(a.valor) === null) return { erro: `${i.nome} de ${nomeMes(mes)} ainda não tem valor: pergunte o valor e use fin_lancar_valor com pago=true` };
       const valor = v ? v.valor : centavosDe(a.valor);
-      return { args: { item_id: i.id, mes, valor, pago: true }, resumo: `Financeiro: ${i.nome} de ${nomeMes(mes)} paga (${reais(valor)})` };
+      const pg = await contaDoPagamento(env, u, itens, a.conta, valor); if (pg.erro) return pg;
+      return { args: { item_id: i.id, mes, valor, pago: true, conta_id: pg.id }, resumo: `Financeiro: ${i.nome} de ${nomeMes(mes)} paga (${reais(valor)})${pg.texto}` };
     }
     const valor = centavosDe(a.valor);
     if (valor === null || !centavosOk(valor)) return { erro: 'valor inválido (mande em reais, ex.: 187.40)' };
-    const pago = a.pago === true || a.pago === 'true';
+    const pago = (a.pago === true || a.pago === 'true') && (i.tipo === 'conta' || i.tipo === 'cartao');
+    const pg = pago ? await contaDoPagamento(env, u, itens, a.conta, valor) : null; if (pg && pg.erro) return pg;
     const rotulo = { entrada: 'entrada', saldo: 'saldo em conta', guardado: 'guardado', fgts: 'FGTS' }[i.tipo];
-    return { args: { item_id: i.id, mes, valor, ...(pago ? { pago: true } : {}) }, resumo: `Financeiro: ${i.nome}${rotulo ? ' (' + rotulo + ')' : ''} de ${nomeMes(mes)} = ${reais(valor)}${pago ? ', paga' : ''}` };
+    return { args: { item_id: i.id, mes, valor, ...(pago ? { pago: true, conta_id: pg.id } : {}) }, resumo: `Financeiro: ${i.nome}${rotulo ? ' (' + rotulo + ')' : ''} de ${nomeMes(mes)} = ${reais(valor)}${pago ? ', paga' + pg.texto : ''}` };
   }
   if (nome === 'fin_gasto') {
     const valor = centavosDe(a.valor);
@@ -1073,7 +1105,7 @@ export async function aplicarLancamento(env, u, nome, args) {
     if (r.erro) throw new Error(r.erro);
     return { assinatura_id: await inserirAssinatura(env, u, r.dados) };
   }
-  const r = await gravarValor(env, u, args.item_id, args.mes, args.valor, args.pago);
+  const r = await gravarValor(env, u, args.item_id, args.mes, args.valor, args.pago, args.conta_id);
   if (r.erro) throw new Error(r.erro);
   return { item: r.item.nome, mes: args.mes };
 }
@@ -1148,9 +1180,23 @@ export async function entenderLancamento(env, u, frase) {
   m = t.match(/^(?:ja )?paguei\s+(?:a |o )?(.+)$/);
   if (m && !/\d/.test(m[1])) {
     const itens = await itensAtivos(env, u);
-    const i = acharItem(itens, m[1], ['conta', 'cartao']);
+    // "paguei a luz pelo Inter", "paguei a fatura do Inter no pix do Mercado Pago": testa cada
+    // "do/no/pelo..." do fim para o começo até os dois lados baterem com itens da página.
+    let i = null, conta = null;
+    const re = /\s+(?:(?:no|com o|pelo|via)\s+)?(?:(?:pix|debito)\s+)?(?:do|da|no|na|pelo|pela|com o|com a|em)\s+/g;
+    const cortes = []; for (let x; (x = re.exec(m[1]));) { cortes.push([x.index, re.lastIndex]); re.lastIndex = x.index + 1; }
+    for (const [de, ate] of cortes.reverse()) {
+      const dir = m[1].slice(ate).trim(), it = acharItem(itens, m[1].slice(0, de), ['conta', 'cartao']);
+      const c = dir === 'dinheiro' ? { nome: 'dinheiro' } : acharItem(itens, dir, ['saldo']);
+      if (it && c) { i = it; conta = c.nome; break; }
+    }
+    if (!i) i = acharItem(itens, m[1], ['conta', 'cartao']);
     if (!i) return null;
-    return { nome: 'fin_marcar_pago', args: { item: i.nome } };
+    const contas = itens.filter((x) => x.tipo === 'saldo');
+    if (!conta && contas.length && (await db(env).first('SELECT valor FROM jean_fin_valores WHERE item_id = ? AND mes = ?', i.id, await mesPadrao(env, u)))) {
+      return { aviso: `De qual conta saiu? Me diga assim: "paguei a ${i.nome.toLowerCase()} pelo ${contas[0].nome}". Suas contas: ${contas.map((x) => x.nome).join(', ')} (ou "em dinheiro", para não descontar).` };
+    }
+    return { nome: 'fin_marcar_pago', args: { item: i.nome, conta } };
   }
   return null;
 }

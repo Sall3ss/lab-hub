@@ -552,15 +552,28 @@ async function botao(env, cb, fala) {
     await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Modo visitante desligado' });
     return tg(env, 'editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: (cb.message.text || '') + '\n\n✅ Modo visitante desligado.' }).catch(() => {});
   }
-  const fp = String(cb.data || '').match(/^fp:(\d+):(\d{4}-\d{2})$/);
+  // fp = "Paguei" do aviso de vencimento (28/12); fc = de qual conta saiu (01/01/2027): id da conta,
+  // 0 = não descontar, v = voltar ("ainda não paguei").
+  const fp = String(cb.data || '').match(/^f([pc]):(\d+):(\d{4}-\d{2})(?::(\d+|v))?$/);
   if (u && fp) {
-    // 28/12: "Paguei" do aviso de vencimento: marca paga e tira so aquele botao da mensagem.
-    const r = await pagarPeloTelegram(env, u, Number(fp[1]), fp[2]);
-    await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: r.erro ? r.erro : r.nome + ' marcada como paga' });
-    if (!r.erro) {
-      const resto = ((cb.message.reply_markup && cb.message.reply_markup.inline_keyboard) || []).filter((l) => !l.some((b) => b.callback_data === cb.data));
-      await tg(env, 'editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: (cb.message.text || '') + '\n✅ ' + r.nome + ' paga.', reply_markup: { inline_keyboard: resto } }).catch(() => {});
+    const alvo = `:${fp[2]}:${fp[3]}`, linhas = (cb.message.reply_markup && cb.message.reply_markup.inline_keyboard) || [];
+    const ehDele = (l) => l.some((b) => { const d = String(b.callback_data || ''); return d === 'fp' + alvo || d.startsWith('fc' + alvo + ':'); });
+    const trocar = (novas) => { const k = linhas.findIndex(ehDele), resto = linhas.filter((l) => !ehDele(l)); resto.splice(k < 0 ? resto.length : k, 0, ...novas); return { inline_keyboard: resto }; };
+    const r = await pagarPeloTelegram(env, u, Number(fp[2]), fp[3], fp[1] === 'p' || fp[4] === 'v' ? undefined : Number(fp[4]));
+    const nomeBotao = r.nome && r.nome.replace(/^fatura\s+/i, 'fatura ').slice(0, 40);
+    if (r.escolher) {
+      const novas = [];
+      if (fp[4] === 'v') novas.push([{ text: '✅ Paguei: ' + nomeBotao, callback_data: 'fp' + alvo }]);
+      else {
+        for (const c of r.escolher) novas.push([{ text: `${nomeBotao}: saiu do ${c.nome}`.slice(0, 60), callback_data: `fc${alvo}:${c.id}` }]);
+        novas.push([{ text: 'Não descontar', callback_data: `fc${alvo}:0` }, { text: '↩ Ainda não paguei', callback_data: `fc${alvo}:v` }]);
+      }
+      await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: fp[4] === 'v' ? 'Tudo bem' : 'De qual conta saiu?' });
+      await tg(env, 'editMessageReplyMarkup', { chat_id: chatId, message_id: cb.message.message_id, reply_markup: trocar(novas) }).catch(() => {});
+      return null;
     }
+    await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: r.erro ? r.erro : r.nome + ' marcada como paga' });
+    if (!r.erro) await tg(env, 'editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: (cb.message.text || '') + '\n✅ ' + r.nome + ' paga.' + (r.saiu ? ' Saíram ' + r.saiu + '.' : ''), reply_markup: trocar([]) }).catch(() => {});
     return null;
   }
   const pc = String(cb.data || '').match(/^pc:(?:(-?\d+\.\d+):(-?\d+\.\d+)|n)$/);

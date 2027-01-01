@@ -61,9 +61,10 @@ export function declaracoes({ emMissao } = {}) {
         item: txt('Nome do item como está no Financeiro (ex.: "Luz", "Fatura Sicredi", "Salário", "Mercado Pago").'),
         tipo: { type: 'string', enum: ['entrada', 'conta', 'cartao', 'saldo', 'guardado', 'fgts'], description: 'Desempata itens de mesmo nome: saldo em conta x guardado/investido x cartão.' },
         valor: txt('Valor em reais, ex.: "187.40".'), mes: txt('Mês AAAA-MM (padrão: o mês aberto do Financeiro).'), pago: { type: 'boolean', description: 'true se já foi paga' },
+        conta: txt('Só com pago = true: de qual conta saiu (ex.: "Mercado Pago"), ou "dinheiro" para não descontar. Sem isso, pergunte.'),
       }, required: ['item', 'valor'] } },
-    { name: 'fin_marcar_pago', description: 'PROPÕE marcar uma conta ou fatura do Financeiro como paga ("paguei a luz", "já paguei a fatura do Inter"). Se ainda não tiver valor lançado, peça o valor e use fin_lancar_valor com pago=true.',
-      parameters: { type: 'object', properties: { item: txt('Nome da conta ou fatura.'), mes: txt('Mês AAAA-MM (padrão: o mês aberto do Financeiro).') }, required: ['item'] } },
+    { name: 'fin_marcar_pago', description: 'PROPÕE marcar uma conta ou fatura do Financeiro como paga ("paguei a luz", "já paguei a fatura do Inter"). Se ainda não tiver valor lançado, peça o valor e use fin_lancar_valor com pago=true. Desconta do saldo da conta usada: se ele não disse de qual conta saiu, PERGUNTE.',
+      parameters: { type: 'object', properties: { item: txt('Nome da conta ou fatura.'), conta: txt('De qual conta saiu (ex.: "Mercado Pago"), ou "dinheiro" para não descontar.'), mes: txt('Mês AAAA-MM (padrão: o mês aberto do Financeiro).') }, required: ['item'] } },
     { name: 'fin_gasto', description: 'PROPÕE registrar um GASTO avulso no Financeiro ("gastei 45 no mercado no cartão do MP", foto de comprovante ou nota). No cartão ele AUMENTA a fatura daquele cartão; no Pix/débito DESCONTA do saldo da conta usada. Se o dono não disse como pagou, PERGUNTE antes (qual cartão, ou Pix/débito de qual conta); nunca chute a conta.',
       parameters: { type: 'object', properties: {
         valor: txt('Valor em reais, ex.: "45.90".'), descricao: txt('O que foi, curto (ex.: "Mercado", "Farmácia").'),

@@ -182,6 +182,7 @@
    30/12: visual estilo Jarvis - três temas, esfera de partículas que vira o assunto, painéis na resposta, "bom dia" em tela cheia, corpo holográfico, mapa dos projetos e sons; conserto do botão "J"/Ctrl+K (janela vazia desde 24/11). Guardadas: gestos pela webcam e holograma de acrílico.
    01/01/2027: Financeiro - gastos avulsos fora das contas fixas (só em "Gastos do mês") e botão "Editar contas" nas colunas do salário e do adiantamento.
    01/01/2027: Financeiro - gasto no Pix/débito pergunta a conta e desconta do saldo; no cartão, soma na fatura (tela, Jean e Telegram; migration 0066).
+   01/01/2027: Financeiro - marcar conta fixa ou fatura como paga também pergunta a conta e desconta do saldo (migration 0067).
    Estado e decisões em `projetos/jean/PROJETO.md`.
 
 10. 🟡 **Cortex (14/11): central de cortes, em `/cortex`.** Sucessor da ideia do ClipStudio, refeito:

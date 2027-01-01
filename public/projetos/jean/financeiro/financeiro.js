@@ -149,7 +149,7 @@
     } else if (l.valor == null && l.anterior != null) comp = '<small>' + nomeMesCurto(somaMes(mes, -1)) + ': ' + fmt(l.anterior) + '</small>';
     return '<li class="linha' + (l.pago ? ' paga' : '') + '">' +
       '<button type="button" class="marcar" data-pagar="' + l.id + '" aria-pressed="' + l.pago + '" aria-label="' + esc(l.nome) + (l.pago ? ': paga. Desmarcar' : ': marcar como paga') + '"><span class="bola"></span></button>' +
-      '<span class="linha-nome"><b>' + esc(l.nome) + '</b><small>' + (l.dia ? 'vence dia ' + l.dia : 'sem vencimento') + (l.pago ? ' · paga' : '') + '</small></span>' +
+      '<span class="linha-nome"><b>' + esc(l.nome) + '</b><small>' + (l.dia ? 'vence dia ' + l.dia : 'sem vencimento') + (l.pago ? ' · paga' + (itemPorId(l.conta_id) ? ' · ' + esc(itemPorId(l.conta_id).nome) : '') : '') + '</small></span>' +
       '<button type="button" class="valor' + (l.valor == null ? ' sem' : '') + '" data-valor="' + l.id + '" aria-label="Valor de ' + esc(l.nome) + ': ' + (l.valor == null ? 'sem valor' : fmt(l.valor)) + '">' + (l.valor == null ? 'Lançar' : fmt(l.valor)) + comp + '</button></li>';
   }
 
@@ -410,7 +410,7 @@
     if (b.id === 'mais-alertas') { alertasAbertos = true; desenhar(); var al = principal.querySelector('.alertas li:nth-child(4) button'); if (al) al.focus(); return; }
     if (b.id === 'fechar-mes') {
       var prox = somaMes(mes, 1);
-      return abrir('Fechar ' + estado.nome_mes + '?', '<p class="confirmar-texto">As contas e faturas lançadas em ' + esc(estado.nome_mes) + ' ficam como pagas, e o que você (ou a Jean) lançar daqui em diante vai para ' + nomeMes(prox) + '. Dá para reabrir depois.</p>',
+      return abrir('Fechar ' + estado.nome_mes + '?', '<p class="confirmar-texto">As contas e faturas lançadas em ' + esc(estado.nome_mes) + ' ficam como pagas (as que você ainda não marcou, sem descontar de nenhuma conta), e o que você (ou a Jean) lançar daqui em diante vai para ' + nomeMes(prox) + '. Dá para reabrir depois.</p>',
         CANCELAR + btn('ok', 'Fechar e ir para ' + nomeMes(prox), 'principal'), { ok: function () { var fechado = mes; return chamar('POST', '/fechar', { mes: mes }).then(function () { mes = prox; depoisDeCarregar = function () { dlgResumo(fechado, $('mes-hoje')); }; return nomeMes(fechado) + ' fechado.'; }); } }, b);
     }
     if (b.id === 'reabrir') return chamar('POST', '/reabrir', { mes: mes }).then(function () { aviso(estado.nome_mes + ' reaberto. As contas continuam marcadas como estavam.'); return carregar(mes); }).catch(function (e) { aviso(e.message); });
@@ -429,11 +429,25 @@
     var linha = null;
     estado.ciclos.concat(estado.sem_entrada ? [estado.sem_entrada] : []).forEach(function (c) { c.linhas.forEach(function (l) { if (l.id === id) linha = l; }); });
     if (!linha || linha.valor == null) return dlgValor(id, botao, true);
+    if (!linha.pago && porTipo('saldo').length) return dlgPagar(linha, botao);
     botao.disabled = true;
     chamar('PUT', '/valores', { item_id: id, mes: mes, pago: !linha.pago })
-      .then(function () { aviso(linha.nome + (linha.pago ? ' desmarcada.' : ' paga.')); return carregar(mes); })
+      .then(function () { var c = linha.pago && linha.aplicado && itemPorId(linha.conta_id); aviso(linha.nome + (linha.pago ? ' desmarcada.' : ' paga.') + (c ? ' ' + fmt(linha.aplicado) + ' voltaram para ' + c.nome + '.' : '')); return carregar(mes); })
       .then(function () { var nb = principal.querySelector('[data-pagar="' + id + '"]'); if (nb) nb.focus(); })
       .catch(function (e) { aviso(e.message); botao.disabled = false; });
+  }
+
+  // Pagar (01/01/2027): de qual conta saiu. Já vem marcada a conta usada no mês passado.
+  function dlgPagar(linha, opener) {
+    abrir('Pagar ' + linha.nome, '<p class="texto-suave">' + fmt(linha.valor) + ' de ' + esc(estado.nome_mes) + '</p>' + escolherConta(itemPorId(linha.conta_antes) ? linha.conta_antes : ''),
+      CANCELAR + btn('salvar', 'Marcar como paga', 'principal', 'submit'), {
+        salvar: function () {
+          var o = radio('conta'); exigir(o, 'Escolha de qual conta saiu.');
+          return chamar('PUT', '/valores', { item_id: linha.id, mes: mes, pago: true, conta_id: Number(o) || null }).then(function (r) { return linha.nome + ' paga' + (r.aplicado ? ' e descontada de ' + itemPorId(Number(o)).nome : '') + '.'; });
+        },
+      }, opener);
+    $('janela-corpo').onchange = function () { $('janela-erro').hidden = true; contaDepois(linha.valor, null); };
+    contaDepois(linha.valor, null);
   }
 
   // ------------------------------------------------ janela genérica
@@ -499,7 +513,7 @@
     var pago = marcarPago || (linha && linha.pago);
     var hist = h ? h.valores.map(function (v, k) { return v == null ? '' : '<li>' + nomeMesCurto(estado.historico.meses[k]) + ' <b>' + fmt(v) + '</b></li>'; }).filter(Boolean).slice(-6).join('') : '';
     var corpo = campoDinheiro('valor', ROTULO_VALOR[it.tipo] + ' em ' + esc(estado.nome_mes), atual, !pagavel && it.tipo !== 'entrada' ? 'Fica valendo nos próximos meses até você mudar.' : '') +
-      (pagavel ? opcoes('pago', 'Já foi paga?', [['1', 'Sim'], ['0', 'Não']], pago ? '1' : '0') : '') +
+      (pagavel ? opcoes('pago', 'Já foi paga?', [['1', 'Sim'], ['0', 'Não']], pago ? '1' : '0') + '<div id="de-onde" aria-live="polite"></div>' : '') +
       (hist ? '<p class="texto-suave">Últimos meses</p><ul class="mini-historico">' + hist + '</ul>' : '');
     var temValorNoMes = (it.tipo === 'conta' || it.tipo === 'cartao') ? atual != null : (function () { var i = null; ['guardado', 'saldos', 'fgts'].forEach(function (k) { (estado[k].itens || []).forEach(function (x) { if (x.id === id) i = x; }); }); return i ? i.lancado_em === mes : atual != null; })();
     abrir(it.nome, corpo,
@@ -510,11 +524,21 @@
           exigir(c != null, 'Digite o valor.');
           var corpo2 = { item_id: id, mes: mes, valor: c };
           if (pagavel) corpo2.pago = radio('pago') === '1';
+          if (corpo2.pago && $('conta-depois')) { var o = radio('conta'); exigir(o, 'Escolha de qual conta saiu.'); corpo2.conta_id = Number(o) || null; }
           return chamar('PUT', '/valores', corpo2).then(function () { return it.nome + ': ' + fmt(c) + (corpo2.pago ? ', paga' : '') + '.'; });
         },
         limpar: function () { return chamar('PUT', '/valores', { item_id: id, mes: mes, valor: null }).then(function () { return 'Valor de ' + nomeMes(mes) + ' apagado.'; }); },
         editar: function () { dlgItem(it.tipo, it, null, opener); },
       }, opener);
+    if (!pagavel || !porTipo('saldo').length) return;
+    var jaPaga = !!(linha && linha.pago);
+    var perguntar = function () {
+      if (radio('pago') !== '1') { $('de-onde').innerHTML = ''; return; }
+      if (!$('conta-depois')) $('de-onde').innerHTML = escolherConta(jaPaga ? (itemPorId(linha.conta_id) ? linha.conta_id : '0') : (linha && itemPorId(linha.conta_antes) ? linha.conta_antes : ''));
+      contaDepois(centavos(valorDe('valor')), jaPaga ? linha : null);
+    };
+    $('janela-corpo').onchange = $('janela-corpo').oninput = function () { $('janela-erro').hidden = true; perguntar(); };
+    perguntar();
   }
 
   // ------------------------------------------------ item (criar, editar, tirar)
@@ -650,8 +674,11 @@
     var p = $('conta-depois'), id = Number(radio('conta')); if (!p) return;
     var s = id ? saldoDe(id) : null;
     if (!id || !valor) { p.textContent = ''; return; }
-    if (s == null) { p.textContent = itemPorId(id).nome + ' ainda não tem saldo lançado: o gasto fica anotado, sem descontar.'; return; }
-    if (g && g.conta_id === id) { p.textContent = g.aplicado ? 'Já descontado de ' + itemPorId(id).nome + '.' : ''; return; }
+    if (s == null) { p.textContent = itemPorId(id).nome + ' ainda não tem saldo lançado: fica anotado, sem descontar.'; return; }
+    if (g && g.conta_id === id) { // já saiu desta conta: só a diferença conta
+      if (!g.aplicado || g.aplicado === valor) { p.textContent = g.aplicado ? 'Já descontado de ' + itemPorId(id).nome + '.' : ''; return; }
+      valor -= g.aplicado;
+    }
     p.innerHTML = esc(itemPorId(id).nome) + ': ' + fmt(s) + ' → <b class="num' + (s - valor < 0 ? ' negativo' : '') + '">' + fmt(s - valor) + '</b>' + (s - valor < 0 ? ' (fica negativo: confira o saldo)' : '');
   }
   function dlgContaDoGasto(id, opener) {

@@ -1390,7 +1390,11 @@ Pedido do dono (pagou o licenciamento no débito do Mercado Pago e o saldo não 
 - **Gasto antigo:** tocar nele em "Gastos do mês" e escolher a conta. Trocar de conta devolve à anterior;
   apagar o gasto devolve ao saldo ou tira da fatura (fatura paga não muda).
 - **Jean e Telegram:** pergunta a conta quando não foi dita, e o cartão mostra como fica o saldo ou a fatura.
-- Gasto e desconto vão no mesmo lote do banco. Marcar conta fixa como paga ainda NÃO mexe no saldo.
+- Gasto e desconto vão no mesmo lote do banco.
+- **Conta fixa e fatura (migration 0067, mesmo dia):** marcar como paga pergunta de qual conta saiu (já vem
+  marcada a do mês passado) e desconta. Desmarcar ou limpar o valor devolve; mudar o valor ajusta só a
+  diferença. Tela, Jean ("paguei a luz pelo Inter") e Telegram (o "Paguei" vira a lista de contas).
+  "Fechar mês" marca o que sobrou como pago SEM descontar. Tudo passa por `gravarValor`.
 
 ## Próximo passo
 
