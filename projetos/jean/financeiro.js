@@ -112,7 +112,7 @@ export async function estadoDoMes(env, u, mes, { paraJean = false } = {}) {
   };
 
   const desde = somaMes(mes, -3);
-  const gastos = await db(env).all('SELECT id, data, mes, descricao, categoria, valor, cartao_id, pago_por, origem FROM jean_fin_gastos WHERE usuario_id = ? AND mes BETWEEN ? AND ? ORDER BY data DESC, id DESC', u.id, desde, mes);
+  const gastos = await db(env).all('SELECT id, data, mes, descricao, categoria, valor, cartao_id, pago_por, conta_id, aplicado, origem FROM jean_fin_gastos WHERE usuario_id = ? AND mes BETWEEN ? AND ? ORDER BY data DESC, id DESC', u.id, desde, mes);
   const parcelados = await db(env).all('SELECT id, descricao, valor_parcela, parcelas, primeiro_mes, cartao_id, pago_por FROM jean_fin_parcelados WHERE usuario_id = ? AND ativo = 1 ORDER BY id', u.id);
   const parcelaEm = (p, m) => { const n = difMeses(p.primeiro_mes, m) + 1; return n >= 1 && n <= p.parcelas ? n : 0; };
   const assinaturas = await db(env).all('SELECT id, nome, valor, periodo, dia, cartao_id, pago_por, desde, ate FROM jean_fin_assinaturas WHERE usuario_id = ? ORDER BY nome COLLATE NOCASE', u.id);
@@ -326,7 +326,7 @@ function resumoParaJean(e) {
     fgts: reais(e.fgts.total),
     parcelados: e.parceladosDoMes.map((p) => `${p.descricao}: ${p.parcela_agora ? 'parcela ' + p.parcela_agora + '/' + p.parcelas : 'começa ' + nomeMes(p.primeiro_mes)} de ${reais(p.valor_parcela)} (${p.cartao_id ? 'cartão ' + (cartao.get(p.cartao_id) || '') : 'Pix, ' + (entrada.get(p.pago_por) || '')})`),
     combinados: e.combinados.map((c) => `${c.pessoa}${c.descricao ? ' (' + c.descricao + ')' : ''}: falta ${reais(c.falta)}`),
-    gastos_do_mes: e.gastosDoMes.slice(0, 15).map((g) => `${g.data.slice(8, 10)}/${g.data.slice(5, 7)} ${g.descricao} (${g.categoria}) ${reais(g.valor)} · ${g.cartao_id ? 'cartão ' + (cartao.get(g.cartao_id) || '') : 'Pix/débito'}`),
+    gastos_do_mes: e.gastosDoMes.slice(0, 15).map((g) => `${g.data.slice(8, 10)}/${g.data.slice(5, 7)} ${g.descricao} (${g.categoria}) ${reais(g.valor)} · ${g.cartao_id ? 'cartão ' + (cartao.get(g.cartao_id) || '') : 'Pix/débito' + (g.conta_id ? ' do ' + ((e.itens.find((i) => i.id === g.conta_id) || {}).nome || '') : '')}`),
     meta_de_guardar: e.meta.valor
       ? `guardar/investir ${reais(e.meta.valor)} por mês; neste mês guardou ${reais(e.meta.guardei_no_mes)}${e.meta.falta ? ', faltam ' + reais(e.meta.falta) : ' (meta batida)'}; sequência de ${e.meta.sequencia} mês(es) batido(s); o total guardado mudou ${reais(e.meta.guardado_no_mes)} (inclui rendimento)`
       : (e.meta.sugestao ? `sem meta; sugestão: ${reais(e.meta.sugestao)} por mês` : 'sem meta ainda') + `; neste mês guardou ${reais(e.meta.guardei_no_mes)}`,
@@ -407,7 +407,47 @@ async function mesDaFatura(env, cartaoId, data, piso) {
   return m;
 }
 
-/** Grava um gasto (página e cartão da Jean). Devolve { id, mes } ou { erro }. */
+// 01/01/2027 (dono): gasto no Pix/débito desconta do saldo da conta usada; no cartão, soma na fatura.
+// Instruções de banco prontas para ir no MESMO lote do gasto (ou grava tudo, ou nada).
+const saldoEm = (env, id, mes) => db(env).first('SELECT valor FROM jean_fin_valores WHERE item_id = ? AND mes <= ? ORDER BY mes DESC LIMIT 1', id, mes);
+// Saldo herda o último valor: parte dele e grava no mês aberto. Conta sem saldo lançado não muda.
+const mexerSaldo = (id, mes, delta, agora) => [
+  `INSERT INTO jean_fin_valores (item_id, mes, valor, pago, atualizado_em)
+     SELECT item_id, ?, valor + ?, 0, ? FROM jean_fin_valores WHERE item_id = ? AND mes <= ? ORDER BY mes DESC LIMIT 1
+   ON CONFLICT(item_id, mes) DO UPDATE SET valor = excluded.valor, atualizado_em = excluded.atualizado_em`,
+  [mes, delta, agora, id, mes]];
+// O que desfaz o efeito de um gasto (apagar ou trocar a conta). Fatura já paga não muda.
+async function desfazerEfeito(env, u, g, agora) {
+  if (!g.aplicado) return [];
+  if (g.cartao_id) return [['UPDATE jean_fin_valores SET valor = MAX(0, valor - ?), atualizado_em = ? WHERE item_id = ? AND mes = ? AND pago = 0', [g.aplicado, agora, g.cartao_id, g.mes]]];
+  return g.conta_id ? [mexerSaldo(g.conta_id, await mesPadrao(env, u), g.aplicado, agora)] : [];
+}
+/** Quanto a fatura tem e quanto passa a ter. Sem valor lançado, parte do que já está na prévia. */
+async function faturaCom(env, u, cartaoId, mes, valor) {
+  const v = await db(env).first('SELECT valor FROM jean_fin_valores WHERE item_id = ? AND mes = ?', cartaoId, mes);
+  if (v) return { antes: v.valor, depois: v.valor + valor };
+  const f = (await estadoDoMes(env, u, mes)).faturas.find((x) => x.id === cartaoId);
+  return { antes: null, depois: (f ? f.previa : 0) + valor };
+}
+/** Diz (ou troca) de qual conta saiu um gasto do Pix: devolve à antiga e desconta da nova. */
+async function trocarContaDoGasto(env, u, id, contaId) {
+  const g = await db(env).first('SELECT id, mes, descricao, valor, cartao_id, conta_id, aplicado FROM jean_fin_gastos WHERE id = ? AND usuario_id = ?', id, u.id);
+  if (!g) return { erro: 'Gasto não encontrado.' };
+  if (g.cartao_id) return { erro: 'Esse gasto foi no cartão.' };
+  const c = contaId ? await itemDoDono(env, u, contaId, ['saldo']) : null;
+  if (contaId && !c) return { erro: 'Conta não encontrada.' };
+  if ((c ? c.id : null) === g.conta_id) return { ok: true, antes: g, aplicado: g.aplicado };
+  const agora = new Date().toISOString(), mes = await mesPadrao(env, u);
+  const aplicado = c && (await saldoEm(env, c.id, mes)) ? g.valor : 0;
+  await db(env).batch([
+    ...(await desfazerEfeito(env, u, g, agora)),
+    ...(aplicado ? [mexerSaldo(c.id, mes, -aplicado, agora)] : []),
+    ['UPDATE jean_fin_gastos SET conta_id = ?, aplicado = ? WHERE id = ?', [c ? c.id : null, aplicado, g.id]],
+  ]);
+  return { ok: true, antes: g, aplicado };
+}
+
+/** Grava um gasto (página e cartão da Jean). Devolve { id, mes, aplicado } ou { erro }. */
 export async function gravarGasto(env, u, g, origem) {
   const valor = Number(g.valor);
   if (!centavosOk(valor) || !valor) return { erro: 'Valor inválido.' };
@@ -415,11 +455,17 @@ export async function gravarGasto(env, u, g, origem) {
   if (!descricao) return { erro: 'Diga o que foi o gasto.' };
   const data = /^\d{4}-\d{2}-\d{2}$/.test(g.data || '') ? g.data : hojeBR();
   const categoria = CATEGORIAS.includes(g.categoria) ? g.categoria : 'Outros';
-  let cartaoId = null, pagoPor = null, mes;
+  let cartaoId = null, pagoPor = null, contaId = null, aplicado = 0, mes;
+  const efeito = [], agora = new Date().toISOString();
   if (g.cartao_id) {
     const c = await itemDoDono(env, u, g.cartao_id, ['cartao']);
     if (!c) return { erro: 'Cartão não encontrado.' };
     cartaoId = c.id; mes = await mesDaFatura(env, c.id, data, await mesAberto(env, u));
+    if (g.somar_fatura !== false) { // false = "já está no valor que lancei"
+      aplicado = valor;
+      efeito.push([`INSERT INTO jean_fin_valores (item_id, mes, valor, pago, atualizado_em) VALUES (?, ?, ?, 0, ?)
+        ON CONFLICT(item_id, mes) DO UPDATE SET valor = valor + ?, atualizado_em = excluded.atualizado_em`, [c.id, mes, (await faturaCom(env, u, c.id, mes, valor)).depois, agora, valor]]);
+    }
   } else {
     const es = await entradas(env, u);
     const piso = await mesAberto(env, u);
@@ -427,11 +473,18 @@ export async function gravarGasto(env, u, g, origem) {
     // gasto que caiu no mês aberto vindo de antes (dezembro -> janeiro): sai da 1a entrada dele
     const dia = mes === data.slice(0, 7) ? Number(data.slice(8, 10)) : 1;
     pagoPor = g.pago_por && es.some((e) => e.id === Number(g.pago_por)) ? Number(g.pago_por) : entradaDoDia(es, dia);
+    if (g.conta_id) {
+      const c = await itemDoDono(env, u, g.conta_id, ['saldo']);
+      if (!c) return { erro: 'Conta não encontrada.' };
+      contaId = c.id;
+      const mesSaldo = await mesPadrao(env, u); // o saldo é o de agora, não o do mês do gasto
+      if (await saldoEm(env, c.id, mesSaldo)) { aplicado = valor; efeito.push(mexerSaldo(c.id, mesSaldo, -valor, agora)); }
+    }
   }
-  const r = await db(env).run(
-    'INSERT INTO jean_fin_gastos (usuario_id, data, mes, descricao, categoria, valor, cartao_id, pago_por, origem, criada_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    u.id, data, mes, descricao, categoria, valor, cartaoId, pagoPor, origem, new Date().toISOString());
-  return { id: r.meta.last_row_id, mes };
+  const r = await db(env).batch([[
+    'INSERT INTO jean_fin_gastos (usuario_id, data, mes, descricao, categoria, valor, cartao_id, pago_por, conta_id, aplicado, origem, criada_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [u.id, data, mes, descricao, categoria, valor, cartaoId, pagoPor, contaId, aplicado, origem, agora]], ...efeito]);
+  return { id: r[0].meta.last_row_id, mes, aplicado };
 }
 
 /** Lança o valor de um item num mês (e, se vier, se está pago). */
@@ -706,16 +759,22 @@ export async function rotasFinanceiro({ request, env, u, partes, metodo, json })
   }
 
   if (recurso === 'gastos') {
+    if (metodo === 'PATCH') { // de qual conta saiu
+      const r = await trocarContaDoGasto(env, u, id, Number(corpo.conta_id) || null);
+      if (r.erro) return json(r, r.erro === 'Gasto não encontrado.' ? 404 : 400);
+      await audit('gasto-conta', 'jean_fin_gastos', id, { conta_id: corpo.conta_id || null, aplicado: r.aplicado, antes: r.antes });
+      return json({ ok: true, aplicado: r.aplicado });
+    }
     if (metodo === 'POST') {
       const r = await gravarGasto(env, u, corpo, 'tela');
       if (r.erro) return json(r, 400);
-      await audit('gasto', 'jean_fin_gastos', r.id, { valor: corpo.valor, descricao: corpo.descricao, mes: r.mes });
+      await audit('gasto', 'jean_fin_gastos', r.id, { valor: corpo.valor, descricao: corpo.descricao, mes: r.mes, conta_id: corpo.conta_id || null, aplicado: r.aplicado });
       return json({ ok: true, ...r });
     }
     if (metodo === 'DELETE') {
-      const g = await db(env).first('SELECT id, descricao, valor FROM jean_fin_gastos WHERE id = ? AND usuario_id = ?', id, u.id);
+      const g = await db(env).first('SELECT id, mes, descricao, valor, cartao_id, conta_id, aplicado FROM jean_fin_gastos WHERE id = ? AND usuario_id = ?', id, u.id);
       if (!g) return json({ erro: 'Gasto não encontrado.' }, 404);
-      await db(env).run('DELETE FROM jean_fin_gastos WHERE id = ?', g.id);
+      await db(env).batch([...(await desfazerEfeito(env, u, g, new Date().toISOString())), ['DELETE FROM jean_fin_gastos WHERE id = ?', [g.id]]]);
       await audit('gasto-apagar', 'jean_fin_gastos', g.id, { antes: g });
       return json({ ok: true });
     }
@@ -940,11 +999,19 @@ export async function validarLancamento(env, u, nome, a) {
       cartao = acharItem(itens, a.cartao || '', ['cartao']);
       if (!cartao) return { erro: `qual cartão? Os do dono: ${itens.filter((x) => x.tipo === 'cartao').map((x) => x.nome).join(', ')}` };
     } else if (a.forma !== 'pix') return { erro: 'falta saber como pagou: forma "cartao" (e qual) ou "pix" (Pix/débito/dinheiro)' };
+    const contas = itens.filter((x) => x.tipo === 'saldo'), dinheiro = /^(dinheiro|nenhuma)$/.test(semAcento(a.conta).trim());
+    let conta = null;
+    if (!cartao && contas.length && !dinheiro) {
+      conta = acharItem(itens, a.conta || '', ['saldo']);
+      if (!conta) return { erro: `de qual conta saiu? As do dono: ${contas.map((x) => x.nome).join(', ')} (ou "dinheiro", se foi em espécie)` };
+    }
     const piso = await mesAberto(env, u);
     const mes = cartao ? await mesDaFatura(env, cartao.id, data, piso) : (piso && data.slice(0, 7) < piso ? piso : data.slice(0, 7));
+    const fat = cartao ? await faturaCom(env, u, cartao.id, mes, valor) : null, sal = conta ? await saldoEm(env, conta.id, await mesPadrao(env, u)) : null;
+    const efeito = fat ? ` (passa a ${reais(fat.depois)})` : conta ? (sal ? ` (fica com ${reais(sal.valor - valor)})` : ' (sem saldo lançado, não desconto)') : '';
     return {
-      args: { data, descricao, categoria, valor, ...(cartao ? { cartao_id: cartao.id } : {}) },
-      resumo: `Financeiro: gasto ${reais(valor)} · ${descricao} (${categoria}) · ${cartao ? cartao.nome.replace(/^fatura\s+/i, 'cartão ') + ', fatura de ' + nomeMes(mes) : 'Pix/débito, conta em ' + nomeMes(mes)} · ${data.slice(8, 10)}/${data.slice(5, 7)}`,
+      args: { data, descricao, categoria, valor, ...(cartao ? { cartao_id: cartao.id } : {}), ...(conta ? { conta_id: conta.id } : {}) },
+      resumo: `Financeiro: gasto ${reais(valor)} · ${descricao} (${categoria}) · ${cartao ? cartao.nome.replace(/^fatura\s+/i, 'cartão ') + ', fatura de ' + nomeMes(mes) : (conta ? 'Pix/débito do ' + conta.nome : a.conta ? 'dinheiro' : 'Pix/débito') + ', gasto de ' + nomeMes(mes)}${efeito} · ${data.slice(8, 10)}/${data.slice(5, 7)}`,
     };
   }
   if (nome === 'fin_guardar') {
@@ -1048,8 +1115,16 @@ export async function entenderLancamento(env, u, frase) {
   if (m) {
     const itens = await itensAtivos(env, u);
     let resto = m[2], forma = null, cartao = null;
-    const fp = resto.match(/\s+(?:no|na|pelo|pela|com o|com a|via)?\s*(pix|debito|dinheiro)\s*$/);
-    if (fp) { forma = 'pix'; resto = resto.slice(0, fp.index); }
+    const fp = resto.match(/\s+(?:no|na|em|pelo|pela|com o|com a|via)?\s*(?:cartao de )?(pix|debito|dinheiro)(?:\s+(?:do|da|no|na|pelo|pela)\s+(.+))?$/);
+    let conta = null;
+    if (fp) {
+      forma = 'pix'; resto = resto.slice(0, fp.index);
+      const contas = itens.filter((x) => x.tipo === 'saldo'), c = fp[2] ? acharItem(itens, fp[2], ['saldo']) : null;
+      if (fp[2] && !c) return null; // "em dinheiro no bar": a Jean normal entende
+      if (fp[1] === 'dinheiro') conta = 'dinheiro';
+      else if (c) conta = c.nome;
+      else if (contas.length) return { aviso: `De qual conta saiu? Me diga assim: "gastei ${m[1]} em ${resto.trim()} no ${fp[1] === 'pix' ? 'pix' : 'débito'} do ${contas[0].nome}". Suas contas: ${contas.map((x) => x.nome).join(', ')}.` };
+    }
     else {
       const fc = resto.match(/\s+(?:no|na|pelo|pela|com o|com a)\s+(?:cartao\s+(?:do|da|de)?\s*)?(.+)$/);
       if (fc) { const c = acharItem(itens, fc[1], ['cartao']); if (c) { forma = 'cartao'; cartao = c.nome; resto = resto.slice(0, fc.index); } }
@@ -1061,7 +1136,7 @@ export async function entenderLancamento(env, u, frase) {
     // Já é assinatura cadastrada: entra sozinha na fatura; lançar de novo contaria duas vezes.
     const assin = (await assinaturasAtivas(env, u)).find((a) => { const k = chaveNome(a.nome), d = chaveNome(desc); return k && d && (d === k || d.includes(k)); });
     if (assin) return { aviso: `${assin.nome} já está nas suas assinaturas (${reais(assin.valor)}${assin.periodo === 'anual' ? ' por ano' : ' por mês'}) e entra sozinha ${assin.cartao_id ? 'na fatura' : 'nas contas do mês'}. Não lancei de novo para não contar duas vezes. Se o valor mudou, é na página Financeiro › Assinaturas.` };
-    return { nome: 'fin_gasto', args: { valor: m[1], descricao: desc.charAt(0).toUpperCase() + desc.slice(1), forma, cartao, categoria: categoriaDe(desc) } };
+    return { nome: 'fin_gasto', args: { valor: m[1], descricao: desc.charAt(0).toUpperCase() + desc.slice(1), forma, cartao, conta, categoria: categoriaDe(desc) } };
   }
   m = t.match(new RegExp(`^(?:a |o )?(.+?)\\s+(?:deu|veio|ficou|foi|chegou|vai ser)\\s+(?:de\\s+)?(?:r\\$\\s*)?${NUM}\\s*(?:reais)?$`));
   if (m) {

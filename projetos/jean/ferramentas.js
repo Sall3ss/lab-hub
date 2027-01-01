@@ -64,11 +64,12 @@ export function declaracoes({ emMissao } = {}) {
       }, required: ['item', 'valor'] } },
     { name: 'fin_marcar_pago', description: 'PROPÕE marcar uma conta ou fatura do Financeiro como paga ("paguei a luz", "já paguei a fatura do Inter"). Se ainda não tiver valor lançado, peça o valor e use fin_lancar_valor com pago=true.',
       parameters: { type: 'object', properties: { item: txt('Nome da conta ou fatura.'), mes: txt('Mês AAAA-MM (padrão: o mês aberto do Financeiro).') }, required: ['item'] } },
-    { name: 'fin_gasto', description: 'PROPÕE registrar um GASTO avulso no Financeiro ("gastei 45 no mercado no cartão do MP", foto de comprovante ou nota). No cartão ele entra na prévia da fatura daquele cartão (não soma duas vezes); no Pix/débito/dinheiro sai da sobra do mês. Se o dono não disse como pagou, PERGUNTE antes (cartão e qual, ou Pix).',
+    { name: 'fin_gasto', description: 'PROPÕE registrar um GASTO avulso no Financeiro ("gastei 45 no mercado no cartão do MP", foto de comprovante ou nota). No cartão ele AUMENTA a fatura daquele cartão; no Pix/débito DESCONTA do saldo da conta usada. Se o dono não disse como pagou, PERGUNTE antes (qual cartão, ou Pix/débito de qual conta); nunca chute a conta.',
       parameters: { type: 'object', properties: {
         valor: txt('Valor em reais, ex.: "45.90".'), descricao: txt('O que foi, curto (ex.: "Mercado", "Farmácia").'),
         forma: { type: 'string', enum: ['cartao', 'pix'], description: 'cartao ou pix (Pix, débito ou dinheiro)' },
         cartao: txt('Qual cartão, se forma = cartao (ex.: "Mercado Pago", "Sicredi").'),
+        conta: txt('De qual conta saiu, se forma = pix (ex.: "Mercado Pago", "Inter"); "dinheiro" se foi em espécie.'),
         categoria: { type: 'string', enum: CATEGORIAS, description: 'Categoria do gasto' },
         data: txt('Data AAAA-MM-DD (padrão: hoje).'),
       }, required: ['valor', 'descricao', 'forma'] } },

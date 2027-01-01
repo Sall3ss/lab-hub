@@ -21,7 +21,7 @@ export const LIBERAVEIS = {
   mover_ideia: 'Levar ideia do caderno para um projeto',
   cardapio_salvar: 'Salvar o cardápio da semana',
   combinar_cobranca: 'Combinar de eu cobrar depois',
-  fin_gasto: 'Lançar gasto no cartão',
+  fin_gasto: 'Lançar gasto (cartão, Pix ou débito)',
   fin_lancar_valor: 'Lançar valor de conta ou fatura',
   fin_marcar_pago: 'Marcar conta como paga',
   fin_guardar: 'Lançar dinheiro guardado',

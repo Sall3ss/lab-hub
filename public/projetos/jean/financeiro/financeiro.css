@@ -258,3 +258,4 @@ dialog form { display: flex; flex-direction: column; max-height: calc(100vh - 2r
 .ed-sai span { min-width: 0; overflow-wrap: anywhere; }
 .ed-sai b { color: var(--texto); text-decoration: line-through; font-weight: 500; }
 @media (max-width: 370px) { .ed-campos { grid-template-columns: 5.5rem minmax(0, 1fr); } .ed-tirar { grid-column: 1 / -1; justify-self: end; } }
+.lista .item-botao .gasto-det { white-space: normal; }

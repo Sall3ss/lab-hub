@@ -1378,6 +1378,20 @@ Pedido do dono: as colunas do salário e do adiantamento são só para o que é 
   remover. Rota `PUT /financeiro/contas-fixas`, num lote só (entra tudo ou nada), com auditoria. Nada
   grava antes do Salvar. Remover = `ativo = 0`: some da página em todos os meses, mas os valores ficam.
 
+## Financeiro: gasto desconta da conta ou soma na fatura (01/01/2027)
+
+Pedido do dono (pagou o licenciamento no débito do Mercado Pago e o saldo não mudou).
+
+- **Pix/débito:** o lançamento pergunta de qual conta saiu e desconta do saldo dela (`conta_id` e `aplicado`
+  em `jean_fin_gastos`, migration 0066). "Dinheiro / não descontar" só anota. Conta sem saldo lançado não
+  é descontada. Saldo pode ficar negativo, com aviso antes.
+- **Cartão:** soma na fatura do mês. Sem valor lançado, a fatura começa pela prévia (gastos, parcelas e
+  assinaturas). "Somar na fatura" pode ser desmarcado quando o gasto já está no valor lançado.
+- **Gasto antigo:** tocar nele em "Gastos do mês" e escolher a conta. Trocar de conta devolve à anterior;
+  apagar o gasto devolve ao saldo ou tira da fatura (fatura paga não muda).
+- **Jean e Telegram:** pergunta a conta quando não foi dita, e o cartão mostra como fica o saldo ou a fatura.
+- Gasto e desconto vão no mesmo lote do banco. Marcar conta fixa como paga ainda NÃO mexe no saldo.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

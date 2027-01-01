@@ -161,11 +161,11 @@
       return '<article class="bloco fatura"><h3><span>' + esc(f.nome.replace(/^fatura\s+/i, '')) + '</span><small>' + (f.dia ? 'vence dia ' + f.dia : '') + (f.pago ? ' · paga' : '') + '</small></h3><dl>' +
         '<dt>Gastos lançados</dt><dd class="num">' + fmt(f.previa - (f.assinaturas || 0)) + '</dd>' +
         (f.assinaturas ? '<dt>Assinaturas</dt><dd class="num">' + fmt(f.assinaturas) + '</dd>' : '') +
-        '<dt>Fatura real</dt><dd><button type="button" class="valor' + (f.fatura == null ? ' sem' : '') + '" data-valor="' + f.id + '" style="padding:0 .3rem" aria-label="Fatura real de ' + esc(f.nome) + ': ' + (f.fatura == null ? 'sem valor' : fmt(f.fatura)) + '">' + (f.fatura == null ? 'Lançar' : fmt(f.fatura)) + '</button></dd>' +
+        '<dt>Fatura</dt><dd><button type="button" class="valor' + (f.fatura == null ? ' sem' : '') + '" data-valor="' + f.id + '" style="padding:0 .3rem" aria-label="Fatura de ' + esc(f.nome) + ': ' + (f.fatura == null ? 'sem valor' : fmt(f.fatura)) + '">' + (f.fatura == null ? 'Lançar' : fmt(f.fatura)) + '</button></dd>' +
         (dif != null && f.previa ? '<dt>Sem lançar</dt><dd class="num">' + fmt(Math.max(0, dif)) + '</dd>' : '') +
         '</dl>' + (f.fatura ? '<div class="barra" aria-hidden="true"><i style="width:' + pct + '%"></i></div>' : '') + '</article>';
     }).join('') : '<p class="vazio-bloco">Nenhum cartão.</p>';
-    return '<section class="secao" aria-labelledby="t-cartoes"><div class="secao-topo"><h2 id="t-cartoes">Cartões</h2><span class="dica">gastos lançados e assinaturas são a prévia; a fatura real é o que conta na sobra</span>' +
+    return '<section class="secao" aria-labelledby="t-cartoes"><div class="secao-topo"><h2 id="t-cartoes">Cartões</h2><span class="dica">gasto novo no cartão já soma na fatura, e é ela que conta na sobra</span>' +
       '<button type="button" class="botao" data-novo="cartao">+ Cartão</button></div><div class="faturas">' + corpo + '</div></section>';
   }
 
@@ -205,9 +205,11 @@
     }).join('') + '</ul>' : '<p class="vazio-bloco">Nenhuma chave.</p>';
     var noPix = 0, noCartao = 0;
     estado.gastos.forEach(function (g) { if (g.cartao_id) noCartao += g.valor; else noPix += g.valor; });
-    var somaGastos = '<div class="lista-total"><span>No Pix/débito</span><span class="num">' + fmt(noPix) + '</span></div><div class="lista-total"><span>No cartão (já vem na fatura)</span><span class="num">' + fmt(noCartao) + '</span></div>';
+    var somaGastos = '<div class="lista-total"><span>No Pix/débito</span><span class="num">' + fmt(noPix) + '</span></div><div class="lista-total"><span>No cartão</span><span class="num">' + fmt(noCartao) + '</span></div>';
     var gastos = estado.gastos.length ? '<ul class="lista">' + estado.gastos.map(function (g) {
-      return '<li><span class="item-botao" style="cursor:default"><b>' + esc(g.descricao) + '</b><small>' + g.data.slice(8, 10) + '/' + g.data.slice(5, 7) + ' · ' + esc(g.categoria) + ' · ' + esc(g.cartao_id ? nomeCartao(g.cartao_id) : nomeEntrada(g.pago_por)) + (g.origem === 'jean' ? ' · pela Jean' : '') + '</small></span>' +
+      var conta = g.conta_id && itemPorId(g.conta_id), toca = !g.cartao_id && porTipo('saldo').length;
+      var onde = g.cartao_id ? nomeCartao(g.cartao_id) : conta ? 'Pix/débito ' + conta.nome : 'Pix/débito' + (toca ? ' · escolher conta' : '');
+      return '<li>' + (toca ? '<button type="button" class="item-botao" data-gasto="' + g.id + '">' : '<span class="item-botao" style="cursor:default">') + '<b>' + esc(g.descricao) + '</b><small class="gasto-det">' + dataCurta(g.data) + ' · ' + esc(onde) + ' · ' + esc(g.categoria) + (g.origem === 'jean' ? ' · pela Jean' : '') + '</small>' + (toca ? '</button>' : '</span>') +
         '<span class="lado"><span class="num">' + fmt(g.valor) + '</span><button type="button" class="icone" data-apagar-gasto="' + g.id + '" aria-label="Apagar gasto ' + esc(g.descricao) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></span></li>';
     }).join('') + '</ul>' + somaGastos : '<p class="vazio-bloco">Nenhum gasto avulso em ' + esc(estado.nome_mes) + '. Use "+ Gasto" ou diga à Jean: "gastei 45 no mercado no cartão do MP".</p>';
     var bloco = function (id, titulo, botao, corpo, dica) {
@@ -372,6 +374,15 @@
     }).catch(function (e) { aviso(e.message); });
   }
 
+  // O que apagar um gasto desfaz (saldo da conta ou valor da fatura).
+  function volta(id) {
+    var g = estado.gastos.filter(function (x) { return x.id === id; })[0];
+    if (!g || !g.aplicado) return '';
+    var i = itemPorId(g.cartao_id || g.conta_id), f = g.cartao_id && estado.faturas.filter(function (x) { return x.id === g.cartao_id; })[0];
+    if (!i || (f && f.pago)) return '';
+    return g.cartao_id ? ' ' + fmt(g.aplicado) + ' saem da ' + i.nome + '.' : ' ' + fmt(g.aplicado) + ' voltam para o saldo de ' + i.nome + '.';
+  }
+
   // ------------------------------------------------ cliques (um ouvinte só)
   principal.addEventListener('click', function (ev) {
     var b = ev.target.closest('button, a');
@@ -386,7 +397,8 @@
     if (d.combinado) return dlgCombinado(Number(d.combinado), b);
     if (d.pix) return dlgPix(Number(d.pix), b);
     if (d.copiar) return copiarPix(Number(d.copiar));
-    if (d.apagarGasto) return confirmar('Apagar este gasto?', 'Apagar', function () { return chamar('DELETE', '/gastos/' + d.apagarGasto); }, 'Gasto apagado.', b);
+    if (d.gasto) return dlgContaDoGasto(Number(d.gasto), b);
+    if (d.apagarGasto) return confirmar('Apagar este gasto?' + volta(Number(d.apagarGasto)), 'Apagar', function () { return chamar('DELETE', '/gastos/' + d.apagarGasto); }, 'Gasto apagado.', b);
     if (d.assinatura) return dlgAssinatura(estado.assinaturas.itens.filter(function (x) { return x.id === Number(d.assinatura); })[0], b);
     if (d.cadastrarSug) return dlgAssinatura(null, b, estado.assinaturas.sugestoes[Number(d.cadastrarSug)]);
     if (d.ignorarSug) { var s = estado.assinaturas.sugestoes[Number(d.ignorarSug)]; return chamar('POST', '/assinaturas/ignorar', { chave: s.chave }).then(function () { aviso('Certo: ' + s.nome + ' não é assinatura.'); return carregar(mes); }).catch(function (e) { aviso(e.message); }); }
@@ -428,7 +440,7 @@
   function abrir(titulo, corpo, botoes, salvar, opener) {
     voltarFoco = opener || document.activeElement;
     $('janela-titulo').textContent = titulo;
-    $('janela-corpo').innerHTML = corpo; $('janela-corpo').onclick = null;
+    $('janela-corpo').innerHTML = corpo; ['onclick', 'onchange', 'oninput'].forEach(function (k) { $('janela-corpo')[k] = null; });
     $('janela-erro').hidden = true;
     delete form.dataset.mesmoAssim;
     $('janela-botoes').innerHTML = botoes;
@@ -597,7 +609,7 @@
     var formas = porTipo('cartao').map(function (c) { return ['c' + c.id, c.nome.replace(/^fatura\s+/i, '')]; }).concat([['pix', 'Pix / débito']]);
     var hoje = estado.hoje;
     var corpo = campoDinheiro('valor', 'Valor', null) + campoTexto('descricao', 'O que foi', '', 'maxlength="80" placeholder="ex.: Mercado"') +
-      opcoes('forma', 'Como pagou', formas, '') + opcoes('categoria', 'Categoria', estado.categorias.map(function (c) { return [c, c]; }), 'Outros') +
+      opcoes('forma', 'Como pagou', formas, '') + '<div id="de-onde" aria-live="polite"></div>' + opcoes('categoria', 'Categoria', estado.categorias.map(function (c) { return [c, c]; }), 'Outros') +
       '<label class="campo"><span>Data</span><input name="data" type="date" max="' + hoje + '" value="' + hoje + '" />' +
       (hoje.slice(0, 7) < estado.mes_padrao ? '<small class="ajuda">' + nomeMes(hoje.slice(0, 7)) + ' está fechado: o gasto conta em ' + nomeMes(estado.mes_padrao) + '.</small>' : '') + '</label>';
     abrir('Novo gasto', corpo, CANCELAR + btn('salvar', 'Lançar', 'principal', 'submit'), {
@@ -609,10 +621,50 @@
         var kd = chaveNome(d), assin = estado.assinaturas.itens.filter(function (a) { var k = chaveNome(a.nome); return !a.ate && k && (kd === k || kd.indexOf(k) >= 0); })[0];
         if (assin && !form.dataset.mesmoAssim) { form.dataset.mesmoAssim = '1'; throw new Error(assin.nome + ' já está nas assinaturas e entra sozinha todo mês. Toque em "Lançar" de novo só se for uma cobrança a mais.'); }
         var corpo2 = { valor: c, descricao: d, categoria: radio('categoria') || 'Outros', data: valorDe('data') || hoje };
-        if (f !== 'pix') corpo2.cartao_id = Number(f.slice(1));
-        return chamar('POST', '/gastos', corpo2).then(function (r) { return 'Gasto lançado ' + (corpo2.cartao_id ? 'na fatura de ' : 'em ') + nomeMes(r.mes) + '.'; });
+        if (f !== 'pix') { corpo2.cartao_id = Number(f.slice(1)); corpo2.somar_fatura = form.elements.somar.checked; }
+        else if (porTipo('saldo').length) { var o = radio('conta'); exigir(o, 'Escolha de qual conta saiu.'); corpo2.conta_id = Number(o) || null; }
+        return chamar('POST', '/gastos', corpo2).then(function (r) {
+          return 'Gasto lançado ' + (corpo2.cartao_id ? 'na fatura de ' + nomeMes(r.mes) : r.aplicado ? 'e descontado de ' + itemPorId(corpo2.conta_id).nome : 'em ' + nomeMes(r.mes)) + '.';
+        });
       },
     }, opener);
+    // só aparece depois de escolher como pagou: qual conta (Pix/débito) ou somar na fatura (cartão)
+    $('janela-corpo').onchange = function (ev) {
+      if (ev.target.name === 'forma') {
+        var f = ev.target.value;
+        $('de-onde').innerHTML = f === 'pix' ? (porTipo('saldo').length ? escolherConta('') : '')
+          : '<label class="chave-linha"><input type="checkbox" name="somar" checked /><span>Somar na fatura<small>desmarque se esse gasto já está no valor da fatura que você lançou</small></span></label>';
+      }
+      mostrarSobra();
+    };
+    $('janela-corpo').oninput = mostrarSobra;
+    function mostrarSobra() { $('janela-erro').hidden = true; contaDepois(centavos(valorDe('valor')), null); }
+  }
+  // "De qual conta saiu", com o saldo de cada uma e quanto fica depois do gasto.
+  function saldoDe(id) { var s = estado.saldos.itens.filter(function (i) { return i.id === id; })[0]; return s ? s.valor : null; }
+  function escolherConta(marcada) {
+    return opcoes('conta', 'De qual conta saiu', porTipo('saldo').map(function (s) { return [s.id, s.nome + (saldoDe(s.id) == null ? '' : ' · ' + fmt(saldoDe(s.id)))]; }).concat([['0', 'Dinheiro / não descontar']]), marcada) +
+      '<p class="texto-suave" id="conta-depois" role="status"></p>';
+  }
+  function contaDepois(valor, g) {
+    var p = $('conta-depois'), id = Number(radio('conta')); if (!p) return;
+    var s = id ? saldoDe(id) : null;
+    if (!id || !valor) { p.textContent = ''; return; }
+    if (s == null) { p.textContent = itemPorId(id).nome + ' ainda não tem saldo lançado: o gasto fica anotado, sem descontar.'; return; }
+    if (g && g.conta_id === id) { p.textContent = g.aplicado ? 'Já descontado de ' + itemPorId(id).nome + '.' : ''; return; }
+    p.innerHTML = esc(itemPorId(id).nome) + ': ' + fmt(s) + ' → <b class="num' + (s - valor < 0 ? ' negativo' : '') + '">' + fmt(s - valor) + '</b>' + (s - valor < 0 ? ' (fica negativo: confira o saldo)' : '');
+  }
+  function dlgContaDoGasto(id, opener) {
+    var g = estado.gastos.filter(function (x) { return x.id === id; })[0]; if (!g) return;
+    abrir(g.descricao, '<p class="texto-suave">' + fmt(g.valor) + ' no Pix/débito, em ' + dataCurta(g.data) + '</p>' + escolherConta(g.conta_id || ''),
+      CANCELAR + btn('salvar', 'Salvar', 'principal', 'submit'), {
+        salvar: function () {
+          var o = radio('conta'); exigir(o, 'Escolha de qual conta saiu.');
+          return chamar('PATCH', '/gastos/' + id, { conta_id: Number(o) || null }).then(function (r) { return r.aplicado ? 'Descontado de ' + itemPorId(Number(o)).nome + '.' : 'Salvo.'; });
+        },
+      }, opener);
+    $('janela-corpo').onchange = function () { contaDepois(g.valor, g); };
+    contaDepois(g.valor, g);
   }
 
   // ------------------------------------------------ parcelado
@@ -742,7 +794,7 @@
     linha('COMBINADOS', 'O quê', 'Falta');
     estado.combinados.forEach(function (c) { linha(c.pessoa, c.descricao, n(c.falta)); }); linha();
     linha('GASTOS DO MÊS', 'Data', 'Categoria', 'Valor', 'Como pagou');
-    estado.gastos.forEach(function (g) { var i = itemPorId(g.cartao_id); linha(g.descricao, g.data.split('-').reverse().join('/'), g.categoria, n(g.valor), g.cartao_id ? (i ? i.nome : 'cartão') : 'Pix/débito'); }); linha();
+    estado.gastos.forEach(function (g) { var i = itemPorId(g.cartao_id); linha(g.descricao, g.data.split('-').reverse().join('/'), g.categoria, n(g.valor), g.cartao_id ? (i ? i.nome : 'cartão') : 'Pix/débito' + (itemPorId(g.conta_id) ? ' ' + itemPorId(g.conta_id).nome : '')); }); linha();
     linha.apply(null, ['ÚLTIMOS 12 MESES'].concat(estado.historico.meses.map(nomeMes)));
     estado.historico.itens.forEach(function (i) { linha.apply(null, [i.nome].concat(i.valores.map(n))); });
     var blob = new Blob(['\ufeff' + L.join('\r\n')], { type: 'text/csv;charset=utf-8' });
