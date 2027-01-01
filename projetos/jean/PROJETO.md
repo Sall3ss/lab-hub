@@ -1366,6 +1366,18 @@ Pedido do dono: ideias visuais inspiradas no Jarvis e uma cara nova para a pági
 - **Holograma de verdade:** acrílico inclinado a 45° sobre um tablet ou celular sobrando (Pepper's ghost).
   Falta uma tela só com a esfera, fundo preto e imagem espelhada; o dono compra o acrílico.
 
+## Financeiro: contas fixas separadas dos gastos (01/01/2027)
+
+Pedido do dono: as colunas do salário e do adiantamento são só para o que é fixo todo mês.
+
+- **Gasto avulso no Pix/débito não entra mais na lista nem no total da coluna**: fica só em "Gastos do
+  mês" (com o total do Pix e o do cartão). Continua descontando da **Sobra do mês** no topo, que mostra
+  "contas X + gastos Y". Na coluna, a linha virou "Sobra depois das contas". A Jean recebe as duas.
+- Assinatura e parcela no Pix continuam na coluna (são previsíveis); mudam nos blocos delas.
+- **"Editar contas"** em cada coluna: renomear, mudar o dia, trocar quem paga, criar conta ou cartão e
+  remover. Rota `PUT /financeiro/contas-fixas`, num lote só (entra tudo ou nada), com auditoria. Nada
+  grava antes do Salvar. Remover = `ativo = 0`: some da página em todos os meses, mas os valores ficam.
+
 ## Próximo passo
 
 - Agente: Modo escuta no ar (17/12), falta o dono testar no tablet com a voz dele e dizer

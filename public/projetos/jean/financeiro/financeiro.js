@@ -92,13 +92,13 @@
       '<span class="faixa-botoes"><button type="button" class="botao" id="ver-resumo">Ver resumo</button><button type="button" class="botao leve" id="reabrir">Reabrir</button></span></div>';
   }
   function resumo() {
-    var entra = 0, sai = 0, temEntrada = false;
-    estado.ciclos.forEach(function (c) { if (c.entrada.valor != null) { entra += c.entrada.valor; temEntrada = true; } sai += c.total; });
-    if (estado.sem_entrada) sai += estado.sem_entrada.total;
-    var sobra = entra - sai, g = estado.guardado;
+    var entra = 0, contas = 0, avulsos = 0, temEntrada = false;
+    estado.ciclos.forEach(function (c) { if (c.entrada.valor != null) { entra += c.entrada.valor; temEntrada = true; } contas += c.total; avulsos += c.gastos_pix; });
+    if (estado.sem_entrada) { contas += estado.sem_entrada.total; avulsos += estado.sem_entrada.gastos_pix; }
+    var sai = contas + avulsos, sobra = entra - sai, g = estado.guardado;
     return '<section class="resumo" aria-label="Resumo de ' + esc(estado.nome_mes) + '">' +
       cifra('Entra no mês', temEntrada ? fmt(entra) : '—', temEntrada ? '' : 'lance o salário') +
-      cifra('Contas e gastos', fmt(sai), '') +
+      cifra('Contas e gastos', fmt(sai), avulsos ? 'contas ' + fmt(contas) + ' + gastos ' + fmt(avulsos) : '') +
       cifra('Sobra', temEntrada ? '<span class="' + (sobra >= 0 ? 'positivo' : 'negativo') + '">' + fmt(sobra) + '</span>' : '—', temEntrada && sobra < 0 ? 'faltando' : '') +
       cifra('Guardado', fmt(g.total), (g.variacao >= 0 ? '+' : '−') + 'R$ ' + semRS(g.variacao) + ' no mês') + '</section>';
   }
@@ -118,7 +118,8 @@
 
   function ciclos() {
     var lista = estado.ciclos.slice();
-    if (estado.sem_entrada) lista.push(estado.sem_entrada);
+    var se = estado.sem_entrada; // só com gasto avulso não vira coluna (01/01)
+    if (se && (se.linhas.length || se.parcelas.length || se.assinaturas.length)) lista.push(se);
     var corpo = lista.map(function (c) {
       var e = c.entrada;
       var topo = e
@@ -126,14 +127,14 @@
           '<button type="button" class="entrada-valor" data-valor="' + e.id + '" aria-label="Valor de ' + esc(e.nome) + ': ' + (e.valor == null ? 'sem valor' : fmt(e.valor)) + '"><span class="num">' + (e.valor == null ? 'Lançar' : fmt(e.valor)) + '</span>' + (e.herdado ? '<small>igual ao mês passado</small>' : '<small>entra</small>') + '</button>'
         : '<h3>Sem dia de pagamento<small>escolha a entrada que paga cada uma</small></h3>';
       var linhas = c.linhas.map(linhaConta).join('');
-      if (c.qtd_gastos_pix) linhas += '<li class="linha"><span></span><span class="linha-nome"><b>Gastos no Pix/débito</b><small>' + c.qtd_gastos_pix + ' lançado' + (c.qtd_gastos_pix === 1 ? '' : 's') + '</small></span><a class="valor" href="#gastos" style="display:grid;place-items:center end;color:inherit;text-decoration:none">' + fmt(c.gastos_pix) + '</a></li>';
       (c.assinaturas || []).forEach(function (a) { linhas += '<li class="linha"><span></span><span class="linha-nome"><b>' + esc(a.nome) + '</b><small>assinatura no Pix/débito</small></span><a class="valor" href="#t-assinaturas" style="display:grid;place-items:center end;color:inherit;text-decoration:none">' + fmt(a.valor) + '</a></li>'; });
       c.parcelas.forEach(function (p) { linhas += '<li class="linha"><span></span><span class="linha-nome"><b>' + esc(p.descricao) + '</b><small>parcela ' + p.parcela + ' de ' + p.de + '</small></span><span class="valor" style="display:grid;place-items:center end;cursor:default">' + fmt(p.valor) + '</span></li>'; });
       if (!linhas) linhas = '<li class="vazio-bloco">Nenhuma conta neste dia.</li>';
       var pe = '<div class="ciclo-pe"><div><span>Ainda a pagar</span><span class="num">' + fmt(c.a_pagar) + '</span></div>' +
         '<div><span>Total</span><span class="num">' + fmt(c.total) + '</span></div>' +
-        (e ? '<div class="sobra"><span>Sobra</span><span class="num ' + (c.sobra == null ? '' : c.sobra >= 0 ? 'positivo' : 'negativo') + '">' + (c.sobra == null ? 'lance a entrada' : fmt(c.sobra)) + '</span></div>' : '') + '</div>';
-      var mais = e ? '<div class="mais-linha"><button type="button" class="botao leve" data-nova-conta="' + e.id + '">+ Conta neste dia</button></div>' : '';
+        (e ? '<div class="sobra"><span>Sobra depois das contas</span><span class="num ' + (c.sobra == null ? '' : c.sobra >= 0 ? 'positivo' : 'negativo') + '">' + (c.sobra == null ? 'lance a entrada' : fmt(c.sobra)) + '</span></div>' : '') + '</div>';
+      var mais = '<div class="mais-linha">' + (c.linhas.length ? '<button type="button" class="botao" data-editar-contas="' + (e ? e.id : 0) + '" aria-label="Editar contas: ' + esc(e ? e.nome : 'sem dia de pagamento') + '">Editar contas</button>' : '') +
+        (e ? '<button type="button" class="botao leve" data-nova-conta="' + e.id + '">+ Conta neste dia</button>' : '') + '</div>';
       return '<article class="bloco ciclo"><div class="ciclo-topo">' + topo + '</div><ul class="linhas">' + linhas + '</ul>' + pe + mais + '</article>';
     }).join('');
     return '<section class="secao" aria-labelledby="t-ciclos"><div class="secao-topo"><h2 id="t-ciclos">Quando pagar</h2><span class="dica">toque no valor para lançar; na bolinha, para marcar como paga</span>' +
@@ -202,10 +203,13 @@
       return '<li><button type="button" class="item-botao" data-pix="' + p.id + '"><b>' + esc(p.banco) + '<span class="etiqueta">' + TIPOS[p.tipo_chave] + '</span></b><small class="chave">' + (p.chave ? esc(p.chave) : 'toque para digitar a chave') + '</small></button>' +
         (p.chave ? '<span class="lado"><button type="button" class="botao leve" data-copiar="' + p.id + '" aria-label="Copiar chave Pix ' + esc(p.banco) + '">Copiar</button></span>' : '<span></span>') + '</li>';
     }).join('') + '</ul>' : '<p class="vazio-bloco">Nenhuma chave.</p>';
+    var noPix = 0, noCartao = 0;
+    estado.gastos.forEach(function (g) { if (g.cartao_id) noCartao += g.valor; else noPix += g.valor; });
+    var somaGastos = '<div class="lista-total"><span>No Pix/débito</span><span class="num">' + fmt(noPix) + '</span></div><div class="lista-total"><span>No cartão (já vem na fatura)</span><span class="num">' + fmt(noCartao) + '</span></div>';
     var gastos = estado.gastos.length ? '<ul class="lista">' + estado.gastos.map(function (g) {
       return '<li><span class="item-botao" style="cursor:default"><b>' + esc(g.descricao) + '</b><small>' + g.data.slice(8, 10) + '/' + g.data.slice(5, 7) + ' · ' + esc(g.categoria) + ' · ' + esc(g.cartao_id ? nomeCartao(g.cartao_id) : nomeEntrada(g.pago_por)) + (g.origem === 'jean' ? ' · pela Jean' : '') + '</small></span>' +
         '<span class="lado"><span class="num">' + fmt(g.valor) + '</span><button type="button" class="icone" data-apagar-gasto="' + g.id + '" aria-label="Apagar gasto ' + esc(g.descricao) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></span></li>';
-    }).join('') + '</ul>' : '<p class="vazio-bloco">Nenhum gasto avulso em ' + esc(estado.nome_mes) + '. Use "+ Gasto" ou diga à Jean: "gastei 45 no mercado no cartão do MP".</p>';
+    }).join('') + '</ul>' + somaGastos : '<p class="vazio-bloco">Nenhum gasto avulso em ' + esc(estado.nome_mes) + '. Use "+ Gasto" ou diga à Jean: "gastei 45 no mercado no cartão do MP".</p>';
     var bloco = function (id, titulo, botao, corpo, dica) {
       return '<article class="bloco" id="' + id + '"><div class="secao-topo"><h2>' + titulo + '</h2>' + (dica ? '<span class="dica">' + dica + '</span>' : '') + botao + '</div>' + corpo + '</article>';
     };
@@ -377,6 +381,7 @@
     if (d.pagar) return alternarPago(Number(d.pagar), b);
     if (d.novo) return dlgItem(d.novo, null, null, b);
     if (d.novaConta) return dlgItem('conta', null, Number(d.novaConta), b);
+    if (d.editarContas !== undefined) return dlgContas(Number(d.editarContas) || null, b);
     if (d.novoGasto !== undefined) return dlgGasto(b);
     if (d.combinado) return dlgCombinado(Number(d.combinado), b);
     if (d.pix) return dlgPix(Number(d.pix), b);
@@ -423,7 +428,7 @@
   function abrir(titulo, corpo, botoes, salvar, opener) {
     voltarFoco = opener || document.activeElement;
     $('janela-titulo').textContent = titulo;
-    $('janela-corpo').innerHTML = corpo;
+    $('janela-corpo').innerHTML = corpo; $('janela-corpo').onclick = null;
     $('janela-erro').hidden = true;
     delete form.dataset.mesmoAssim;
     $('janela-botoes').innerHTML = botoes;
@@ -524,6 +529,67 @@
           confirmar('Tirar "' + it.nome + '"? Ele some da página; os valores dos meses passados ficam guardados.', 'Tirar', function () { return chamar('DELETE', '/itens/' + it.id); }, it.nome + ' tirado.', opener);
         },
       }, opener);
+  }
+
+  // ------------------------------------------------ editar as contas de uma coluna (01/01/2027)
+  // Nada grava antes do Salvar; "Remover" só marca a linha, com Desfazer ao lado.
+  function dlgContas(entradaId, opener) {
+    var entradas = porTipo('entrada'), ent = entradaId ? itemPorId(entradaId) : null, seq = 0;
+    var ids = entradas.map(function (e) { return e.id; });
+    var itens = (estado.itens || []).filter(function (i) { return (i.tipo === 'conta' || i.tipo === 'cartao') && (ent ? i.pago_por === ent.id : ids.indexOf(i.pago_por) < 0); });
+    function linhaEd(i, tipo) {
+      var k = 'c' + (++seq), paga = i ? i.pago_por : entradaId;
+      return '<li class="ed-linha" data-tipo="' + tipo + '"' + (i ? ' data-id="' + i.id + '"' : '') + '><div class="ed-campos">' +
+        '<label class="campo ed-nome"><span>' + (tipo === 'cartao' ? 'Cartão' : 'Conta') + '</span><input name="' + k + 'n" maxlength="60" autocomplete="off" value="' + esc(i ? i.nome : '') + '" /></label>' +
+        '<label class="campo ed-dia"><span>Vence dia</span><input name="' + k + 'd" type="number" inputmode="numeric" min="1" max="31" value="' + (i && i.dia ? i.dia : '') + '" /></label>' +
+        '<label class="campo ed-paga"><span>Paga com</span><select name="' + k + 'p">' + (ids.indexOf(paga) < 0 ? '<option value="">Escolher</option>' : '') + entradas.map(function (e) { return '<option value="' + e.id + '"' + (e.id === paga ? ' selected' : '') + '>' + esc(e.nome) + '</option>'; }).join('') + '</select></label>' +
+        '<button type="button" class="botao leve ed-tirar" data-ed="tirar">Remover</button></div>' +
+        '<div class="ed-sai" hidden><span></span><button type="button" class="botao leve" data-ed="voltar">Desfazer</button></div></li>';
+    }
+    abrir('Contas' + (ent ? ' · ' + ent.nome : ' sem dia de pagamento'),
+      '<ul class="ed-lista">' + itens.map(function (i) { return linhaEd(i, i.tipo); }).join('') + '</ul>' +
+      '<div class="mais-linha"><button type="button" class="botao" data-ed="conta">+ Conta</button><button type="button" class="botao" data-ed="cartao">+ Cartão</button></div>',
+      CANCELAR + btn('salvar', 'Salvar', 'principal', 'submit'), {
+        salvar: function () {
+          var envio = { mudar: [], criar: [], tirar: [] };
+          lista.querySelectorAll('.ed-linha').forEach(function (li) {
+            var id = Number(li.dataset.id) || null;
+            if (li.dataset.sai) { envio.tirar.push(id); return; }
+            var c = { nome: li.querySelector('.ed-nome input').value.trim(), dia: li.querySelector('.ed-dia input').value.trim(), pago_por: Number(li.querySelector('select').value) || null };
+            var antes = id && itemPorId(id);
+            if (!id && !c.nome && !c.dia) return; // linha nova deixada em branco
+            exigir(c.nome, 'Toda conta precisa de um nome.');
+            exigir(!li.querySelector('.ed-dia input').validity.badInput && (!c.dia || /^([1-9]|[12]\d|3[01])$/.test(c.dia)), c.nome + ': o dia deve ser de 1 a 31.');
+            c.dia = c.dia ? Number(c.dia) : null;
+            if (!id) { c.tipo = li.dataset.tipo; envio.criar.push(c); }
+            else if (c.nome !== antes.nome || c.dia !== antes.dia || c.pago_por !== antes.pago_por) { c.id = id; envio.mudar.push(c); }
+          });
+          if (!envio.mudar.length && !envio.criar.length && !envio.tirar.length) { fechar(); return; }
+          return chamar('PUT', '/contas-fixas', envio).then(function () { return 'Contas atualizadas.'; });
+        },
+      }, opener);
+    var lista = $('janela-corpo').querySelector('.ed-lista');
+    function rotuloSalvar() {
+      var n = lista.querySelectorAll('[data-sai]').length;
+      form.querySelector('[data-acao="salvar"]').textContent = n ? 'Salvar e remover ' + n : 'Salvar';
+    }
+    $('janela-corpo').onclick = function (ev) {
+      var b = ev.target.closest('[data-ed]'); if (!b) return;
+      var li = b.closest('.ed-linha'), a = b.dataset.ed;
+      if (a === 'conta' || a === 'cartao') {
+        lista.insertAdjacentHTML('beforeend', linhaEd(null, a));
+        lista.lastElementChild.scrollIntoView({ block: 'nearest' }); lista.lastElementChild.querySelector('input').focus();
+      } else if (a === 'tirar' && !li.dataset.id) { // nova, nunca foi gravada
+        li.remove(); form.querySelector('[data-ed="conta"]').focus();
+      } else {
+        var sai = a === 'tirar';
+        if (sai) li.dataset.sai = '1'; else delete li.dataset.sai;
+        li.querySelector('.ed-campos').hidden = sai; li.querySelector('.ed-sai').hidden = !sai;
+        li.querySelector('.ed-sai span').innerHTML = '<b>' + esc(itemPorId(Number(li.dataset.id)).nome) + '</b> sai ao salvar' + (li.dataset.tipo === 'cartao' ? ', junto com o cartão lá em Cartões' : '') + '.';
+        li.querySelector(sai ? '[data-ed="voltar"]' : '[data-ed="tirar"]').focus();
+      }
+      rotuloSalvar();
+    };
   }
 
   // ------------------------------------------------ gasto
@@ -658,9 +724,8 @@
     estado.ciclos.concat(estado.sem_entrada ? [estado.sem_entrada] : []).forEach(function (c) {
       linha(c.entrada ? 'Dia ' + (c.entrada.dia || '') + ' - ' + c.entrada.nome : 'Sem dia de pagamento', '', c.entrada ? n(c.entrada.valor) : '');
       c.linhas.forEach(function (l) { linha(l.nome, l.dia ? 'dia ' + l.dia : '', n(l.valor), l.pago ? 'paga' : 'a pagar'); });
-      if (c.gastos_pix) linha('Gastos no Pix/débito', '', n(c.gastos_pix));
       c.parcelas.forEach(function (p) { linha(p.descricao + ' (' + p.parcela + '/' + p.de + ')', '', n(p.valor)); });
-      linha('Total', '', n(c.total)); if (c.sobra != null) linha('Sobra', '', n(c.sobra)); linha();
+      linha('Total', '', n(c.total)); if (c.sobra != null) linha('Sobra depois das contas', '', n(c.sobra)); linha();
     });
     linha('CARTÕES', 'Gastos lançados', 'Fatura real', 'Situação');
     estado.faturas.forEach(function (f) { linha(f.nome, n(f.previa), n(f.fatura), f.pago ? 'paga' : ''); }); linha();

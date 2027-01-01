@@ -245,3 +245,16 @@ dialog form { display: flex; flex-direction: column; max-height: calc(100vh - 2r
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* editar as contas de uma coluna (01/01/2027) */
+.ed-lista { list-style: none; margin: 0; padding: 0; }
+.ed-linha { padding: .65rem 0; border-bottom: 1px solid rgb(var(--borda-rgb) / .6); }
+.ed-campos { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) auto; gap: .5rem; align-items: end; }
+.ed-campos[hidden], .ed-sai[hidden] { display: none; }
+.ed-campos .campo { margin: 0; min-width: 0; }
+.ed-nome { grid-column: 1 / -1; }
+.ed-tirar { padding: 0 .6rem; }
+.ed-sai { display: flex; align-items: center; justify-content: space-between; gap: .75rem; color: var(--suave); }
+.ed-sai span { min-width: 0; overflow-wrap: anywhere; }
+.ed-sai b { color: var(--texto); text-decoration: line-through; font-weight: 500; }
+@media (max-width: 370px) { .ed-campos { grid-template-columns: 5.5rem minmax(0, 1fr); } .ed-tirar { grid-column: 1 / -1; justify-self: end; } }

@@ -8,7 +8,8 @@
 //  - valor de cada item por mês (jean_fin_valores). Saldo, guardado, FGTS e entrada "herdam" o
 //    último valor lançado (não precisa redigitar todo mês); conta e fatura são do mês e pronto;
 //  - gasto avulso: no cartão entra na PRÉVIA da fatura (não soma de novo: a fatura real é
-//    lançada à parte e a tela mostra a diferença); no Pix/débito sai da sobra da entrada;
+//    lançada à parte e a tela mostra a diferença); no Pix/débito sai da sobra do MÊS. Desde
+//    01/01/2027 (dono) gasto avulso não entra na lista nem no total das contas fixas do dia;
 //  - parcelados, combinados (dívidas) e chaves Pix (só para consulta).
 // Travas: dinheiro em centavos; chave Pix NUNCA vai para o Gemini, para a auditoria nem para a
 // planilha baixada; a Jean só PROPÕE lançamentos (cartão de confirmação). Sem Gemini na página.
@@ -135,7 +136,8 @@ export async function estadoDoMes(env, u, mes, { paraJean = false } = {}) {
         .map((p) => ({ id: p.id, descricao: p.descricao, valor: p.valor_parcela, parcela: parcelaEm(p, m), de: p.parcelas }));
       const assin = assinaturas.filter((a) => !a.cartao_id && (entrada ? a.pago_por === entrada.id : !idsEntrada.has(a.pago_por)) && cobraEm(a, m))
         .map((a) => ({ id: a.id, nome: a.nome, valor: a.valor }));
-      const total = linhas.reduce((s, l) => s + (l.valor || 0), 0) + pix.reduce((s, g) => s + g.valor, 0) + parcelas.reduce((s, p) => s + p.valor, 0) + assin.reduce((s, a) => s + a.valor, 0);
+      // total = só o que é fixo (contas, faturas, parcelas, assinaturas); gasto avulso vai à parte em gastos_pix
+      const total = linhas.reduce((s, l) => s + (l.valor || 0), 0) + parcelas.reduce((s, p) => s + p.valor, 0) + assin.reduce((s, a) => s + a.valor, 0);
       const ve = entrada ? valorEm(entrada, m) : null;
       return {
         entrada: entrada ? { id: entrada.id, nome: entrada.nome, dia: entrada.dia, valor: ve ? ve.valor : null, herdado: !!(ve && ve.herdado) } : null,
@@ -224,7 +226,7 @@ export async function estadoDoMes(env, u, mes, { paraJean = false } = {}) {
   const sobras = [];
   for (let k = 1; k <= 3; k++) {
     const c = ciclosEm(somaMes(mes, -k)).ciclos.filter((x) => x.sobra !== null && !x.entrada.herdado);
-    if (c.length) sobras.push(c.reduce((s, x) => s + x.sobra, 0));
+    if (c.length) sobras.push(c.reduce((s, x) => s + x.sobra - x.gastos_pix, 0));
   }
   const media = sobras.length >= 2 ? sobras.reduce((a, b) => a + b, 0) / sobras.length : null;
   const meta = {
@@ -244,8 +246,8 @@ export async function estadoDoMes(env, u, mes, { paraJean = false } = {}) {
   // Resumo do mês (28/12): aparece ao fechar o mês e em qualquer mês fechado.
   const somaCiclos = (cs) => {
     let entrou = 0, saiu = 0, tem = false;
-    for (const c of cs.ciclos) { if (c.entrada.valor !== null) { entrou += c.entrada.valor; tem = true; } saiu += c.total; }
-    if (cs.sem_entrada) saiu += cs.sem_entrada.total;
+    for (const c of cs.ciclos) { if (c.entrada.valor !== null) { entrou += c.entrada.valor; tem = true; } saiu += c.total + c.gastos_pix; }
+    if (cs.sem_entrada) saiu += cs.sem_entrada.total + cs.sem_entrada.gastos_pix;
     return { entrou: tem ? entrou : null, saiu };
   };
   const esteMes = somaCiclos({ ciclos, sem_entrada }), mesAntes = somaCiclos(ciclosEm(somaMes(mes, -1)));
@@ -313,8 +315,9 @@ function resumoParaJean(e) {
     entradas_e_contas: e.ciclos.map((c) => ({
       entrada: `${c.entrada.nome} (dia ${c.entrada.dia || '?'}): ${r(c.entrada.valor)}${c.entrada.herdado ? ' (igual ao mês passado, não confirmado)' : ''}`,
       contas: c.linhas.map((l) => `${l.nome}${l.dia ? ' (vence dia ' + l.dia + ')' : ''}: ${r(l.valor)}${l.valor !== null ? (l.pago ? ', paga' : ', a pagar') : ''}${l.anterior !== null ? ' · mês passado ' + reais(l.anterior) : ''}`),
-      gastos_pix: reais(c.gastos_pix), parcelas: c.parcelas.map((p) => `${p.descricao} ${p.parcela}/${p.de}: ${reais(p.valor)}`),
-      total: reais(c.total), sobra: c.sobra === null ? 'sem entrada lançada' : reais(c.sobra),
+      parcelas: c.parcelas.map((p) => `${p.descricao} ${p.parcela}/${p.de}: ${reais(p.valor)}`),
+      total_das_contas_fixas: reais(c.total), gastos_avulsos_no_pix_fora_das_contas: reais(c.gastos_pix),
+      sobra_depois_das_contas_e_dos_gastos: c.sobra === null ? 'sem entrada lançada' : reais(c.sobra - c.gastos_pix),
     })),
     ...(e.sem_entrada ? { sem_entrada_definida: e.sem_entrada.linhas.map((l) => `${l.nome}: ${r(l.valor)}`) } : {}),
     faturas: e.faturas.map((f) => `${f.nome}: prévia ${reais(f.previa)} (gastos lançados${f.qtd_parcelas ? ' + parcelas' : ''}), fatura real ${r(f.fatura)}${f.fatura !== null ? (f.pago ? ', paga' : ', a pagar') : ''}`),
@@ -654,6 +657,44 @@ export async function rotasFinanceiro({ request, env, u, partes, metodo, json })
       await audit('item-tirar', 'jean_fin_itens', i.id, { nome: i.nome });
       return json({ ok: true });
     }
+  }
+
+  // 01/01/2027 (Claude, Opus 5.6): "Editar contas" de uma coluna. Renomear, mudar dia/entrada, criar
+  // e tirar vão juntos: confere tudo antes e grava num lote só (ou entra tudo, ou nada).
+  if (recurso === 'contas-fixas' && metodo === 'PUT') {
+    const lista = (x) => (Array.isArray(x) ? x : []);
+    const mudar = lista(corpo.mudar), criar = lista(corpo.criar), tirar = [...new Set(lista(corpo.tirar).map(Number))];
+    if (mudar.length + criar.length + tirar.length > 60) return json({ erro: 'Mudanças demais de uma vez.' }, 400);
+    const itens = await db(env).all('SELECT id, tipo, nome FROM jean_fin_itens WHERE usuario_id = ? AND ativo = 1', u.id);
+    const conta = new Map(itens.filter((i) => i.tipo === 'conta' || i.tipo === 'cartao').map((i) => [i.id, i]));
+    const ids = new Set(itens.filter((i) => i.tipo === 'entrada').map((i) => i.id));
+    const campos = (c) => {
+      const nome = texto(c && c.nome, 60), dia = !c || c.dia == null || c.dia === '' ? null : Number(c.dia), pagoPor = c && c.pago_por ? Number(c.pago_por) : null;
+      if (!nome) return { erro: 'Toda conta precisa de um nome.' };
+      if (dia !== null && !(Number.isInteger(dia) && dia >= 1 && dia <= 31)) return { erro: `${nome}: o dia deve ser de 1 a 31.` };
+      if (pagoPor && !ids.has(pagoPor)) return { erro: `${nome}: escolha quem paga.` };
+      return { nome, dia, pagoPor };
+    };
+    const lote = [], agora = new Date().toISOString();
+    for (const t of tirar) {
+      if (!conta.has(t)) return json({ erro: 'Conta não encontrada. Abra de novo e tente outra vez.' }, 404);
+      lote.push(['UPDATE jean_fin_itens SET ativo = 0 WHERE id = ? AND usuario_id = ?', [t, u.id]]); // os valores ficam
+    }
+    for (const m of mudar) {
+      if (!m || !conta.has(Number(m.id)) || tirar.includes(Number(m.id))) return json({ erro: 'Conta não encontrada. Abra de novo e tente outra vez.' }, 404);
+      const c = campos(m); if (c.erro) return json(c, 400);
+      lote.push(['UPDATE jean_fin_itens SET nome = ?, dia = ?, pago_por = ? WHERE id = ? AND usuario_id = ?', [c.nome, c.dia, c.pagoPor, Number(m.id), u.id]]);
+    }
+    for (const n of criar) {
+      const c = campos(n); if (c.erro) return json(c, 400);
+      lote.push([`INSERT INTO jean_fin_itens (usuario_id, tipo, nome, dia, pago_por, ordem, criada_em)
+        SELECT ?, ?, ?, ?, ?, COALESCE(MAX(ordem), 0) + 1, ? FROM jean_fin_itens WHERE usuario_id = ?`, [u.id, n.tipo === 'cartao' ? 'cartao' : 'conta', c.nome, c.dia, c.pagoPor, agora, u.id]]);
+    }
+    if (lote.length) {
+      await db(env).batch(lote);
+      await audit('contas-editar', 'jean_fin_itens', null, { mudar, criar, tirar: tirar.map((t) => ({ id: t, nome: conta.get(t).nome })) });
+    }
+    return json({ ok: true });
   }
 
   if (recurso === 'valores' && metodo === 'PUT') {
